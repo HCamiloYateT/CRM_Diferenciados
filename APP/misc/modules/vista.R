@@ -162,16 +162,20 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
           dat <- serie()
           validate(need(!is.null(dat) && nrow(dat), "Serie no disponible para esta selección."))
           dat$etiqueta <- .formato_fecha_crm(dat$etiqueta, mes = TRUE)
-          p <- plotly::plot_ly(dat, x = ~etiqueta, y = ~total, color = ~grupo, type = "bar",
+          medida <- if (vista$grafico == "cohortes") "Clientes" else "Pedidos"
+          dat$dimension <- ifelse(dat$grupo == "Total", dat$etiqueta, paste(dat$etiqueta, dat$grupo, sep = " · "))
+          dat$dimension <- htmltools::htmlEscape(dat$dimension)
+          p <- plotly::plot_ly(dat, text = ~dimension, x = ~etiqueta, y = ~total, color = ~grupo, type = "bar",
                                colors = c("#B8261C", "#37545A", "#7C5E38", "#505A77"),
-                               hovertemplate = "%{x}<br>%{y}<extra>%{fullData.name}</extra>")
+                               hovertemplate = .plotly_hover_crm("%{text}", medida, "%{y:,.0f}"))
           tema <- if (.disponible_api("racafeGraph", "tema_racafe_plotly")) {
             racafeGraph::tema_racafe_plotly()
           } else list()
           ejes <- list(barmode = "group", showlegend = length(unique(dat$grupo)) > 1L,
                        xaxis = list(title = "", automargin = TRUE, type = "category", categoryorder = "array",
                                     categoryarray = unique(dat$etiqueta)), yaxis = list(title = "Cantidad"))
-          do.call(plotly::layout, c(list(p), utils::modifyList(tema, ejes)))
+          p <- do.call(plotly::layout, c(list(p), utils::modifyList(tema, ejes)))
+          plotly::config(p, displayModeBar = FALSE)
         })
       } else {
         output$grafico <- renderPlot({

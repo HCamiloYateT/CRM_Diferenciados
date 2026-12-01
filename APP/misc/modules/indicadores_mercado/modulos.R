@@ -106,11 +106,10 @@ ComparacionIndicadoresUI <- function(id) {
               "La diferencia indica cuánto subió o bajó cada indicador en su propia unidad.",
               "La variación expresa ese cambio como porcentaje del valor inicial.",
               "Las celdas quedan vacías cuando faltan datos para mostrar un valor o calcular el cambio.")
-  nota <- racafeForms::racafeNoticeList(puntos, title = NULL, font_size = 11,
-                                        text_color = "#495057", accent_color = "#DA291C")
+  nota <- .nota_pie_crm(puntos)
   titulo <- "Metodología de la comparación"
   if (.disponible_api("racafeShiny", "racafeCollapsible")) {
-    return(racafeShiny::racafeCollapsible(id, titulo, open = FALSE, nota, color = "#6C757D", class = "crm-seccion"))
+    return(racafeShiny::racafeCollapsible(id, titulo, open = FALSE, nota, class = "crm-seccion"))
   }
   shiny::tags$details(id = id, shiny::tags$summary(titulo), nota)
 }

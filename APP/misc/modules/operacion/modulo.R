@@ -87,8 +87,12 @@ OperacionServer <- function(id, publicaciones, operativo, filtros) {
         d <- d[!is.na(d$iso3), ]
         shiny::validate(shiny::need(nrow(d), "Sin correspondencias para trazar el mapa."))
         d$medida <- d[[input$medida]]
-        plotly::plot_ly(d, type = "choropleth", locations = ~iso3, locationmode = "ISO-3", z = ~medida,
-                       text = ~nombre, hoverinfo = "text+z", colorscale = "Reds")
+        medida <- switch(input$medida, pedidos = "Pedidos", clientes = "Clientes", sacos = "Sacos")
+        d$dimension <- htmltools::htmlEscape(d$nombre)
+        p <- plotly::plot_ly(d, type = "choropleth", locations = ~iso3, locationmode = "ISO-3", z = ~medida,
+                             text = ~dimension, colorscale = "Reds",
+                             hovertemplate = .plotly_hover_crm("%{text}", medida, "%{z:,.0f}"))
+        plotly::config(p, displayModeBar = FALSE)
       })
     }
     if (tipo == "Cohortes") {
