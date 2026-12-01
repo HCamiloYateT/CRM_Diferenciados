@@ -81,9 +81,32 @@
   "Sacos adicionales requeridos" = "Sacos por gestionar después de incluir la proyección."
 )
 
-.presupuesto_seccion <- function(titulo, ...) {
-  tags$details(class = "border rounded p-2 mb-2", tags$summary(class = "font-weight-bold", titulo), ...)
+.presupuesto_seccion <- function(id, titulo, ..., icono) {
+  if (.disponible_api("racafeShiny", "racafeCollapsible")) {
+    return(racafeShiny::racafeCollapsible(id, titulo, open = FALSE, ..., icon = icono, class = "mb-2"))
+  }
+  tags$details(id = id, class = "border rounded p-2 mb-2", tags$summary(class = "font-weight-bold", titulo), ...)
 }
+
+.presupuesto_vancouver <- function() {
+  .disponible_api("racafeModulos", "TablaVancouverUI") && .disponible_api("racafeModulos", "TablaVancouverServer")
+}
+
+.presupuesto_colores <- function(alternativos) {
+  if (.disponible_api("racafeGraph", "ColoresRacafe") && .disponible_api("racafeCore", "colores_corporativos")) {
+    return(racafeGraph::ColoresRacafe(length(alternativos)))
+  }
+  alternativos
+}
+
+.presupuesto_tabla_ui <- function(id, ns, buscar = TRUE) {
+  if (.presupuesto_vancouver()) {
+    return(racafeModulos::TablaVancouverUI(ns(id), searchable = buscar, sortable = buscar,
+                                          descargable = requireNamespace("writexl", quietly = TRUE)))
+  }
+  tagList(.tabla_ui(ns(id)), uiOutput(ns(paste0("descarga_", id))))
+}
+
 
 .PresupuestoCeroUI <- function(id) {
   ns <- NS(id)
@@ -112,31 +135,34 @@
         "La ejecución y el comparativo histórico requieren la confirmación de embarques efectivos.",
         "El calendario muestra el volumen registrado con fecha programada. El saldo pendiente requiere conciliación."
       ), font_size = 11)),
-    .presupuesto_seccion("Auditoría de presupuesto", uiOutput(ns("auditoria")), uiOutput(ns("descarga_auditoria"))),
+    .presupuesto_seccion(ns("panel_auditoria"), "Auditoría de presupuesto",
+      uiOutput(ns("auditoria")), .presupuesto_tabla_ui("incidencias", ns), icono = "clipboard-check"),
     fluidRow(class = "mb-2",
       column(6, racafeForms::racafePanel(title = "Ejecución mensual de embarques", padding = "compact",
         .nota("Las series de ejecución están pendientes. Se muestra la programación registrada."),
         if (grafica) plotly::plotlyOutput(ns("programados"), height = "260px"))),
       column(6, racafeForms::racafePanel(title = "Ejecución acumulada", padding = "compact",
         .nota("Las series de ejecución y proyección estarán disponibles al confirmar los embarques.")))),
-    .presupuesto_seccion("Cumplimiento y proyección por dimensión",
-      .nota("La proyección de cierre y el ritmo requerido dependen de los embarques verificados y sus saldos.")),
-    .presupuesto_seccion("Calendario de embarques",
-      tags$h6("Programación registrada por mes"), .tabla_ui(ns("calendario")), uiOutput(ns("descarga_calendario")),
+    .presupuesto_seccion(ns("panel_proyeccion"), "Cumplimiento y proyección por dimensión",
+      .nota("La proyección de cierre y el ritmo requerido dependen de los embarques verificados y sus saldos."),
+      icono = "chart-line"),
+    .presupuesto_seccion(ns("panel_calendario"), "Calendario de embarques",
+      tags$h6("Programación registrada por mes"), .presupuesto_tabla_ui("calendario", ns, buscar = FALSE),
       tags$h6("Programación registrada por dimensión"), uiOutput(ns("selector_dimension")),
-      .tabla_ui(ns("dimensiones")), uiOutput(ns("descarga_dimensiones"))),
-    .presupuesto_seccion("Alertas de programación", uiOutput(ns("alertas")),
-      .nota("Las alertas de vencimiento, embarque próximo, saldos parciales y reprogramación requieren confirmación.")),
-    .presupuesto_seccion("Detalle de pedidos y embarques",
-      uiOutput(ns("selector_estado")), .tabla_ui(ns("detalle")), uiOutput(ns("descarga_detalle"))),
-    .presupuesto_seccion("Metodología", racafeForms::racafeNoticeList(c(
+      .presupuesto_tabla_ui("dimensiones", ns), icono = "calendar-days"),
+    .presupuesto_seccion(ns("panel_alertas"), "Alertas de programación", uiOutput(ns("alertas")),
+      .nota("Las alertas de vencimiento, embarque próximo, saldos parciales y reprogramación requieren confirmación."),
+      icono = "triangle-exclamation"),
+    .presupuesto_seccion(ns("panel_detalle"), "Detalle de pedidos y embarques",
+      uiOutput(ns("selector_estado")), .presupuesto_tabla_ui("detalle", ns), icono = "ship"),
+    .presupuesto_seccion(ns("panel_metodologia"), "Metodología", racafeForms::racafeNoticeList(c(
       "Cada línea se expresa en sacos equivalentes de 70 kg dividiendo su peso neto en kilogramos entre 70.",
       "La programación usa la fecha de la línea. Si falta, se utiliza el mes consignado en la cabecera.",
       "Las líneas sin mes se conservan en auditoría y quedan fuera del calendario.",
       "La ejecución usa la fecha efectiva de embarque. El presupuesto provisional se calcula sobre esa ejecución.",
       "La proyección suma la ejecución y el saldo vigente de pedidos. Los porcentajes requieren un presupuesto positivo.",
       "Las celdas vacías representan datos faltantes o indicadores que aún no pueden calcularse."
-    ), font_size = 11))
+    ), font_size = 11), icono = "book-open")
   )
 }
 
@@ -150,7 +176,7 @@
 .presupuesto_excel <- function(id, datos, output, anio, ns) {
   output[[paste0("descarga_", id)]] <- renderUI({
     req(!is.null(datos()))
-    downloadButton(ns(paste0("excel_", id)), "Descargar Excel", class = "btn-sm")
+    racafeForms::racafeButtonDownload(ns(paste0("excel_", id)), "Excel", size = "xs")
   })
   output[[paste0("excel_", id)]] <- downloadHandler(
     filename = function() sprintf("presupuesto-%s-%s.xlsx", id, anio()),
@@ -255,7 +281,8 @@
                                                    align = c("left", rep("right", 16L)), min_width = "1280px")
         tabla <- gt::cols_label(tabla, .list = as.list(.presupuesto_etiquetas))
         grupos <- .presupuesto_grupos(anio())
-        colores <- c("#eefaf3", "#f5f7f9", "#eef4fc", "#f5f7f9")
+        paleta <- .presupuesto_colores(c("#198754", "#6C757D", "#0D6EFD", "#6C757D"))
+        colores <- grDevices::adjustcolor(paleta, alpha.f = 0.09)
         for (i in seq_along(grupos)) {
           columnas <- names(d)[grupos[[i]]]
           tabla <- gt::tab_spanner(tabla, names(grupos)[i], columns = tidyselect::all_of(columnas))
@@ -309,31 +336,48 @@
       .nota(sprintf("%s líneas sin mes programado y %s sin peso neto válido. El detalle se descarga en Auditoría.",
                     sum(is.na(d[["Mes programado"]])), sum(is.na(d[["Sacos registrados"]]))))
     })
-    .tabla_server("calendario", calendario, output)
-    .tabla_server("dimensiones", por_dimension, output)
-    .tabla_server("detalle", detalle, output)
+    tablas <- list(incidencias = incidencias, calendario = calendario, dimensiones = por_dimension, detalle = detalle)
+    for (clave in names(tablas)) local({
+      id_tabla <- clave
+      datos <- tablas[[id_tabla]]
+      if (.presupuesto_vancouver()) {
+        racafeModulos::TablaVancouverServer(id_tabla, data = reactive(datos() %||% data.frame()),
+          id_col = if (id_tabla == "dimensiones") "Programación",
+          searchable = id_tabla != "calendario", sortable = id_tabla != "calendario",
+          descargable = requireNamespace("writexl", quietly = TRUE),
+          nombre_archivo = reactive(sprintf("presupuesto-%s-%s", id_tabla, anio())))
+      } else {
+        .tabla_server(id_tabla, datos, output)
+        if (requireNamespace("writexl", quietly = TRUE)) {
+          .presupuesto_excel(id_tabla, datos, output, anio, session$ns)
+        }
+      }
+    })
     if (requireNamespace("writexl", quietly = TRUE)) {
-      tablas <- list(seguimiento = reactive({
+      excel_seguimiento <- reactive({
         tabla <- seguimiento()
         for (grupo in names(.presupuesto_grupos(anio()))) {
           columnas <- .presupuesto_grupos(anio())[[grupo]]
           names(tabla)[columnas] <- paste(grupo, .presupuesto_etiquetas[columnas], sep = " · ")
         }
         tabla
-      }), auditoria = incidencias, calendario = calendario, dimensiones = por_dimension, detalle = detalle)
-      for (clave in names(tablas)) .presupuesto_excel(clave, tablas[[clave]], output, anio, session$ns)
+      })
+      .presupuesto_excel("seguimiento", excel_seguimiento, output, anio, session$ns)
     }
     if (requireNamespace("plotly", quietly = TRUE)) {
       output$programados <- plotly::renderPlotly({
         volumen <- programacion()
         validate(need(any(is.finite(volumen)), "Sin programación disponible para graficar."))
         visibles <- is.finite(volumen)
+        color <- .presupuesto_colores("#DA291C")
         p <- plotly::plot_ly(x = .presupuesto_meses[visibles], y = volumen[visibles], type = "bar",
-                             name = "Sacos registrados", marker = list(color = "#DA291C"))
-        plotly::layout(p, xaxis = list(title = "", type = "category", categoryorder = "array",
+                             name = "Sacos registrados", marker = list(color = color))
+        tema <- if (.disponible_api("racafeGraph", "tema_racafe_plotly")) racafeGraph::tema_racafe_plotly()
+        ejes <- list(xaxis = list(title = "", type = "category", categoryorder = "array",
                                       categoryarray = .presupuesto_meses, tickvals = .presupuesto_meses,
                                       ticktext = .presupuesto_meses, range = c(-0.5, 11.5)),
                        yaxis = list(title = "Sacos de 70 kg", rangemode = "tozero"))
+        do.call(plotly::layout, c(list(p = p), utils::modifyList(tema %||% list(), ejes)))
       })
     }
   })
