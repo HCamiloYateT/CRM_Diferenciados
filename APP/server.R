@@ -80,7 +80,14 @@ server <- function(input, output, session) {
                          reactive(identical(input$navegacion, "comparacion_indicadores")), vigentes)
 
   ### Gestión comercial ----
-  .PresupuestoCeroServer("presupuesto_cero", publicaciones, filtros)
+  pedido_trazabilidad <- reactiveVal(NULL)
+  abrir_trazabilidad <- function(clave) {
+    if (!clave %in% operativo()$pedidos$pedido_id) return(invisible(NULL))
+    pedido_trazabilidad(NULL)
+    pedido_trazabilidad(clave)
+    navegar("detalle")
+  }
+  .PresupuestoCeroServer("presupuesto_cero", publicaciones, filtros, abrir_trazabilidad)
   CrearNotas("CrearNotaModal", publicaciones, .raiz_crm, refrescar_gestion, usuario = usuario,
              abrir = reactive(input[["notas-crear"]]))
   TableroTareas("notas", publicaciones, .raiz_crm, refrescar_gestion, editar_nota)
@@ -94,7 +101,9 @@ server <- function(input, output, session) {
 
   ### Operación y consultas ----
   .AsesoresServer("catalogos", publicaciones, .raiz_crm, refrescar_gestion)
-  for (id in names(.operacion_vistas)) OperacionServer(id, publicaciones, operativo, filtros)
+  for (id in names(.operacion_vistas)) {
+    OperacionServer(id, publicaciones, operativo, filtros, pedido_trazabilidad)
+  }
   consultas <- setdiff(names(.vistas), c("resumen", "notas", names(.operacion_vistas), names(.gestion_vistas)))
   for (id in consultas) {
     VistaServer(id, .vistas[[id]], publicaciones, operativo, filtros, abrir_accion, cargando, navegar)
