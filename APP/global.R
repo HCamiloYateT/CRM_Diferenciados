@@ -49,7 +49,7 @@ for (.archivo in c("config/vistas.R", "compartido/componentes.R", "datos/publica
                    "modules/vista.R", "modules/generalidades/resumen_ejecutivo/01_modulo.R", "modules/productos/datos.R", "modules/productos/cestas.R",
                    "modules/productos/modulo.R", "modules/gestion/datos.R", "modules/gestion/asesores.R", "modules/gestion/modulo.R",
                    "modules/operacion/constantes.R", "modules/operacion/funciones.R", "modules/operacion/modulo.R",
-                   "modules/orientacion.R", "modules/indicadores_mercado/constantes.R",
+                   "modules/orientacion.R", "modules/gestion_comercial/presupuesto/01_modulo.R", "modules/indicadores_mercado/constantes.R",
                    "modules/indicadores_mercado/datos.R", "modules/indicadores_mercado/modulos.R",
                    "modules/encabezado/00_header.R", "modules/encabezado/01_tabla_indicadores.R",
                    "modules/encabezado/02_notificaciones_tareas.R",

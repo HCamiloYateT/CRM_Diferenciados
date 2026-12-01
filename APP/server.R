@@ -80,7 +80,7 @@ server <- function(input, output, session) {
                          reactive(identical(input$navegacion, "comparacion_indicadores")), vigentes)
 
   ### Gestión comercial ----
-  .PresupuestoCeroServer("presupuesto_cero", operativo, publicaciones)
+  .PresupuestoCeroServer("presupuesto_cero", publicaciones, filtros)
   CrearNotas("CrearNotaModal", publicaciones, .raiz_crm, refrescar_gestion, usuario = usuario,
              abrir = reactive(input[["notas-crear"]]))
   TableroTareas("notas", publicaciones, .raiz_crm, refrescar_gestion, editar_nota)
