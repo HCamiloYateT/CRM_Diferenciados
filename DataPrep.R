@@ -567,6 +567,16 @@ ContratosOperacionales <- function(tablas) {
     list(version = "v1", prototipo = tablas[[nombre]][FALSE, , drop = FALSE], clave = clave)
   })
   names(contratos) <- names(tablas)
+  ciclo <- intersect(names(tablas), c("lotes", "embarques", "facturas_exterior", "facturas_exterior_lotes",
+                                     "facturas_nacionales_lotes", "cartera_pedidos", "cierres_financieros_ref"))
+  for (nombre in ciclo) {
+    contratos[[nombre]]$clave <- "registro_id"
+    contratos[[nombre]]$referencias <- list(list(tabla = "lineas_pedido", columnas = c("pedido_id", "PdcLin")))
+  }
+  if ("ciclo_pedido_eventos" %in% names(tablas)) {
+    contratos$ciclo_pedido_eventos$clave <- "evento_id"
+    contratos$ciclo_pedido_eventos$referencias <- list(list(tabla = "pedidos", columnas = "pedido_id"))
+  }
   contratos$pedidos$referencias <- list(list(tabla = "clientes", columnas = "PerCod"))
   contratos$lineas_pedido$referencias <- list(list(tabla = "pedidos", columnas = "pedido_id"))
   contratos$referencias_embarque$referencias <- list(list(tabla = "pedidos", columnas = "pedido_id"))
@@ -792,6 +802,152 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   datos
 }
 
+# Fuentes del ciclo del pedido ----
+
+.dp_extraer_ciclo <- function(leer, limite, fecha) {
+  desde_linea <- function(compania, pedido, linea) {
+    paste("EXISTS (SELECT 1 FROM EXPPEDI1 p1 INNER JOIN EXPPEDID pd",
+          "ON pd.CiaCod = p1.CiaCod AND pd.PdcCod = p1.PdcCod",
+          "WHERE p1.LinNegCod = 20000 AND", limite,
+          "AND p1.CiaCod =", compania, "AND p1.PdcCod =", pedido, "AND p1.PdcLin =", paste0(linea, ")"))
+  }
+  exterior <- paste(desde_linea("h.CiaCod", "h.PdcCod", "h.PdcLin"),
+                    "AND h.FctFec < CONVERT(date,", paste0("'", fecha, "', 112)"))
+  nacional <- paste("FROM FCTFACN1 d LEFT JOIN FCTFACNA h ON d.CiaCod = h.CiaCod",
+                    "AND d.FcnPrf = h.FcnPrf AND d.FcnNum = h.FcnNum",
+                    "WHERE", desde_linea("d.CiaCod", "d.PdcCod", "d.PdcLin"),
+                    "AND (h.FcnFec IS NULL OR h.FcnFec < CONVERT(date,", paste0("'", fecha, "', 112))"))
+  consultas <- list(
+    lotes = paste("SELECT l.CiaCod, l.CLPdcCod AS PdcCod, l.CLPdcLin AS PdcLin,",
+      "l.CLSucCod AS sucursal, l.CLLotCod AS lote, l.CLLotFec AS fecha_asignacion, l.CLLotCan AS cantidad_asignada,",
+      "l.CLLotFecPr AS fecha_produccion, l.CLLotSacPr AS sacos_produccion, l.CLLotFchDe AS fecha_despacho,",
+      "l.CLLotTKilD AS kg_despacho, l.CLLotSacDe AS sacos_despacho, l.CLLotEst AS estado,",
+      "l.CLIDeCod AS instruccion_despacho, l.CLFecEnvFa AS fecha_envio_factura",
+      "FROM EXPCUALO l WHERE", desde_linea("l.CiaCod", "l.CLPdcCod", "l.CLPdcLin")),
+    embarques = paste("SELECT e.CiaCod, e.CEPdcCod AS PdcCod, e.CEPdcLin AS PdcLin,",
+      "e.CEAnoEmb AS anio_embarque, e.CECns AS consecutivo, e.CEIdSuc AS sucursal,",
+      "e.CEPdcFecEm AS fecha_embarque_registrada, e.CEPdcFecBu AS fecha_buque, e.CECnfEmb AS confirmacion,",
+      "e.CEPdcEstEm AS estado, e.CEBuqNom AS buque, e.CENavNom AS naviera, e.CEPdcResNr AS reserva,",
+      "e.CENumFac AS factura_referenciada, e.CECurrier AS mensajeria, e.CEGuia AS guia,",
+      "e.CEFecEnvFa AS fecha_envio_documentos, e.CEFecEntFa AS fecha_entrega_documentos,",
+      "e.CEFecPago AS fecha_pago_registrada, e.CEFacPag AS referencia_pago",
+      "FROM EXPCUAEM e WHERE", desde_linea("e.CiaCod", "e.CEPdcCod", "e.CEPdcLin")),
+    facturas_exterior = paste("SELECT h.CiaCod, h.PdcCod, h.PdcLin, h.FctPrf AS prefijo, h.FctNum AS factura,",
+      "h.FctFec AS fecha_factura, h.FctFecAnu AS fecha_anulacion, h.FctEtd AS estado, h.FctEtdCtb AS estado_contable,",
+      "h.FctKil AS kg_facturados, h.FctVal AS valor, h.FctSal AS saldo, h.FctFecVto AS fecha_vencimiento,",
+      "h.FctFecEnv AS fecha_envio_documentos, h.FctFecEntD AS fecha_entrega_documentos,",
+      "h.FctGuiEnv AS guia, h.FctFecCtbS AS fecha_contabilizacion FROM FCTFACCA h WHERE", exterior),
+    facturas_exterior_lotes = paste("SELECT h.CiaCod, h.PdcCod, h.PdcLin, h.FctPrf AS prefijo, h.FctNum AS factura,",
+      "d.FctSucCod AS sucursal, d.FctLot AS lote, d.FctKilLot AS kg_facturados,",
+      "d.FctValLot AS valor, d.FctLotAnu AS lote_anulado, d.DXNumCie AS numero_cierre, d.DxAno AS anio_cierre",
+      "FROM FCTFACCA h INNER JOIN FCTFACC2 d ON d.CiaCod = h.CiaCod AND d.FctNum = h.FctNum",
+      "WHERE NOT EXISTS (SELECT 1 FROM FCTFACCA otra WHERE otra.CiaCod = h.CiaCod AND otra.FctNum = h.FctNum",
+      "GROUP BY otra.CiaCod, otra.FctNum HAVING COUNT(*) > 1) AND", exterior),
+    facturas_nacionales_lotes = paste("SELECT d.CiaCod, d.PdcCod, d.PdcLin, d.FcnPrf AS prefijo, d.FcnNum AS factura,",
+      "d.FcnLot AS lote, d.FcnSucCod AS sucursal, d.FcnKilLot AS kg_facturados, d.FcnValLot AS valor,",
+      "d.FcnLotAnu AS lote_anulado, h.FcnFec AS fecha_factura, h.FcnEtd AS estado", nacional),
+    cartera_pedidos = paste("SELECT c.CiaCod, c.TCEPdcRef AS PdcCod, c.TCEPdcLin AS PdcLin,",
+      "c.TCEFctNum AS factura, c.TCETip AS tipo, c.PerCod, c.TCEFch AS fecha_cartera,",
+      "c.TCEFchVto AS fecha_vencimiento, c.TCETot AS valor, c.TCESal AS saldo,",
+      "c.TCECupMda AS moneda, c.TCEEst AS estado FROM TESHCARE c WHERE c.LinNegCod = 20000 AND",
+      desde_linea("c.CiaCod", "c.TCEPdcRef", "c.TCEPdcLin"),
+      "AND EXISTS (SELECT 1 FROM EXPPEDID p WHERE p.CiaCod = c.CiaCod AND p.PdcCod = c.TCEPdcRef",
+      "AND p.CliNit = c.PerCod) AND c.TCEFch < CONVERT(date,", paste0("'", fecha, "', 112)")))
+  lapply(names(consultas), function(nombre) {
+    tryCatch(leer(consultas[[nombre]]), error = function(e) {
+      message("Fuente del ciclo no disponible: ", nombre)
+      NULL
+    })
+  }) |> stats::setNames(names(consultas))
+}
+
+.dp_fecha_ciclo <- function(x) {
+  x <- trimws(as.character(x))
+  corta <- grepl("^[0-9]{2}-[0-9]{2}-[0-9]{2}$", x)
+  x[corta] <- sub("^(..)-(..)-(..)$", "20\\3-\\2-\\1", x[corta])
+  .dp_fecha(x)
+}
+
+.dp_normalizar_ciclo <- function(d, lineas, corte, nombre) {
+  if (is.null(d)) return(NULL)
+  d$pedido_id <- .dp_id_pedido(d$CiaCod, d$PdcCod)
+  llaves <- .prod_id(d$pedido_id, d$PdcLin)
+  d <- d[!is.na(llaves) & llaves %in% .prod_id(lineas$pedido_id, lineas$PdcLin), , drop = FALSE]
+  fechas <- names(d)[startsWith(names(d), "fecha_")]
+  programables <- c("fecha_buque", "fecha_embarque_registrada", "fecha_vencimiento")
+  for (campo in fechas) {
+    original <- .dp_fecha_ciclo(d[[campo]])
+    d[[campo]] <- original
+    if (!campo %in% programables) d[[campo]][which(original > corte)] <- NA
+  }
+  montos <- intersect(c("cantidad_asignada", "sacos_produccion", "sacos_despacho", "kg_despacho",
+                        "kg_facturados", "valor", "saldo"), names(d))
+  for (campo in montos) d[[campo]] <- .dp_numero(d[[campo]])
+  if ("kg_facturados" %in% names(d)) d$sacos_facturados_70 <- d$kg_facturados / 70
+  if ("kg_despacho" %in% names(d)) {
+    verificado <- !is.na(d$fecha_despacho) & !is.na(d$kg_despacho) & d$kg_despacho > 0
+    d$sacos_despachados_70 <- ifelse(verificado, d$kg_despacho / 70, NA_real_)
+  }
+  if (nombre == "facturas_exterior") {
+    d$anulada_al_corte <- ifelse(!is.na(d$fecha_anulacion), TRUE, NA)
+  }
+  d$registro_id <- seq_len(nrow(d))
+  llave <- switch(nombre, lotes = c("sucursal", "lote"),
+                  embarques = c("anio_embarque", "consecutivo"),
+                  facturas_exterior = c("prefijo", "factura"),
+                  cartera_pedidos = c("tipo", "factura", "PerCod"), c("prefijo", "factura", "sucursal", "lote"))
+  campos <- d[c("pedido_id", "PdcLin", llave)]
+  d$clave_repetida <- duplicated(campos) | duplicated(campos, fromLast = TRUE)
+  d$clave_incompleta <- Reduce(`|`, lapply(campos, function(x) is.na(x) | !nzchar(trimws(x))))
+  d
+}
+
+.dp_cierres_referenciados <- function(detalle) {
+  if (is.null(detalle)) return(NULL)
+  numero <- .dp_numero(as.character(detalle$numero_cierre))
+  anio <- .dp_numero(as.character(detalle$anio_cierre))
+  filas <- which(numero > 0 & anio >= 1900)
+  campos <- c("registro_id", "pedido_id", "PdcLin", "prefijo", "factura", "sucursal", "lote",
+              "numero_cierre", "anio_cierre", "clave_repetida", "clave_incompleta")
+  detalle[filas, campos, drop = FALSE]
+}
+
+.dp_eventos_ciclo <- function(tablas) {
+  eventos <- function(d, campo, etapa, fuente, tipo = "registrado") {
+    if (is.null(d) || !campo %in% names(d)) return(NULL)
+    filas <- which(!is.na(d[[campo]]))
+    data.frame(pedido_id = d$pedido_id[filas], PdcLin = .dp_col(d, "PdcLin")[filas], fecha = d[[campo]][filas],
+               etapa = rep(etapa, length(filas)), fuente = rep(fuente, length(filas)), campo = rep(campo, length(filas)),
+               tipo = rep(tipo, length(filas)),
+               registro_id = as.character(.dp_col(d, if (fuente == "margenes") "margen_id" else "registro_id")[filas]))
+  }
+  d <- do.call(rbind, list(
+    eventos(tablas$pedidos, "fecha_creacion", "creacion", "pedidos"),
+    eventos(tablas$pedidos, "fecha_cierre_comercial", "cierre_comercial", "pedidos"),
+    eventos(tablas$lineas_pedido, "fecha_embarque_linea", "embarque_programado", "lineas_pedido", "programado"),
+    eventos(tablas$lineas_pedido, "fecha_estimada", "fecha_estimada_linea", "lineas_pedido", "programado"),
+    eventos(tablas$lotes, "fecha_asignacion", "asignacion", "lotes"),
+    eventos(tablas$lotes, "fecha_produccion", "produccion", "lotes"),
+    eventos(tablas$lotes, "fecha_despacho", "despacho", "lotes"),
+    eventos(tablas$embarques, "fecha_buque", "fecha_buque", "embarques", "referencia"),
+    eventos(tablas$embarques, "fecha_embarque_registrada", "embarque_registrado", "embarques", "referencia"),
+    eventos(tablas$embarques, "fecha_envio_documentos", "envio_documentos", "embarques"),
+    eventos(tablas$embarques, "fecha_entrega_documentos", "entrega_documentos", "embarques"),
+    eventos(tablas$embarques, "fecha_pago_registrada", "pago_registrado", "embarques"),
+    eventos(tablas$facturas_nacionales_lotes, "fecha_factura", "facturacion", "facturas_nacionales_lotes"),
+    eventos(tablas$facturas_exterior, "fecha_envio_documentos", "envio_documentos", "facturas_exterior"),
+    eventos(tablas$facturas_exterior, "fecha_entrega_documentos", "entrega_documentos", "facturas_exterior"),
+    eventos(tablas$facturas_exterior, "fecha_factura", "facturacion", "facturas_exterior"),
+    eventos(tablas$facturas_exterior, "fecha_anulacion", "anulacion_factura", "facturas_exterior"),
+    eventos(tablas$facturas_exterior, "fecha_contabilizacion", "contabilizacion", "facturas_exterior"),
+    eventos(tablas$cartera_pedidos, "fecha_cartera", "cartera", "cartera_pedidos"),
+    eventos(tablas$margenes, "fecha", "referencia_factura_pyg", "margenes", "referencia")
+  ))
+  d <- d[order(d$pedido_id, d$fecha, d$etapa), , drop = FALSE]
+  d$evento_id <- seq_len(nrow(d))
+  d
+}
+
 .dp_extraer <- function(corte, consulta = racafeBD::ConsultaSistema) {
   leer <- function(sql) .dp_resultado_sql(consulta, sql)
   fecha <- format(corte + 1, "%Y%m%d")
@@ -871,7 +1027,8 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
                           KgPorUnidad = kg, SacosPorUnidad = ifelse(saco, "1", NA_character_))
   fuentes <- c("EXPPEDID", "EXPPEDI1", "NPERSONA", "NCLIENTE", "NCIUEXT", "NPAISES", "NPUERTOS",
                "NMARCAS", "NTIPPROD", "NLINEANE", "NUNIMEDI", "NFORPAG", tabla_nombres)
-  list(pedidos = pedidos, lineas = lineas, clientes = clientes, unidades = unidades,
+  ciclo <- .dp_extraer_ciclo(leer, limite, fecha)
+  list(pedidos = pedidos, lineas = lineas, clientes = clientes, unidades = unidades, ciclo = ciclo,
        catalogos = catalogos, paises = paises, fuentes = stats::setNames(rep("syscafe", length(fuentes)), fuentes))
 }
 
@@ -972,6 +1129,15 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   # Pedidos, clientes y catálogos ----
   origen <- .dp_extraer(fecha_corte, consulta)
   tablas <- .dp_pedidos(origen$pedidos, origen$lineas, origen$clientes, origen$unidades, fecha_corte)
+  indice <- match(tablas$pedidos$pedido_id, .dp_id_pedido(origen$pedidos$CiaCod, origen$pedidos$PdcCod))
+  tablas$pedidos$fecha_cierre_comercial <- .dp_fecha(.dp_col(origen$pedidos, "PdcCerrFec")[indice])
+  lineas <- tablas$raw_lineas
+  tablas$lineas_pedido$fecha_estimada <- .dp_fecha_ciclo(.dp_col(lineas, "PdcFecEst"))
+  tablas$pedidos$fecha_cierre_comercial[which(tablas$pedidos$fecha_cierre_comercial > fecha_corte)] <- NA
+  for (nombre in names(origen$ciclo)) {
+    tablas[[nombre]] <- .dp_normalizar_ciclo(origen$ciclo[[nombre]], tablas$lineas_pedido, fecha_corte, nombre)
+  }
+  tablas$cierres_financieros_ref <- .dp_cierres_referenciados(tablas$facturas_exterior_lotes)
   fuentes <- c(raw_clientes = "NPERSONA/NCLIENTE", raw_pedidos = "EXPPEDID",
                raw_lineas = "EXPPEDI1", raw_unidades = "NUNIMEDI")
   for (nombre in names(fuentes)) {
@@ -990,14 +1156,22 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   tablas <- .dp_productos_destinos(tablas, fecha_corte)
   tablas$calidad$incidencia <- seq_len(nrow(tablas$calidad))
 
-  pendientes <- c("exportaciones", "lotes", "embarques")
+  pendientes <- c("exportaciones", "zarpe_verificado", "fecha_cierre_financiero", "historial_movimientos_cartera",
+                  "facturas_exterior_lotes_sin_cabecera_univoca",
+                  names(origen$ciclo)[vapply(origen$ciclo, is.null, logical(1))])
   fuentes <- origen$fuentes
+  fuentes_ciclo <- c(lotes = "EXPCUALO", embarques = "EXPCUAEM", facturas_exterior = "FCTFACCA",
+                     facturas_exterior_lotes = "FCTFACC2", facturas_nacionales_lotes = "FCTFACN1/FCTFACNA",
+                     cartera_pedidos = "TESHCARE", cierres_financieros_ref = "FCTFACC2 (DXNumCie / DxAno)")
+  disponibles <- intersect(names(fuentes_ciclo), names(tablas))
+  fuentes <- c(fuentes, fuentes_ciclo[disponibles])
   if (nzchar(ruta_pyg) && file.exists(ruta_pyg)) {
     tablas$margenes <- .dp_margenes_pyg(readRDS(ruta_pyg), tablas$pedidos, fecha_corte)
     totales <- .dp_agregar(tablas$margenes$PerCod, tablas$margenes$MNFCC, tablas$clientes_comerciales$PerCod)
     tablas$clientes_comerciales$MNFCC_COP <- totales
     fuentes <- c(fuentes, PYG = "PyG por lote")
   } else pendientes <- c(pendientes, "margenes")
+  tablas$ciclo_pedido_eventos <- .dp_eventos_ciclo(tablas)
   procedencia <- list(fuentes = fuentes, corte = fecha_corte, pendientes = pendientes)
   manifiesto <- PublicarOperacionalRDS(raiz, tablas, ContratosOperacionales(tablas), procedencia)
   message("Corte operacional publicado: ", manifiesto$id, " · ", length(tablas), " objetos.")
