@@ -187,7 +187,7 @@
   )
 }
 
-.PresupuestoCeroServer <- function(id, publicaciones, filtros) {
+.PresupuestoCeroServer <- function(id, publicaciones, filtros, abrir_pedido = NULL) {
   moduleServer(id, function(input, output, session) {
     corte <- reactive({
       fecha <- .dp_fecha(as.character(publicaciones()$operacional$manifiesto$procedencia$corte))
@@ -351,11 +351,16 @@
       id_tabla <- clave
       datos <- tablas[[id_tabla]]
       if (.presupuesto_vancouver()) {
-        racafeModulos::TablaVancouverServer(id_tabla, data = reactive(datos() %||% data.frame()),
+        modulo <- racafeModulos::TablaVancouverServer(id_tabla, data = reactive(datos() %||% data.frame()),
           id_col = if (id_tabla == "dimensiones") "Programación",
+          modo_seleccion = if (id_tabla == "detalle" && is.function(abrir_pedido)) "fila" else "ninguno",
           searchable = id_tabla != "calendario", sortable = id_tabla != "calendario",
           descargable = requireNamespace("writexl", quietly = TRUE),
           nombre_archivo = reactive(sprintf("presupuesto-%s-%s", id_tabla, anio())))
+        if (id_tabla == "detalle" && is.function(abrir_pedido)) observeEvent(modulo$seleccion(), {
+          abrir_pedido(modulo$seleccion()$fila$Pedido)
+          modulo$limpiar()
+        })
       } else {
         .tabla_server(id_tabla, datos, output)
         if (requireNamespace("writexl", quietly = TRUE)) {

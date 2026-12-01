@@ -4,11 +4,7 @@ OperacionUI <- function(id) {
   ns <- shiny::NS(id)
   tipo <- unname(.operacion_vistas[id])
   contenido <- switch(tipo,
-    Trazabilidad = tagList(.selector_clientes(ns("pedido"), "Buscar pedido por compañía o número"),
-      uiOutput(ns("cabecera")), bs4Dash::tabsetPanel(
-        tabPanel("Resumen", .tabla_ui(ns("resumen"))), tabPanel("Líneas", .tabla_ui(ns("lineas"))),
-        tabPanel("Compromisos", .tabla_ui(ns("referencias"))), tabPanel("Lotes y facturación", .tabla_ui(ns("lotes"))),
-        tabPanel("Margen", .tabla_ui(ns("margen"))), tabPanel("Cronología", .tabla_ui(ns("cronologia"))))),
+    Trazabilidad = .TrazabilidadUI(ns("trazabilidad")),
     Mapa = tagList(selectInput(ns("medida"), "Medida", c("Pedidos" = "pedidos", "Clientes" = "clientes", "Sacos" = "sacos")),
       if (requireNamespace("plotly", quietly = TRUE)) plotly::plotlyOutput(ns("mapa"), height = "520px"),
       uiOutput(ns("banderas")), .tabla_ui(ns("tabla"))),
@@ -19,49 +15,10 @@ OperacionUI <- function(id) {
   div(class = "crm-vista", h1(.vistas[[id]]$titulo), contenido)
 }
 
-OperacionServer <- function(id, publicaciones, operativo, filtros) {
+OperacionServer <- function(id, publicaciones, operativo, filtros, pedido_solicitado = NULL) {
   moduleServer(id, function(input, output, session) {
     tipo <- unname(.operacion_vistas[id])
-    if (tipo == "Trazabilidad") {
-      observeEvent(operativo()$pedidos, {
-        d <- operativo()$pedidos
-        etiquetas <- if (is.null(d) || !nrow(d)) character() else stats::setNames(
-          d$pedido_id, paste(d$CiaCod, d$PdcCod, sep = " · "))
-        updateSelectizeInput(session, "pedido", choices = etiquetas,
-                             selected = intersect(input$pedido, etiquetas), server = TRUE)
-      }, ignoreNULL = FALSE)
-      filtrar <- function(d) {
-        if (is.null(d) || !nzchar(input$pedido %||% "")) return(NULL)
-        d[which(d$pedido_id == input$pedido), , drop = FALSE]
-      }
-      resumen <- reactive(filtrar(operativo()$pedidos))
-      lotes <- reactive(filtrar(publicaciones()$operacional$tablas$margenes))
-      .tabla_server("resumen", reactive(.etiquetar_clientes(resumen(), operativo()$clientes)), output)
-      .tabla_server("lineas", reactive(filtrar(operativo()$lineas_pedido)), output)
-      .tabla_server("referencias", reactive(filtrar(publicaciones()$operacional$tablas$referencias_embarque)), output)
-      .tabla_server("lotes", lotes, output)
-      .tabla_server("margen", reactive({
-        d <- lotes()
-        if (!is.null(d) && nrow(d)) data.frame(MNFCC_COP = .dp_suma(d$MNFCC))
-      }), output)
-      .tabla_server("cronologia", reactive({
-        d <- resumen()
-        if (is.null(d) || !nrow(d)) return(NULL)
-        eventos <- data.frame(Evento = "Creación de pedido", Fecha = d$fecha_creacion)
-        facturas <- lotes()
-        if (!is.null(facturas) && nrow(facturas)) {
-          eventos <- rbind(eventos, unique(data.frame(Evento = paste("Factura", facturas$factura),
-                                                     Fecha = facturas$fecha)))
-        }
-        eventos[order(eventos$Fecha), , drop = FALSE]
-      }), output)
-      output$cabecera <- renderUI({
-        d <- resumen()
-        if (is.null(d) || !nrow(d)) return(.nota("Seleccione un pedido disponible.", "muted"))
-        .nota(paste("Pedido", d$CiaCod, d$PdcCod, "·", d$PerCod,
-                    "· La facturación y FCC dependen del vínculo disponible con PyG por lote."))
-      })
-    }
+    if (tipo == "Trazabilidad") .TrazabilidadServer("trazabilidad", publicaciones, operativo, pedido_solicitado)
     if (tipo == "Mapa") {
       destinos <- reactive({
         datos <- .destinos_operacion(operativo()$lineas_pedido, operativo()$pedidos)
