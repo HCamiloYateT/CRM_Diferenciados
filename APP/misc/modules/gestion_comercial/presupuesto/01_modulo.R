@@ -129,9 +129,12 @@
         d$presupuesto[incluidos] <- cumsum(d$presupuesto[incluidos])
       }
       meses <- .formato_fecha_crm(d$mes, mes = TRUE)
-      p <- plotly::plot_ly(x = meses, y = d$sacos, type = "bar", name = "Sacos programados",
-                           marker = list(color = "#DA291C"))
-      p <- plotly::add_lines(p, x = meses, y = d$presupuesto, name = "Presupuesto", line = list(color = "#495057"))
+      programados <- is.finite(d$sacos)
+      previstos <- is.finite(d$presupuesto)
+      p <- plotly::plot_ly(x = meses[programados], y = d$sacos[programados], type = "bar",
+                           name = "Sacos programados", marker = list(color = "#DA291C"))
+      p <- plotly::add_lines(p, x = meses[previstos], y = d$presupuesto[previstos],
+                            name = "Presupuesto", line = list(color = "#495057"), inherit = FALSE)
       plotly::layout(p, xaxis = list(title = "", type = "category", categoryorder = "array", categoryarray = meses),
                     yaxis = list(title = "Sacos", rangemode = "tozero"))
     })
