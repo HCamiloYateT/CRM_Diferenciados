@@ -12,6 +12,15 @@
   div(class = paste("alert", paste0("alert-", clases[[tipo]])), role = "status", texto)
 }
 
+.nota_pie_crm <- function(items, ...) {
+  racafeForms::racafeNoticeList(items, font_size = 11, text_color = "#495057", accent_color = "#DA291C", ...)
+}
+
+.plotly_hover_crm <- function(dimension, medida, valor) {
+  paste0(dimension, "<br><b>", medida, "</b> ", valor, "<extra></extra>")
+}
+
+
 .etiquetas_crm_ui <- function(etiquetas) {
   etiquetas <- unique(trimws(as.character(etiquetas)))
   etiquetas <- etiquetas[!is.na(etiquetas) & nzchar(etiquetas)]
