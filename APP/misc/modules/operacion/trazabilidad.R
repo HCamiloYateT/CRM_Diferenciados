@@ -44,7 +44,7 @@
 .TrazabilidadUI <- function(id) {
   ns <- NS(id)
   tagList(
-    div(class = "crm-pedido-selector", title = "Busca por compañía, número de pedido, código de cliente o razón social.",
+    div(class = "crm-pedido-selector", title = "Busca por número de pedido, referencia del cliente, código de cliente o razón social.",
         .selector_clientes(ns("pedido"), "Pedido", placeholder = "Buscar por pedido o cliente")),
     uiOutput(ns("ficha")),
     do.call(bs4Dash::tabsetPanel, c(list(id = ns("pestana")), list(
@@ -87,9 +87,21 @@
   paste(.formato_fecha_crm(unique(fechas[c(1L, length(fechas))])), collapse = " – ")
 }
 
-.traza_bandera <- function(iso) {
-  if (is.na(iso) || !grepl("^[A-Z]{2}$", iso)) return(NULL)
-  intToUtf8(utf8ToInt(iso) - utf8ToInt("A") + 127462L)
+.traza_referencia <- function(pedidos) {
+  referencia <- .dp_col(pedidos, "PdcRefCli")
+  vacia <- is.na(referencia) | !nzchar(trimws(referencia))
+  referencia[vacia] <- .dp_col(pedidos, "PdcCntCli")[vacia]
+  referencia
+}
+
+.traza_opciones <- function(pedidos, clientes) {
+  if (is.null(pedidos) || !nrow(pedidos)) return(character())
+  nombres <- rep(NA_character_, nrow(pedidos))
+  if (!is.null(clientes$PerRazSoc)) nombres <- clientes$PerRazSoc[match(pedidos$PerCod, clientes$PerCod)]
+  referencia <- .traza_referencia(pedidos)
+  con_referencia <- !is.na(referencia) & nzchar(trimws(referencia))
+  etiqueta <- ifelse(con_referencia, paste(pedidos$PdcCod, referencia, sep = " · "), pedidos$PdcCod)
+  stats::setNames(pedidos$pedido_id, paste(etiqueta, .cliente_etiqueta(pedidos$PerCod, nombres), sep = " · "))
 }
 
 .traza_mercado <- function(historico, dia) {
@@ -111,13 +123,7 @@
     ns <- session$ns
     observeEvent(operativo()$pedidos, {
       datos <- operativo()
-      d <- datos$pedidos
-      nombres <- rep_len(NA_character_, nrow(d %||% data.frame()))
-      if (!is.null(datos$clientes$PerRazSoc)) {
-        nombres <- datos$clientes$PerRazSoc[match(d$PerCod, datos$clientes$PerCod)]
-      }
-      opciones <- if (nrow(d %||% data.frame())) stats::setNames(d$pedido_id,
-        paste(d$CiaCod, d$PdcCod, .cliente_etiqueta(d$PerCod, nombres), sep = " · ")) else character()
+      opciones <- .traza_opciones(datos$pedidos, datos$clientes)
       updateSelectizeInput(session, "pedido", choices = c("Seleccione un pedido" = "", opciones),
                            selected = intersect(isolate(input$pedido), opciones), server = TRUE)
     }, ignoreNULL = FALSE)
@@ -171,7 +177,7 @@
       d <- lineas()
       d$kg <- kg()
       d$sacos <- d$kg / 70
-      nombres <- c(PdcLin = "Línea", LinNegCod = "Código de línea de negocio", LinNegNom = "Línea de negocio",
+      nombres <- c(PdcLin = "Línea",
         categoria_homologada = "Categoría", producto_homologado = "Producto", LinProCod = "Código de producto",
         LinProNom = "Producto de origen", MrcNom = "Marca", MCNom = "Nombre comercial", PaisDtn = "Destino",
         PuertoDtn = "Puerto de destino", PaisOri = "Origen", PuertoOri = "Puerto de origen",
@@ -325,14 +331,11 @@
       e <- embarques()
       q <- cantidades()
       nombre <- .traza_campo(cliente, "PerRazSoc")
-      numero <- paste(p$CiaCod, p$PdcCod, sep = " · ")
-      referencia <- .traza_campo(p, "PdcCntCli")
+      numero <- p$PdcCod
+      referencia <- .traza_referencia(p)
       estado <- .traza_campo(p, "estado_original")
       mes <- if (is.na(p$periodo_cabecera %||% NA_character_)) "Sin información" else {
         .formato_fecha_crm(p$periodo_cabecera, mes = TRUE)
-      }
-      total_lotes <- if (nrow(l)) as.character(nrow(unique(l[intersect(c("sucursal", "lote"), names(l))]))) else {
-        "Sin información"
       }
       negociado <- if (is.finite(p$valor %||% NA_real_)) paste(.formato_moneda_crm(p$valor), p$moneda)
       margen <- if (is.finite(financiera())) paste(.formato_moneda_crm(financiera()), "COP")
@@ -344,8 +347,7 @@
         if (is.na(pais) && is.na(iso)) return(NULL)
         filas <- if (!is.na(iso)) which(d$ISO2Dtn == iso) else which(d$PaisDtn == pais)
         puerto <- .traza_campo(d[filas, , drop = FALSE], "PuertoDtn")
-        div(class = "d-flex align-items-center mb-2",
-          tags$span(class = "h2 mr-2 mb-0", .traza_bandera(iso)),
+        div(class = "crm-pedido-destino", .bandera_pais(iso),
           div(tags$strong(if (is.na(pais)) iso else pais),
               tags$small(class = "d-block text-muted", if (puerto == "No disponible") {
                 "Puerto no disponible"
@@ -356,25 +358,23 @@
         "Valor negociado" = negociado %||% "Sin información",
         "Líneas del pedido" = as.character(nrow(d)), "Mes programado" = mes)
       notas_indicadores <- c("Equivalentes de 70 kg", "Cantidad total",
-        if (is.null(negociado)) "Moneda sin información" else p$moneda, paste("Lotes ·", total_lotes),
+        if (is.null(negociado)) "Moneda sin información" else p$moneda, "Líneas de embarque",
         "Compromiso de embarque")
       bloques <- list(
-        "Identificación" = list("Pedido" = numero, "Código de cliente" = p$PerCod,
-          "Referencia del cliente" = referencia, "Estado registrado" = estado),
+        "Identificación" = list("Código de cliente" = p$PerCod, "Estado registrado" = estado),
         "Gestión comercial" = list("Asesor" = .traza_campo(p, "Asesor"), "Creado por" = .traza_campo(p, "UsuarioCreacion"),
-          "Línea de negocio" = "20000", "Segmento" = .traza_campo(cliente, "Segmento"),
+          "Segmento" = .traza_campo(cliente, "Segmento"),
           "Creación" = .traza_fechas(p$fecha_creacion), "Cierre comercial" = .traza_fechas(p$fecha_cierre_comercial)),
         "Características del café" = list("Productos" = .traza_campo(d, "LinProNom"),
           "Categorías" = .traza_campo(d, "categoria_homologada"), "Marcas" = .traza_campo(d, "MrcNom"),
           "Nombres comerciales" = .traza_campo(d, "MCNom"), "Origen" = .traza_campo(d, "PaisOri"),
           "Unidades originales" = .traza_campo(d, "UMeCod")),
-        "Logística y embarque" = list("Destino" = .traza_campo(d, "PaisDtn"), "Puerto de destino" = .traza_campo(d, "PuertoDtn"),
-          "Puerto de origen" = .traza_campo(d, "PuertoOri"),
-          "Fecha estimada" = .traza_fechas(d$fecha_estimada), "Producción" = .traza_fechas(l$fecha_produccion),
-          "Despacho" = .traza_fechas(l$fecha_despacho), "Fecha del buque" = .traza_fechas(e$fecha_buque),
+        "Logística y embarque" = list("Puerto de origen" = .traza_campo(d, "PuertoOri"),
+          "Fecha estimada" = .traza_fechas(d$fecha_estimada), "Fecha del buque" = .traza_fechas(e$fecha_buque),
           "Zarpe efectivo" = "Pendiente de integración", "Naviera" = .traza_campo(e, "naviera"),
-          "Reserva" = .traza_campo(e, "reserva"), "Peso neto (kg)" = peso,
-          "Sacos despachados (70 kg)" = cantidad(q[[4L]])),
+          "Reserva" = .traza_campo(e, "reserva")),
+        "Trilladora" = list("Sucursal" = .traza_campo(l, "sucursal"), "Producción" = .traza_fechas(l$fecha_produccion),
+          "Despacho" = .traza_fechas(l$fecha_despacho)),
         "Condiciones financieras" = list("Forma de pago" = .traza_campo(p, "ForPagNom"),
           "Moneda de negociación" = .traza_campo(p, "moneda"),
           "Diferencial" = .traza_campo(p, "diferencial_venta"), "Posición de bolsa" = .traza_campo(p, "PdcLotNyc"),
@@ -386,7 +386,9 @@
           div(class = "crm-pedido-cliente", tags$span(class = "crm-pedido-icono", icon("ship")),
             div(tags$span(class = "crm-pedido-numero", paste("Pedido", numero)),
                 tags$h5(class = "crm-pedido-nombre", nombre),
-                tags$div(class = "crm-pedido-meta", "Línea de negocio 20000"))),
+                if (!is.na(referencia) && nzchar(trimws(referencia))) {
+                  tags$div(class = "crm-pedido-meta", paste("Referencia", referencia))
+                })),
           if (length(Filter(Negate(is.null), destinos))) destinos else tags$small("Puerto no disponible")),
         div(class = "crm-pedido-kpis", lapply(seq_along(indicadores), function(i) {
           .traza_metrica(indicadores[[i]], names(indicadores)[i], detalle = notas_indicadores[[i]])
