@@ -14,7 +14,11 @@ library(bs4Dash)
 .raiz_crm <- dirname(.ruta_app)
 .url_compartido <- paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
                           "f95a29a33f3d2b36d19bae5a46bb89a01f61381e")
+.url_compartido_pedidos <- paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
+                                  "e93d4cb135c5afd517c1c7b88c0d946db87435c6")
 .compartido_local <- Sys.getenv("CRM_COMPARTIDO_DIR")
+.banderas_locales <- nzchar(.compartido_local) && dir.exists(file.path(.compartido_local, "img", "banderas"))
+.url_banderas <- if (.banderas_locales) "crm-marca/banderas" else paste0(.url_compartido_pedidos, "/img/banderas")
 .logo_crm <- paste0(.url_compartido, "/img/logo2.png")
 if (nzchar(.compartido_local)) {
   if (!file.exists(file.path(.compartido_local, "img", "logo2.png")) ||
@@ -25,9 +29,9 @@ if (nzchar(.compartido_local)) {
   .logo_crm <- "crm-marca/logo2.png"
 }
 
-.incluir_recurso <- function(recurso, incluir) {
-  ruta <- if (nzchar(.compartido_local)) file.path(.compartido_local, recurso) else
-    paste0(.url_compartido, "/", recurso)
+.incluir_recurso <- function(recurso, incluir, origen = .url_compartido, local = nzchar(.compartido_local)) {
+  ruta <- if (local) file.path(.compartido_local, recurso) else
+    paste0(origen, "/", recurso)
   tryCatch(shiny::tags$head(incluir(ruta)), error = function(e) {
     message("Recurso de Compartido no disponible: ", recurso)
     NULL
@@ -70,7 +74,8 @@ for (.archivo in c("config/vistas.R", "compartido/componentes.R", "datos/publica
   .incluir_recurso("Scripts/interactions.js", shiny::includeScript),
   .incluir_recurso("Scripts/crm-kanban.js", shiny::includeScript),
   .incluir_recurso("Styles/crm-nacional.css", shiny::includeCSS),
-  .incluir_recurso("Styles/crm-diferenciados.css", shiny::includeCSS),
+  .incluir_recurso("Styles/crm-diferenciados.css", shiny::includeCSS,
+    origen = .url_compartido_pedidos, local = .banderas_locales),
   .incluir_recurso("Scripts/crm-diferenciados.js", shiny::includeScript)
 ))
 
