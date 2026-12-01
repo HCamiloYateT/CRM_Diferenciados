@@ -44,7 +44,7 @@
 .TrazabilidadUI <- function(id) {
   ns <- NS(id)
   tagList(
-    div(title = "Busca por compañía, número de pedido, código de cliente o razón social.",
+    div(class = "crm-pedido-selector", title = "Busca por compañía, número de pedido, código de cliente o razón social.",
         .selector_clientes(ns("pedido"), "Pedido", placeholder = "Buscar por pedido o cliente")),
     uiOutput(ns("ficha")),
     do.call(bs4Dash::tabsetPanel, c(list(id = ns("pestana")), list(
@@ -75,10 +75,10 @@
   kg
 }
 
-.traza_borde <- function(caja) shiny::tagAppendAttributes(caja, class = "border-right border-danger")
-
 .traza_metrica <- function(valor, etiqueta, icono = NULL, detalle = NULL) {
-  .traza_borde(racafeForms::racafeMetric(valor, etiqueta, detail = detalle, icon = icono, padding = "compact"))
+  shiny::tagAppendAttributes(
+    racafeForms::racafeMetric(valor, etiqueta, detail = detalle, icon = icono, padding = "compact"),
+    class = "crm-pedido-metrica")
 }
 
 .traza_fechas <- function(fechas) {
@@ -301,9 +301,14 @@
                                           showProgress = FALSE, showPercent = FALSE))
       }
       d <- pasos()
-      racafeForms::racafeInfoGrid(lapply(seq_len(nrow(d)), function(i) {
-        racafeForms::racafeInfoItem(d$title[i], d$description[i])
-      }), columns = 4L)
+      tags$ol(class = "crm-pedido-pasos", lapply(seq_len(nrow(d)), function(i) {
+        estado <- if (startsWith(d$description[i], "Programado")) "programado" else d$status[i]
+        marcador <- switch(estado, completed = icon("check"), programado = icon("calendar"),
+                           cancelled = icon("times"), icon("question"))
+        tags$li(class = paste0("crm-pedido-paso-", estado), title = d$tooltip[i],
+                tags$span(class = "crm-pedido-paso-marca", marcador), tags$strong(d$title[i]),
+                tags$small(d$description[i]))
+      }))
     })
     if (.disponible_api("racafeShiny", "updateRacafeStepper")) observeEvent(pasos(), {
       racafeShiny::updateRacafeStepper(session, "pasos", steps = pasos(), selectable = FALSE)
@@ -349,10 +354,13 @@
       peso <- cantidad(if (length(kg())) .dp_suma(kg()) else NA_real_)
       indicadores <- c("Sacos solicitados (70 kg)" = cantidad(q[[1L]]), "Peso neto (kg)" = peso,
         "Valor negociado" = negociado %||% "Sin información",
-        "Líneas" = as.character(nrow(d)), "Lotes" = total_lotes, "Mes programado" = mes)
+        "Líneas del pedido" = as.character(nrow(d)), "Mes programado" = mes)
+      notas_indicadores <- c("Equivalentes de 70 kg", "Cantidad total",
+        if (is.null(negociado)) "Moneda sin información" else p$moneda, paste("Lotes ·", total_lotes),
+        "Compromiso de embarque")
       bloques <- list(
-        "Identificación" = list("Pedido" = numero, "Cliente" = nombre, "Código de cliente" = p$PerCod,
-          "Referencia del cliente" = referencia, "Estado registrado" = estado, "Líneas" = nrow(d), "Lotes" = total_lotes),
+        "Identificación" = list("Pedido" = numero, "Código de cliente" = p$PerCod,
+          "Referencia del cliente" = referencia, "Estado registrado" = estado),
         "Gestión comercial" = list("Asesor" = .traza_campo(p, "Asesor"), "Creado por" = .traza_campo(p, "UsuarioCreacion"),
           "Línea de negocio" = "20000", "Segmento" = .traza_campo(cliente, "Segmento"),
           "Creación" = .traza_fechas(p$fecha_creacion), "Cierre comercial" = .traza_fechas(p$fecha_cierre_comercial)),
@@ -361,57 +369,56 @@
           "Nombres comerciales" = .traza_campo(d, "MCNom"), "Origen" = .traza_campo(d, "PaisOri"),
           "Unidades originales" = .traza_campo(d, "UMeCod")),
         "Logística y embarque" = list("Destino" = .traza_campo(d, "PaisDtn"), "Puerto de destino" = .traza_campo(d, "PuertoDtn"),
-          "Puerto de origen" = .traza_campo(d, "PuertoOri"), "Mes programado" = mes,
+          "Puerto de origen" = .traza_campo(d, "PuertoOri"),
           "Fecha estimada" = .traza_fechas(d$fecha_estimada), "Producción" = .traza_fechas(l$fecha_produccion),
           "Despacho" = .traza_fechas(l$fecha_despacho), "Fecha del buque" = .traza_fechas(e$fecha_buque),
           "Zarpe efectivo" = "Pendiente de integración", "Naviera" = .traza_campo(e, "naviera"),
           "Reserva" = .traza_campo(e, "reserva"), "Peso neto (kg)" = peso,
           "Sacos despachados (70 kg)" = cantidad(q[[4L]])),
         "Condiciones financieras" = list("Forma de pago" = .traza_campo(p, "ForPagNom"),
-          "Moneda de negociación" = .traza_campo(p, "moneda"), "Valor negociado" = negociado,
+          "Moneda de negociación" = .traza_campo(p, "moneda"),
           "Diferencial" = .traza_campo(p, "diferencial_venta"), "Posición de bolsa" = .traza_campo(p, "PdcLotNyc"),
           "Facturación" = pasos()$description[6L], "Margen en PyG" = margen,
           "Año de cierre referenciado" = .traza_campo(ciclo("cierres_financieros_ref"), "anio_cierre"))
       )
-      .traza_borde(racafeForms::racafePanel(padding = "compact",
-        div(class = "d-flex flex-wrap justify-content-between mb-3",
-          div(class = "mb-2", tags$span(class = "text-danger font-weight-bold", icon("ship"), paste("Pedido", numero)),
-            tags$h5(class = "mt-1 mb-2 font-weight-bold", nombre),
-            div(class = "d-flex flex-wrap",
-              racafeForms::racafeDataBadge("Código de cliente", p$PerCod),
-              racafeForms::racafeDataBadge("Referencia", referencia),
-              racafeForms::racafeDataBadge("Línea de negocio", "20000"),
-              racafeForms::racafeStatusBadge(paste("Estado", estado)))),
+      panel <- racafeForms::racafePanel(padding = "compact",
+        div(class = "crm-pedido-identidad",
+          div(class = "crm-pedido-cliente", tags$span(class = "crm-pedido-icono", icon("ship")),
+            div(tags$span(class = "crm-pedido-numero", paste("Pedido", numero)),
+                tags$h5(class = "crm-pedido-nombre", nombre),
+                tags$div(class = "crm-pedido-meta", "Línea de negocio 20000"))),
           if (length(Filter(Negate(is.null), destinos))) destinos else tags$small("Puerto no disponible")),
-        div(class = "row mb-3", lapply(seq_along(indicadores), function(i) {
-          div(class = "col-6 col-md-4 col-lg-2 mb-2",
-              .traza_metrica(indicadores[[i]], names(indicadores)[i],
-                             icono = c("boxes", "weight", "coins", "list", "box", "calendar")[i]))
+        div(class = "crm-pedido-kpis", lapply(seq_along(indicadores), function(i) {
+          .traza_metrica(indicadores[[i]], names(indicadores)[i], detalle = notas_indicadores[[i]])
         })),
-        div(class = "row row-cols-1 row-cols-sm-2 row-cols-lg-5 mb-3", lapply(seq_along(bloques), function(i) {
-          campos <- bloques[[i]]
-          div(class = paste("col mb-2", if (i > 1L) "border-left"),
-              racafeForms::racafeDetailSection(tagList(icon(c("id-card", "briefcase", "coffee", "ship", "coins")[i]),
-                                                  names(bloques)[i]),
-                racafeForms::racafeInfoGrid(lapply(names(campos), function(etiqueta) {
-                  racafeForms::racafeInfoItem(etiqueta, campos[[etiqueta]])
-                }), columns = 1L)))
+        div(class = "crm-pedido-bloques", lapply(names(bloques), function(titulo) {
+          campos <- bloques[[titulo]]
+          tags$section(tags$h6(titulo), racafeForms::racafeInfoGrid(lapply(names(campos), function(etiqueta) {
+            racafeForms::racafeInfoItem(etiqueta, campos[[etiqueta]])
+          }), columns = 1L))
         })),
-        tags$h6("Avance comercial y operativo"), uiOutput(ns("avance")),
-        tags$h6(class = "mt-3", "Conciliación de cantidades"),
-        div(class = "row", lapply(seq_along(q), function(i) {
-          valor <- q[[i]]
-          base <- q[[1L]]
-          proporcion <- if (is.finite(valor) && is.finite(base) && base > 0) valor / base else NA_real_
-          texto <- if (is.finite(proporcion)) paste0(cantidad(100 * proporcion), "% · Saldo ", cantidad(base - valor))
-          color <- if (!is.finite(proporcion)) "bg-secondary" else if (proporcion >= 1) "bg-success" else "bg-danger"
-          ancho <- if (is.finite(proporcion)) max(0, min(100, 100 * proporcion)) else 100
-          barra <- tags$div(class = "progress mt-2", tags$div(class = paste("progress-bar", color),
-                                                             style = paste0("width:", ancho, "%")))
-          div(class = "col-6 col-md-4 col-lg-2 mb-2", .traza_metrica(cantidad(valor), names(q)[i],
-            detalle = tagList(barra, if (is.finite(proporcion) && proporcion > 1) paste(texto, "· Excedente") else texto)))
-        })),
-        .nota_pie_crm("Las cantidades se expresan en sacos de 70 kg cuando existe peso verificable para la etapa.")))
+        tags$section(class = "crm-pedido-seccion", tags$h6("Avance comercial y operativo"), uiOutput(ns("avance"))),
+        tags$section(class = "crm-pedido-seccion",
+          div(class = "d-flex justify-content-between flex-wrap", tags$h6("Conciliación de cantidades"),
+              tags$small(class = "text-muted", "Sacos equivalentes de 70 kg")),
+          div(class = "crm-pedido-cantidades", lapply(seq_along(q), function(i) {
+            valor <- q[[i]]
+            base <- q[[1L]]
+            proporcion <- if (is.finite(valor) && is.finite(base) && base > 0) valor / base else NA_real_
+            texto <- if (i == 1L && is.finite(valor)) "Cantidad de referencia" else if (is.finite(proporcion)) {
+              paste0(cantidad(100 * proporcion), "% · Saldo ", cantidad(base - valor),
+                     if (proporcion > 1) " · Excedente")
+            } else "Sin información"
+            barra <- if (is.finite(proporcion)) {
+              tags$progress(max = 1, value = max(0, min(1, proporcion)), title = texto,
+                            class = if (i != 1L && proporcion >= 1) "crm-pedido-cantidad-cumplida")
+            } else tags$span(class = "crm-pedido-cantidad-vacia")
+            div(class = "crm-pedido-cantidad",
+                div(class = "d-flex justify-content-between", tags$span(names(q)[i]),
+                    tags$strong(if (is.finite(valor)) cantidad(valor) else "—")),
+                barra, tags$small(class = "text-muted", texto))
+          }))))
+      shiny::tagAppendAttributes(panel, class = "crm-pedido-ficha")
     })
     output$margen_total <- renderUI({
       d <- pyg()

@@ -25,9 +25,9 @@ if (nzchar(.compartido_local)) {
   .logo_crm <- "crm-marca/logo2.png"
 }
 
-.incluir_recurso <- function(recurso, incluir) {
+.incluir_recurso <- function(recurso, incluir, origen = .url_compartido) {
   ruta <- if (nzchar(.compartido_local)) file.path(.compartido_local, recurso) else
-    paste0(.url_compartido, "/", recurso)
+    paste0(origen, "/", recurso)
   tryCatch(shiny::tags$head(incluir(ruta)), error = function(e) {
     message("Recurso de Compartido no disponible: ", recurso)
     NULL
@@ -70,7 +70,9 @@ for (.archivo in c("config/vistas.R", "compartido/componentes.R", "datos/publica
   .incluir_recurso("Scripts/interactions.js", shiny::includeScript),
   .incluir_recurso("Scripts/crm-kanban.js", shiny::includeScript),
   .incluir_recurso("Styles/crm-nacional.css", shiny::includeCSS),
-  .incluir_recurso("Styles/crm-diferenciados.css", shiny::includeCSS),
+  .incluir_recurso("Styles/crm-diferenciados.css", shiny::includeCSS,
+    paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
+           "ea5df5ab1afb392f0e2b6609a5f00e03ff76f31f")),
   .incluir_recurso("Scripts/crm-diferenciados.js", shiny::includeScript)
 ))
 
