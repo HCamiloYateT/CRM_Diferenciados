@@ -12,8 +12,6 @@
   "Gestión comercial" = list(icono = "briefcase", cajas = list(
     presupuesto_sacos = .resumen_caja("Cumplimiento de sacos", "weight-hanging",
       "La meta de sacos está en cero. No hay un porcentaje de cumplimiento.", "presupuesto_cero", "porcentaje"),
-    presupuesto_margen = .resumen_caja("Cumplimiento de margen", "money-bill-trend-up",
-      "La meta de margen está en cero. No hay un porcentaje de cumplimiento.", "presupuesto_cero", "porcentaje"),
     oportunidades = .resumen_caja("Oportunidades activas", "bullseye",
       "Oportunidades abiertas para los clientes seleccionados.", "oportunidades"),
     tareas = .resumen_caja("Tareas pendientes", "tasks",
@@ -83,7 +81,7 @@
       pendientes <- .notas_header_registros(tablas, identidad)
       c(pedidos = contar(operacion$pedidos),
         sacos = if (!is.null(operacion$pedidos)) .dp_suma(operacion$pedidos$sacos) else NA_real_,
-        presupuesto_sacos = NA_real_, presupuesto_margen = NA_real_,
+        presupuesto_sacos = NA_real_,
         oportunidades = if (is.null(oportunidades)) NA_integer_ else sum(oportunidades$estado == "ABIERTA", na.rm = TRUE),
         tareas = if (is.null(tablas)) NA_integer_ else sum(pendientes$Tipo == "list", na.rm = TRUE),
         contactos = contar(tabla("contactos")),
