@@ -1,4 +1,7 @@
-# Presupuesto en sacos por fecha programada de embarque ----
+# Datos del presupuesto de embarques ----
+
+.presupuesto_meses <- c("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+                       "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
 
 .presupuesto_lineas <- function(operativo) {
   pedidos <- operativo$pedidos
@@ -6,137 +9,332 @@
   if (is.null(pedidos) || is.null(lineas)) return(NULL)
 
   indice <- match(lineas$pedido_id, pedidos$pedido_id)
-  mes <- if ("fecha_embarque_linea" %in% names(lineas)) {
-    format(lineas$fecha_embarque_linea, "%Y-%m")
-  } else rep(NA_character_, nrow(lineas))
-  if ("periodo_cabecera" %in% names(pedidos)) {
-    faltantes <- is.na(mes)
-    mes[faltantes] <- pedidos$periodo_cabecera[indice[faltantes]]
-  }
+  fecha <- if ("fecha_embarque_linea" %in% names(lineas)) .dp_fecha(as.character(lineas$fecha_embarque_linea))
+  else rep(as.Date(NA_character_), nrow(lineas))
+  mes <- format(fecha, "%Y-%m")
+  faltantes <- is.na(mes)
+  mes[faltantes] <- pedidos$periodo_cabecera[indice[faltantes]]
   mes[!grepl("^[0-9]{4}-(0[1-9]|1[0-2])$", mes)] <- NA_character_
-  data.frame(pedido_id = lineas$pedido_id, PerCod = pedidos$PerCod[indice], mes = mes, sacos = lineas$sacos)
+  kg <- lineas$kg
+  kg[!is.finite(kg) | kg < 0] <- NA_real_
+  cliente <- pedidos$PerCod[indice]
+  nombre <- rep(NA_character_, length(cliente))
+  if ("PerRazSoc" %in% names(operativo$clientes)) {
+    nombre <- operativo$clientes$PerRazSoc[match(cliente, operativo$clientes$PerCod)]
+  }
+  tomar <- function(datos, campo, filas) {
+    if (campo %in% names(datos)) datos[[campo]][filas] else rep(NA_character_, length(filas))
+  }
+  filas <- seq_len(nrow(lineas))
+  data.frame(Pedido = lineas$pedido_id, Línea = lineas$PdcLin, `Código de cliente` = cliente,
+             Cliente = .cliente_etiqueta(cliente, nombre),
+             Asesor = tomar(pedidos, "Asesor", indice), Creador = tomar(pedidos, "UsuarioCreacion", indice),
+             Categoría = tomar(lineas, "categoria_homologada", filas),
+             Producto = tomar(lineas, "producto_homologado", filas),
+             `Nombre comercial` = tomar(lineas, "MCNom", filas), Marca = tomar(lineas, "MrcNom", filas),
+             Destino = tomar(lineas, "PaisDtn", filas), Creación = pedidos$fecha_creacion[indice],
+             `Fecha programada` = fecha, `Mes programado` = mes, Estado = pedidos$estado_original[indice],
+             `Cantidad original` = lineas$cantidad, Unidad = lineas$UMeCod, `Kg por unidad` = lineas$factor_kg,
+             `Peso neto (kg)` = kg, `Sacos registrados` = kg / 70, check.names = FALSE)
 }
 
-.presupuesto_mensual <- function(lineas, meses, meses_activos = character()) {
-  sacos <- rep(NA_real_, length(meses))
-  incluidos <- !length(meses_activos) | meses %in% meses_activos
-  if (!is.null(lineas)) {
-    sacos[incluidos] <- .dp_agregar(lineas$mes, lineas$sacos, meses[incluidos])
-    sacos[incluidos & !meses %in% lineas$mes] <- 0
-  }
-  data.frame(mes = meses, presupuesto = ifelse(incluidos, 0, NA_real_), sacos = sacos)
+.presupuesto_provisional <- function(ejecucion) {
+  list(mensual = ejecucion, acumulado = cumsum(ejecucion), anual = sum(ejecucion))
+}
+
+.presupuesto_programacion <- function(lineas, meses) {
+  if (is.null(lineas)) return(rep(NA_real_, length(meses)))
+  grupo <- split(lineas[["Sacos registrados"]], lineas[["Mes programado"]])
+  vapply(meses, function(mes) sum(grupo[[mes]]), numeric(1), USE.NAMES = FALSE)
+}
+
+.presupuesto_tabla <- function(ejecucion, presupuesto) {
+  vacio <- rep(NA_real_, 13L)
+  anual <- function(x) c(x, sum(x))
+  razon <- function(a, b) a / replace(b, !is.finite(b) | b <= 0, NA_real_)
+  real_acum <- c(cumsum(ejecucion), sum(ejecucion))
+  data.frame(
+    Mes = c(toupper(.presupuesto_meses), "TOTAL ANUAL"), anterior = vacio, anterior_acum = vacio,
+    meta = anual(presupuesto$mensual), real = anual(ejecucion), pendiente = vacio, proyectado = vacio,
+    real_pct = razon(anual(ejecucion), anual(presupuesto$mensual)), proy_pct = vacio,
+    meta_acum = c(presupuesto$acumulado, presupuesto$anual), real_acum = real_acum,
+    pendiente_acum = vacio, proy_acum = vacio, real_acum_pct = razon(real_acum,
+      c(presupuesto$acumulado, presupuesto$anual)), proy_acum_pct = vacio, variacion = vacio, variacion_pct = vacio
+  )
+}
+
+.presupuesto_etiquetas <- c(Mes = "Mes", anterior = "Embarcados", anterior_acum = "Acumulados",
+  meta = "Presupuesto", real = "Embarcados", pendiente = "Pendientes", proyectado = "Proyectados",
+  real_pct = "Cumplimiento real", proy_pct = "Cumplimiento proyectado", meta_acum = "Presupuesto",
+  real_acum = "Embarcados", pendiente_acum = "Pendientes", proy_acum = "Proyectados",
+  real_acum_pct = "Cumplimiento real", proy_acum_pct = "Cumplimiento proyectado",
+  variacion = "Variación en sacos", variacion_pct = "Variación %")
+
+.presupuesto_kpis <- c(
+  "Presupuesto anual" = "Meta provisional basada en los embarques efectivos del año.",
+  "Sacos embarcados acumulados" = "Volumen efectivamente embarcado hasta el corte.",
+  "Cumplimiento presupuestal acumulado" = "Embarques efectivos frente al presupuesto acumulado.",
+  "Brecha frente al presupuesto anual" = "Sacos faltantes para llegar a la meta anual.",
+  "Sacos pendientes de embarque" = "Saldo vigente de los pedidos del año.",
+  "Proyección de cierre anual" = "Embarques efectivos más los pendientes incluidos.",
+  "Cumplimiento proyectado anual" = "Proyección frente al presupuesto anual.",
+  "Sacos adicionales requeridos" = "Sacos por gestionar después de incluir la proyección."
+)
+
+.presupuesto_seccion <- function(titulo, ...) {
+  tags$details(class = "border rounded p-2 mb-2", tags$summary(class = "font-weight-bold", titulo), ...)
 }
 
 .PresupuestoCeroUI <- function(id) {
   ns <- NS(id)
-  shiny::tagList(
-    shiny::fluidRow(lapply(c("meta", "programados", "brecha"), function(clave) {
-      shiny::column(4, shiny::uiOutput(ns(clave)))
-    })),
-    racafeForms::racafePanel(
-      title = "Presupuesto mensual de sacos", padding = "compact",
-      shiny::div(style = "max-width:180px;",
-        racafeForms::racafeInputNumeric("anio", "Año de embarque", value = as.integer(format(.HoyProductos(), "%Y")),
-                                        format = "integer", thousand = "", min = 1900, max = 9999, ns = ns)),
-      .tabla_ui(ns("mensual")),
-      shiny::uiOutput(ns("estado"))
-    ),
-    if (requireNamespace("plotly", quietly = TRUE)) racafeForms::racafePanel(
-      title = "Evolución de los embarques programados", padding = "compact",
-      racafeForms::racafeInputSwitch("acumulado", "Vista acumulada", value = FALSE, ns = ns),
-      plotly::plotlyOutput(ns("serie_sacos"), height = "300px")
-    ),
-    shiny::tags$details(class = "mt-3 mb-2",
-      shiny::tags$summary("Presupuesto por cliente"), .tabla_ui(ns("clientes"))),
-    shiny::tags$details(class = "mt-2",
-      shiny::tags$summary("Metodología del presupuesto"),
+  tiene_gt <- .disponible_api("racafeShiny", "racafeTableVancouver") && requireNamespace("gt", quietly = TRUE)
+  grafica <- requireNamespace("plotly", quietly = TRUE)
+  tagList(
+    lapply(split(seq_along(.presupuesto_kpis), rep(1:2, each = 4)), function(fila) {
+      fluidRow(class = "mb-2", lapply(fila, function(i) {
+        column(3, div(title = .presupuesto_kpis[[i]],
+                      .kpi_ui(ns(paste0("kpi", i)), names(.presupuesto_kpis)[i],
+                              c("bullseye", "ship", "check", "chart-line")[1L + (i - 1L) %% 4L]),
+                      tags$small(.presupuesto_kpis[[i]])))
+      }))
+    }),
+    racafeForms::racafePanel(title = "Presupuesto", padding = "compact",
+      uiOutput(ns("contexto")),
+      div(title = "Disponible al integrar los saldos vigentes de embarque.",
+          racafeForms::racafeInputSwitch(ns("pendientes"), "Incluir pedidos pendientes de embarque",
+                                         value = FALSE, disabled = TRUE)),
+      div(title = "Disponible al identificar fechas estimadas de embarque.",
+          racafeForms::racafeInputSwitch(ns("estimados"), "Incluir embarques con fecha estimada",
+                                         value = FALSE, disabled = TRUE)),
+      if (tiene_gt) gt::gt_output(ns("seguimiento")) else uiOutput(ns("seguimiento")),
+      uiOutput(ns("descarga_seguimiento")),
       racafeForms::racafeNoticeList(c(
-        "Los sacos se agrupan por el mes de embarque programado en cada línea del pedido.",
-        "Si falta la fecha de una línea, se usa el mes de embarque indicado en la cabecera del pedido.",
-        "Los sacos sin mes asignado quedan fuera de la programación mensual.",
-        "La programación incluye los pedidos del corte, aunque se hayan creado en un período anterior.",
-        "El presupuesto provisional es de cero sacos. La brecha es lo programado menos la meta.",
-        "Una meta de cero no permite calcular un porcentaje de cumplimiento."
-      ), font_size = 11, text_color = "#495057", accent_color = "#DA291C"))
+        "La ejecución y el comparativo histórico requieren la confirmación de embarques efectivos.",
+        "El calendario muestra el volumen registrado con fecha programada. El saldo pendiente requiere conciliación."
+      ), font_size = 11)),
+    .presupuesto_seccion("Auditoría de presupuesto", uiOutput(ns("auditoria")), uiOutput(ns("descarga_auditoria"))),
+    fluidRow(class = "mb-2",
+      column(6, racafeForms::racafePanel(title = "Ejecución mensual de embarques", padding = "compact",
+        .nota("Las series de ejecución están pendientes. Se muestra la programación registrada."),
+        if (grafica) plotly::plotlyOutput(ns("programados"), height = "260px"))),
+      column(6, racafeForms::racafePanel(title = "Ejecución acumulada", padding = "compact",
+        .nota("Las series de ejecución y proyección estarán disponibles al confirmar los embarques.")))),
+    .presupuesto_seccion("Cumplimiento y proyección por dimensión",
+      .nota("La proyección de cierre y el ritmo requerido dependen de los embarques verificados y sus saldos.")),
+    .presupuesto_seccion("Calendario de embarques",
+      tags$h6("Programación registrada por mes"), .tabla_ui(ns("calendario")), uiOutput(ns("descarga_calendario")),
+      tags$h6("Programación registrada por dimensión"), uiOutput(ns("selector_dimension")),
+      .tabla_ui(ns("dimensiones")), uiOutput(ns("descarga_dimensiones"))),
+    .presupuesto_seccion("Alertas de programación", uiOutput(ns("alertas")),
+      .nota("Las alertas de vencimiento, embarque próximo, saldos parciales y reprogramación requieren confirmación.")),
+    .presupuesto_seccion("Detalle de pedidos y embarques",
+      uiOutput(ns("selector_estado")), .tabla_ui(ns("detalle")), uiOutput(ns("descarga_detalle"))),
+    .presupuesto_seccion("Metodología", racafeForms::racafeNoticeList(c(
+      "Cada línea se expresa en sacos equivalentes de 70 kg dividiendo su peso neto en kilogramos entre 70.",
+      "La programación usa la fecha de la línea. Si falta, se utiliza el mes consignado en la cabecera.",
+      "Las líneas sin mes se conservan en auditoría y quedan fuera del calendario.",
+      "La ejecución usa la fecha efectiva de embarque. El presupuesto provisional se calcula sobre esa ejecución.",
+      "La proyección suma la ejecución y el saldo vigente de pedidos. Los porcentajes requieren un presupuesto positivo.",
+      "Las celdas vacías representan datos faltantes o indicadores que aún no pueden calcularse."
+    ), font_size = 11))
+  )
+}
+
+# Presentación y descargas ----
+
+.presupuesto_grupos <- function(anio) {
+  setNames(list(2:3, 4:9, 10:15, 16:17),
+           c(anio - 1L, paste(anio, "· Sacos mensual"), paste(anio, "· Sacos acumulado"), "Comparativo interanual"))
+}
+
+.presupuesto_excel <- function(id, datos, output, anio, ns) {
+  output[[paste0("descarga_", id)]] <- renderUI({
+    req(!is.null(datos()))
+    downloadButton(ns(paste0("excel_", id)), "Descargar Excel", class = "btn-sm")
+  })
+  output[[paste0("excel_", id)]] <- downloadHandler(
+    filename = function() sprintf("presupuesto-%s-%s.xlsx", id, anio()),
+    content = function(ruta) writexl::write_xlsx(datos(), path = ruta)
   )
 }
 
 .PresupuestoCeroServer <- function(id, publicaciones, filtros) {
   moduleServer(id, function(input, output, session) {
-    datos <- reactive({
+    corte <- reactive({
+      fecha <- .dp_fecha(as.character(publicaciones()$operacional$manifiesto$procedencia$corte))
+      if (length(fecha) == 1L) fecha else as.Date(NA_character_)
+    })
+    anio <- reactive({
+      meses <- filtros()$embarque
+      referencia <- if (length(meses)) max(meses) else format(corte(), "%Y-%m")
+      if (is.na(referencia)) referencia <- format(.HoyProductos(), "%Y-%m")
+      as.integer(substr(referencia, 1L, 4L))
+    })
+    meses <- reactive(sprintf("%04d-%02d", anio(), 1:12))
+    lineas <- reactive({
       seleccion <- filtros()
-      seleccion$periodo <- NULL
       seleccion$embarque <- NULL
-      .filtrar_operacional(publicaciones(), seleccion)
+      d <- .presupuesto_lineas(.filtrar_operacional(publicaciones(), seleccion))
+      if (is.null(d)) return(NULL)
+      incluidos <- intersect(meses(), filtros()$embarque %||% meses())
+      d[d[["Mes programado"]] %in% incluidos | is.na(d[["Mes programado"]]), , drop = FALSE]
     })
-    lineas <- reactive(.presupuesto_lineas(datos()))
-    mensual <- reactive({
-      anio <- input$anio
-      req(length(anio) == 1L, is.finite(anio), anio == trunc(anio), anio >= 1900, anio <= 9999)
-      meses <- sprintf("%04d-%02d", as.integer(anio), seq_len(12L))
-      .presupuesto_mensual(lineas(), meses, filtros()$embarque)
-    })
-    total <- reactive(.dp_suma(mensual()$sacos[!is.na(mensual()$presupuesto)]))
-    .tabla_server("mensual", reactive({
-      d <- mensual()
-      valores <- rbind(d$presupuesto, d$sacos, d$sacos - d$presupuesto)
-      colnames(valores) <- format(as.Date(paste0(d$mes, "-01")), "%m/%Y")
-      data.frame(Indicador = c("Presupuesto de sacos", "Sacos programados", "Brecha en sacos"),
-                 valores, Total = c(.dp_suma(stats::na.omit(d$presupuesto)), total(), total()), check.names = FALSE)
-    }), output)
-    .tabla_server("clientes", reactive({
+    calendarizadas <- reactive({
       d <- lineas()
+      if (!is.null(d)) d[!is.na(d[["Mes programado"]]), , drop = FALSE]
+    })
+    # La publicación operacional aún carece de un hecho de embarques efectivos conciliado por línea.
+    ejecucion <- reactive(rep(NA_real_, length(meses())))
+    presupuesto <- reactive(.presupuesto_provisional(ejecucion()))
+    seguimiento <- reactive(.presupuesto_tabla(ejecucion(), presupuesto()))
+    programacion <- reactive({
+      valores <- .presupuesto_programacion(calendarizadas(), meses())
+      valores[!meses() %in% (filtros()$embarque %||% meses())] <- NA_real_
+      valores
+    })
+    dimensiones <- reactive({
+      campos <- c("Asesor", "Creador", "Cliente", "Categoría", "Producto", "Nombre comercial", "Marca", "Destino")
+      d <- lineas()
+      campos[vapply(campos, function(x) any(!is.na(d[[x]]) & nzchar(trimws(d[[x]]))), logical(1))]
+    })
+    incidencias <- reactive({
+      d <- lineas()
+      if (is.null(d)) return(NULL)
+      sin_mes <- is.na(d[["Mes programado"]])
+      sin_peso <- is.na(d[["Sacos registrados"]])
+      d$Observación <- ifelse(sin_mes & sin_peso, "Sin mes ni peso neto válido",
+                             ifelse(sin_mes, "Sin mes programado", ifelse(sin_peso, "Sin peso neto válido", "")))
+      d[sin_mes | sin_peso, , drop = FALSE]
+    })
+    detalle <- reactive({
+      d <- lineas()
+      if (is.null(d)) return(NULL)
+      if (length(input$estado) && nzchar(input$estado)) d <- d[d$Estado %in% input$estado, , drop = FALSE]
+      d
+    })
+    matriz <- function(etiqueta, valores) {
+      total <- sum(valores[meses() %in% (filtros()$embarque %||% meses())])
+      setNames(data.frame(etiqueta, as.list(valores), total, check.names = FALSE),
+               c("Programación", .presupuesto_meses, "Total"))
+    }
+    calendario <- reactive(matriz("Sacos registrados", programacion()))
+    por_dimension <- reactive({
+      d <- calendarizadas()
+      campo <- input$dimension
+      if (is.null(d) || !nrow(d) || !length(campo) || !campo %in% dimensiones()) return(NULL)
+      grupos <- d[[campo]]
+      grupos[is.na(grupos) | !nzchar(trimws(grupos))] <- "SIN CLASIFICAR"
+      filas <- lapply(split(d, grupos), function(x) {
+        valores <- .presupuesto_programacion(x, meses())
+        valores[!meses() %in% (filtros()$embarque %||% meses())] <- NA_real_
+        matriz("", valores)
+      })
+      tabla <- do.call(rbind, filas)
+      tabla[[1L]] <- names(filas)
+      rbind(tabla[order(tabla$Total, decreasing = TRUE), ], matriz("TOTAL", programacion()))
+    })
+
+    output$contexto <- renderUI(tagList(
+      tags$h5(sprintf("Seguimiento de presupuesto %s", anio())),
+      tags$p(sprintf("Fecha de corte · %s  |  Unidad · sacos equivalentes de 70 kg",
+                     if (is.na(corte())) "Sin información" else .formato_fecha_crm(corte()))),
+      .nota(paste("Presupuesto provisional calculado a partir de la ejecución real de embarques.",
+                  "Todas las cantidades se expresan en sacos equivalentes de 70 kg.",
+                  "Pendiente de incorporación del presupuesto oficial."))
+    ))
+    for (i in seq_along(.presupuesto_kpis)) local({
+      clave <- i
+      valor <- reactive(paste("Pendiente ·", if (clave %in% c(3L, 7L)) "%" else "sacos de 70 kg"))
+      .kpi_server(paste0("kpi", clave), valor, output)
+    })
+
+    if (.disponible_api("racafeShiny", "racafeTableVancouver") && requireNamespace("gt", quietly = TRUE)) {
+      output$seguimiento <- gt::render_gt({
+        d <- seguimiento()
+        tabla <- racafeShiny::racafeTableVancouver(d, header_color = "#495057", font_size = 11, row_padding = 4,
+                                                   align = c("left", rep("right", 16L)), min_width = "1280px")
+        tabla <- gt::cols_label(tabla, .list = as.list(.presupuesto_etiquetas))
+        grupos <- .presupuesto_grupos(anio())
+        colores <- c("#eefaf3", "#f5f7f9", "#eef4fc", "#f5f7f9")
+        for (i in seq_along(grupos)) {
+          columnas <- names(d)[grupos[[i]]]
+          tabla <- gt::tab_spanner(tabla, names(grupos)[i], columns = tidyselect::all_of(columnas))
+          tabla <- gt::tab_style(tabla, gt::cell_fill(color = colores[i]),
+                                  gt::cells_body(columns = tidyselect::all_of(columnas)))
+        }
+        porcentajes <- names(d)[endsWith(names(d), "_pct")]
+        tabla <- gt::fmt_percent(tabla, columns = tidyselect::all_of(porcentajes), decimals = 1)
+        tabla <- gt::sub_missing(tabla, missing_text = "")
+        gt::tab_style(tabla, gt::cell_text(weight = "bold"), gt::cells_body(rows = 13L))
+      })
+    } else {
+      output$seguimiento <- renderUI({
+        d <- seguimiento()
+        grupos <- .presupuesto_grupos(anio())
+        div(class = "table-responsive", tags$table(class = "table table-sm",
+          tags$thead(tags$tr(tags$th(rowspan = 2, "Mes"), lapply(names(grupos), function(x) {
+            tags$th(colspan = length(grupos[[x]]), class = "text-center", x)
+          })), tags$tr(lapply(.presupuesto_etiquetas[-1L], tags$th))),
+          tags$tbody(lapply(seq_len(nrow(d)), function(i) {
+            tags$tr(class = if (i == nrow(d)) "font-weight-bold",
+                    lapply(d[i, ], function(x) tags$td(if (!is.na(x)) x)))
+          }))))
+      })
+    }
+    output$selector_dimension <- renderUI({
+      req(length(dimensiones()))
+      racafeForms::racafeInputSelect(session$ns("dimension"), "Dimensión", dimensiones(), uppercase = FALSE)
+    })
+    output$selector_estado <- renderUI({
+      estados <- sort(unique(lineas()$Estado))
+      racafeForms::racafeInputSelect(session$ns("estado"), "Estado registrado", estados,
+                                    empty_label = "Todos", uppercase = FALSE)
+    })
+    output$auditoria <- renderUI({
+      d <- lineas()
+      if (is.null(d)) return(.nota("La publicación de pedidos no está disponible."))
+      total <- sum(d[["Sacos registrados"]])
+      racafeForms::racafeNoticeList(c(
+        "Fuente del presupuesto · Ejecución provisional pendiente de confirmación.",
+        sprintf("%s pedidos y %s líneas en el año o sin mes programado.", length(unique(d$Pedido)), nrow(d)),
+        sprintf("Sacos registrados · %s", if (is.na(total)) "Pendiente por pesos faltantes" else format(round(total, 2))),
+        sprintf("Líneas sin mes · %s. Líneas sin peso válido · %s.",
+                sum(is.na(d[["Mes programado"]])), sum(is.na(d[["Sacos registrados"]]))),
+        "La publicación valida que el identificador del pedido y la línea sean únicos."
+      ), font_size = 11)
+    })
+    output$alertas <- renderUI({
+      d <- incidencias()
       req(!is.null(d))
-      m <- mensual()
-      d <- d[d$mes %in% m$mes[!is.na(m$presupuesto)], , drop = FALSE]
-      clientes <- unique(d$PerCod)
-      sacos <- .dp_agregar(d$PerCod, d$sacos, clientes)
-      .etiquetar_clientes(data.frame(PerCod = clientes, Presupuesto = rep(0, length(clientes)),
-                                     Programados = sacos, Brecha = sacos), datos()$clientes)
-    }), output)
-    output$estado <- renderUI({
-      d <- lineas()
-      if (is.null(d)) return(.nota("No hay datos publicados para consultar la programación.", "muted"))
-      m <- mensual()
-      if (!any(!is.na(m$presupuesto))) return(.nota("El filtro de embarque no incluye meses de este año.", "muted"))
-      sin_fecha <- sum(is.na(d$mes))
-      sin_sacos <- sum(d$mes %in% m$mes[!is.na(m$presupuesto)] & is.na(d$sacos))
-      tagList(
-        if (sin_fecha) .nota(sprintf("Líneas del corte sin mes de embarque asignado: %s.", .formato_cantidad(sin_fecha))),
-        if (sin_sacos) .nota("Hay líneas sin conversión a sacos. Los totales correspondientes quedan pendientes.")
-      )
+      .nota(sprintf("%s líneas sin mes programado y %s sin peso neto válido. El detalle se descarga en Auditoría.",
+                    sum(is.na(d[["Mes programado"]])), sum(is.na(d[["Sacos registrados"]]))))
     })
-    for (clave in c("meta", "programados", "brecha")) local({
-      actual <- clave
-      titulos <- c(meta = "Presupuesto de sacos", programados = "Sacos programados", brecha = "Brecha en sacos")
-      iconos <- c(meta = "bullseye", programados = "ship", brecha = "chart-line")
-      if (.disponible_api("racafeModulos", "cajaValor_ui") && .disponible_api("racafeModulos", "cajaValor_server")) {
-        output[[actual]] <- renderUI(racafeModulos::cajaValor_ui(session$ns(paste0(actual, "_kpi")),
-          texto = titulos[[actual]], icono = iconos[[actual]], mostrar_boton = FALSE, compact = TRUE))
-        racafeModulos::cajaValor_server(paste0(actual, "_kpi"), formato = "entero",
-          valor_r = reactive(if (actual == "meta") 0 else total()), empty = "—")
-      } else {
-        output[[actual]] <- renderUI(shiny::div(class = "crm-kpi", shiny::span(titulos[[actual]]),
-          shiny::strong(.formato_cantidad(if (actual == "meta") 0 else total()))))
-      }
-    })
-    if (requireNamespace("plotly", quietly = TRUE)) output$serie_sacos <- plotly::renderPlotly({
-      d <- mensual()
-      validate(need(any(is.finite(d$sacos)), "Sin sacos programados disponibles para graficar."))
-      if (isTRUE(input$acumulado)) {
-        incluidos <- which(!is.na(d$presupuesto))
-        d$sacos[incluidos] <- cumsum(d$sacos[incluidos])
-        d$presupuesto[incluidos] <- cumsum(d$presupuesto[incluidos])
-      }
-      meses <- .formato_fecha_crm(d$mes, mes = TRUE)
-      programados <- is.finite(d$sacos)
-      previstos <- is.finite(d$presupuesto)
-      p <- plotly::plot_ly(x = meses[programados], y = d$sacos[programados], type = "bar",
-                           name = "Sacos programados", marker = list(color = "#DA291C"))
-      p <- plotly::add_lines(p, x = meses[previstos], y = d$presupuesto[previstos],
-                            name = "Presupuesto", line = list(color = "#495057"), inherit = FALSE)
-      plotly::layout(p, xaxis = list(title = "", type = "category", categoryorder = "array", categoryarray = meses),
-                    yaxis = list(title = "Sacos", rangemode = "tozero"))
-    })
+    .tabla_server("calendario", calendario, output)
+    .tabla_server("dimensiones", por_dimension, output)
+    .tabla_server("detalle", detalle, output)
+    if (requireNamespace("writexl", quietly = TRUE)) {
+      tablas <- list(seguimiento = reactive({
+        tabla <- seguimiento()
+        for (grupo in names(.presupuesto_grupos(anio()))) {
+          columnas <- .presupuesto_grupos(anio())[[grupo]]
+          names(tabla)[columnas] <- paste(grupo, .presupuesto_etiquetas[columnas], sep = " · ")
+        }
+        tabla
+      }), auditoria = incidencias, calendario = calendario, dimensiones = por_dimension, detalle = detalle)
+      for (clave in names(tablas)) .presupuesto_excel(clave, tablas[[clave]], output, anio, session$ns)
+    }
+    if (requireNamespace("plotly", quietly = TRUE)) {
+      output$programados <- plotly::renderPlotly({
+        volumen <- programacion()
+        validate(need(any(is.finite(volumen)), "Sin programación disponible para graficar."))
+        visibles <- is.finite(volumen)
+        p <- plotly::plot_ly(x = .presupuesto_meses[visibles], y = volumen[visibles], type = "bar",
+                             name = "Sacos registrados", marker = list(color = "#DA291C"))
+        plotly::layout(p, xaxis = list(title = "", type = "category", categoryorder = "array",
+                                      categoryarray = .presupuesto_meses, tickvals = .presupuesto_meses,
+                                      ticktext = .presupuesto_meses, range = c(-0.5, 11.5)),
+                       yaxis = list(title = "Sacos de 70 kg", rangemode = "tozero"))
+      })
+    }
   })
 }
