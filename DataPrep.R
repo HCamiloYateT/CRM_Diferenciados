@@ -1,3 +1,7 @@
+# Librerías ----
+
+# Las dependencias se usan con su namespace para que la app pueda cargar los helpers del ETL.
+
 # Contratos y rutas ----
 
 .rds_nombre <- function(nombre) {
@@ -402,154 +406,7 @@ LeerPublicacionRDS <- function(raiz, dominio, ruta = Sys.getenv("CRM_DATOS_DIR",
   data.frame(clave = ids, codigo = rep(codigo, length(ids)))
 }
 
-# Normalización de hechos ----
-
-.dp_pedidos <- function(raw_pedidos, raw_lineas, raw_clientes, raw_unidades, corte) {
-  .dp_clave(raw_pedidos, c("CiaCod", "PdcCod"), "pedidos")
-  .dp_clave(raw_lineas, c("CiaCod", "PdcCod", "PdcLin"), "lineas")
-  .dp_clave(raw_clientes, "PerCod", "clientes")
-  if (anyNA(raw_lineas$LinNegCod) || any(!grepl("^[0-9]+$", raw_lineas$LinNegCod))) {
-    stop("El código original de línea falta o es inválido en lineas.csv.", call. = FALSE)
-  }
-  cabecera_id <- .dp_id_pedido(raw_pedidos$CiaCod, raw_pedidos$PdcCod)
-  lineas <- raw_lineas[raw_lineas$LinNegCod == "20000", , drop = FALSE]
-  linea_id <- .dp_id_pedido(lineas$CiaCod, lineas$PdcCod)
-  if (any(!linea_id %in% cabecera_id)) stop("Hay líneas 20000 sin cabecera.", call. = FALSE)
-  cab <- raw_pedidos[cabecera_id %in% linea_id, , drop = FALSE]
-  pedido_id <- cabecera_id[cabecera_id %in% linea_id]
-  if (anyNA(cab$CliNit) || any(!cab$CliNit %in% raw_clientes$PerCod)) {
-    stop("Hay pedidos 20000 sin PerCod verificable en clientes.csv.", call. = FALSE)
-  }
-  fecha <- .dp_fecha(cab$PdcFecCre)
-  if (any(fecha > corte, na.rm = TRUE)) stop("Hay pedidos 20000 creados después del corte.", call. = FALSE)
-  periodo <- .dp_periodo(.dp_col(cab, "PdcAnoEmb"), .dp_col(cab, "PdcMesEmb"))
-  fact_pedidos <- data.frame(pedido_id, CiaCod = cab$CiaCod, PdcCod = cab$PdcCod, PerCod = cab$CliNit,
-                            fecha_creacion = fecha, fecha_creacion_original = cab$PdcFecCre,
-                            estado_original = .dp_col(cab, "PdcEst"), periodo_cabecera = periodo)
-  unidad <- .dp_col(lineas, "UMeCod")
-  falta_unidad <- is.na(unidad)
-  unidad[falta_unidad] <- .dp_col(cab, "UMeCod")[match(linea_id[falta_unidad], pedido_id)]
-  origen_unidad <- ifelse(is.na(unidad), NA_character_, ifelse(falta_unidad, "cabecera", "linea"))
-  cantidad <- .dp_numero(lineas$PdcCan)
-  factor_kg <- factor_sacos <- rep(NA_real_, length(unidad))
-  if (is.null(raw_unidades)) raw_unidades <- data.frame(UMeCod = character())
-  .dp_clave(raw_unidades, "UMeCod", "unidades")
-  dim_unidades <- data.frame(UMeCod = raw_unidades$UMeCod,
-                             factor_kg = .dp_numero(.dp_col(raw_unidades, "KgPorUnidad")),
-                             factor_sacos = .dp_numero(.dp_col(raw_unidades, "SacosPorUnidad")))
-  if (nrow(dim_unidades)) {
-    indice <- match(unidad, raw_unidades$UMeCod)
-    factor_kg <- dim_unidades$factor_kg[indice]
-    factor_sacos <- dim_unidades$factor_sacos[indice]
-    if (any(c(factor_kg, factor_sacos) <= 0, na.rm = TRUE)) stop("Factor de unidad no positivo.", call. = FALSE)
-  }
-  kg <- cantidad * factor_kg
-  sacos <- cantidad * factor_sacos
-  fecha_embarque <- .dp_col(lineas, "PdcFecEmb")
-  valor <- .dp_numero(.dp_col(lineas, "ValorLinea"))
-  moneda <- .dp_col(lineas, "MonedaLinea")
-  valor[is.na(moneda) | !grepl("^[A-Z]{3}$", moneda)] <- NA_real_
-  moneda[is.na(valor)] <- NA_character_
-  fact_lineas <- data.frame(pedido_id = linea_id, PdcLin = lineas$PdcLin, LinNegCod = lineas$LinNegCod,
-                           cantidad_original = lineas$PdcCan, cantidad, UMeCod = unidad,
-                           origen_unidad = as.character(origen_unidad), factor_kg, factor_sacos, kg, sacos,
-                           valor, moneda,
-                           fecha_embarque_original = fecha_embarque, fecha_embarque_linea = .dp_fecha(fecha_embarque),
-                           LinProCod = .dp_col(lineas, "LinProCod"), MCCod = .dp_col(lineas, "MCCod"),
-                           MrcCod = .dp_col(lineas, "MrcCod"), PaiCodDtn = .dp_col(lineas, "PaiCodDtn"),
-                           PaiCodOri = .dp_col(lineas, "PaiCodOri"), PueCodDtn = .dp_col(lineas, "PueCodDtn"),
-                           PueCodOri = .dp_col(lineas, "PueCodOri"),
-                           categoria_homologada = rep(NA_character_, nrow(lineas)),
-                           producto_homologado = rep(NA_character_, nrow(lineas)))
-  for (campo in c("ForPagCod", "ForPagNom", "ForPagFrf", "ForPagPlz", "PdcUsu", "PdcCntCli",
-                  "PdcLotNyc", "PdcVtaNal")) fact_pedidos[[campo]] <- .dp_col(cab, campo)
-  signo <- .dp_col(cab, "PdcSig")
-  puntos <- .dp_numero(.dp_col(cab, "PdcPtos"))
-  fact_pedidos$diferencial_venta <- ifelse(signo == "+", puntos, ifelse(signo == "-", -puntos,
-    ifelse(!is.na(signo) & trimws(signo) == "", 0, NA_real_)))
-  etiquetas <- c("LinNegNom", "LinProNom", "MrcNom", "MCNom", "PaisDtn", "ISO2Dtn", "PuertoDtn",
-                 "PaisOri", "ISO2Ori", "PuertoOri")
-  for (campo in etiquetas) fact_lineas[[campo]] <- .dp_col(lineas, campo)
-  fact_pedidos$kg <- .dp_agregar(linea_id, kg, pedido_id)
-  fact_pedidos$sacos <- .dp_agregar(linea_id, sacos, pedido_id)
-  monedas <- split(moneda, linea_id)
-  moneda_pedido <- vapply(monedas, function(x) {
-    if (anyNA(x) || length(unique(x)) != 1L) NA_character_ else x[[1L]]
-  }, character(1))
-  fact_pedidos$moneda <- unname(moneda_pedido[match(pedido_id, names(moneda_pedido))])
-  fact_pedidos$valor <- .dp_agregar(linea_id, valor, pedido_id)
-  fact_pedidos$valor[is.na(fact_pedidos$moneda)] <- NA_real_
-  dim_clientes <- data.frame(PerCod = raw_clientes$PerCod, PerRazSoc = .dp_col(raw_clientes, "PerRazSoc"),
-                            codigo_pais = .dp_col(raw_clientes, "PaiCod"), pais = .dp_col(raw_clientes, "Pais"),
-                            iso2 = .dp_col(raw_clientes, "ISO2"))
-  for (campo in c("CiuExtNom", "CliCont", "CliTel", "CliConCom", "CliTelCom", "CliEmlCom")) {
-    dim_clientes[[campo]] <- .dp_col(raw_clientes, campo)
-  }
-  calidad <- rbind(
-    .dp_incidencia(pedido_id, is.na(fecha), "creacion_sin_fecha_valida"),
-    .dp_incidencia(pedido_id, substr(cab$PdcFecCre, 1L, 10L) == "1753-01-01", "creacion_centinela"),
-    .dp_incidencia(pedido_id, is.na(periodo) & (!is.na(.dp_col(cab, "PdcAnoEmb")) |
-                                               !is.na(.dp_col(cab, "PdcMesEmb"))), "periodo_cabecera_invalido"),
-    .dp_incidencia(paste(linea_id, lineas$PdcLin, sep = "/"), is.na(cantidad), "cantidad_sin_numero_valido"),
-    .dp_incidencia(paste(linea_id, lineas$PdcLin, sep = "/"), is.na(sacos), "sacos_no_verificables"),
-    .dp_incidencia(paste(linea_id, lineas$PdcLin, sep = "/"),
-                   !is.na(.dp_col(lineas, "ValorLinea")) & is.na(valor), "valor_no_verificable"),
-    .dp_incidencia(paste(linea_id, lineas$PdcLin, sep = "/"),
-                   !is.na(fecha_embarque) & is.na(fact_lineas$fecha_embarque_linea), "fecha_embarque_no_valida")
-  )
-  list(clientes = dim_clientes, unidades = dim_unidades, pedidos = fact_pedidos, lineas_pedido = fact_lineas,
-       raw_clientes = raw_clientes, raw_pedidos = cab, raw_lineas = lineas, raw_unidades = raw_unidades,
-       calidad = calidad)
-}
-
-# Analítica y contratos de salida ----
-
-.dp_analitica <- function(tablas, corte) {
-  pedidos <- tablas$pedidos
-  candidatos <- pedidos[!is.na(pedidos$fecha_creacion), , drop = FALSE]
-  candidatos <- candidatos[order(candidatos$fecha_creacion, candidatos$pedido_id, method = "radix"), , drop = FALSE]
-  incompletos <- pedidos$PerCod[is.na(pedidos$fecha_creacion)]
-  primero <- candidatos[!duplicated(candidatos$PerCod) & !candidatos$PerCod %in% incompletos,
-                       c("PerCod", "pedido_id", "fecha_creacion"), drop = FALSE]
-  primero$cohorte <- format(primero$fecha_creacion, "%Y-%m")
-  primero$antiguedad_dias <- as.integer(corte - primero$fecha_creacion)
-  tablas$primer_pedido_cliente <- primero
-  tablas$cohortes_clientes <- primero[c("PerCod", "cohorte", "fecha_creacion", "pedido_id")]
-  cohortes <- table(primero$cohorte)
-  tablas$cohortes_mensuales <- data.frame(periodo = as.character(names(cohortes)), clientes = as.integer(cohortes))
-  tablas$clientes_comerciales <- merge(tablas$clientes, primero, by = "PerCod", all.x = TRUE, sort = FALSE)
-  clientes <- tablas$clientes_comerciales
-  clientes$tiene_pedidos <- clientes$PerCod %in% pedidos$PerCod
-  clientes$fecha_primera_observable <- !is.na(clientes$fecha_creacion)
-  volumen <- unique(pedidos["PerCod"])
-  volumen$sacos <- .dp_agregar(pedidos$PerCod, pedidos$sacos, volumen$PerCod)
-  volumen$kg <- .dp_agregar(pedidos$PerCod, pedidos$kg, volumen$PerCod)
-  volumen$pedidos <- as.integer(table(pedidos$PerCod)[volumen$PerCod])
-  tablas$volumen_cliente <- volumen
-  ultima <- tapply(as.numeric(candidatos$fecha_creacion), candidatos$PerCod, max)
-  indices <- match(clientes$PerCod, names(ultima))
-  clientes$ultimo_pedido <- as.Date(as.numeric(unname(ultima)[indices]), origin = "1970-01-01")
-  clientes$pedidos_del_universo <- as.integer(table(pedidos$PerCod)[clientes$PerCod])
-  clientes$sacos_del_universo <- .dp_agregar(pedidos$PerCod, pedidos$sacos, clientes$PerCod)
-  tablas$clientes_comerciales <- clientes
-  mes <- format(candidatos$fecha_creacion, "%Y-%m")
-  periodos <- unique(mes)
-  tablas$pedidos_por_periodo <- data.frame(periodo = periodos, pedidos = as.integer(table(mes)[periodos]),
-                                          sacos = .dp_agregar(mes, candidatos$sacos, periodos))
-  # Referencias candidatas sin precedencia ni evaluación de cumplimiento.
-  lineas <- tablas$lineas_pedido
-  cab <- pedidos[!is.na(pedidos$periodo_cabecera), c("pedido_id", "periodo_cabecera"), drop = FALSE]
-  det <- lineas[!is.na(lineas$fecha_embarque_linea), c("pedido_id", "PdcLin", "fecha_embarque_linea"), drop = FALSE]
-  tablas$referencias_embarque <- rbind(
-    data.frame(pedido_id = cab$pedido_id, referencia = rep("cabecera", nrow(cab)),
-               origen = rep("cabecera", nrow(cab)), periodo = cab$periodo_cabecera,
-               fecha = rep(as.Date(NA_character_), nrow(cab))),
-    data.frame(pedido_id = det$pedido_id, referencia = if (nrow(det)) paste0("linea:", det$PdcLin) else character(),
-               origen = rep("linea", nrow(det)), periodo = rep(NA_character_, nrow(det)),
-               fecha = det$fecha_embarque_linea)
-  )
-  tablas
-}
+# Contratos de salida ----
 
 ContratosOperacionales <- function(tablas) {
   claves <- list(clientes = "PerCod", unidades = "UMeCod", pedidos = "pedido_id",
@@ -802,64 +659,7 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   datos
 }
 
-# Fuentes del ciclo del pedido ----
-
-.dp_extraer_ciclo <- function(leer, limite, fecha) {
-  desde_linea <- function(compania, pedido, linea) {
-    paste("EXISTS (SELECT 1 FROM EXPPEDI1 p1 INNER JOIN EXPPEDID pd",
-          "ON pd.CiaCod = p1.CiaCod AND pd.PdcCod = p1.PdcCod",
-          "WHERE p1.LinNegCod = 20000 AND", limite,
-          "AND p1.CiaCod =", compania, "AND p1.PdcCod =", pedido, "AND p1.PdcLin =", paste0(linea, ")"))
-  }
-  exterior <- paste(desde_linea("h.CiaCod", "h.PdcCod", "h.PdcLin"),
-                    "AND h.FctFec < CONVERT(date,", paste0("'", fecha, "', 112)"))
-  nacional <- paste("FROM FCTFACN1 d LEFT JOIN FCTFACNA h ON d.CiaCod = h.CiaCod",
-                    "AND d.FcnPrf = h.FcnPrf AND d.FcnNum = h.FcnNum",
-                    "WHERE", desde_linea("d.CiaCod", "d.PdcCod", "d.PdcLin"),
-                    "AND (h.FcnFec IS NULL OR h.FcnFec < CONVERT(date,", paste0("'", fecha, "', 112))"))
-  consultas <- list(
-    lotes = paste("SELECT l.CiaCod, l.CLPdcCod AS PdcCod, l.CLPdcLin AS PdcLin,",
-      "l.CLSucCod AS sucursal, l.CLLotCod AS lote, l.CLLotFec AS fecha_asignacion, l.CLLotCan AS cantidad_asignada,",
-      "l.CLLotFecPr AS fecha_produccion, l.CLLotSacPr AS sacos_produccion, l.CLLotFchDe AS fecha_despacho,",
-      "l.CLLotTKilD AS kg_despacho, l.CLLotSacDe AS sacos_despacho, l.CLLotEst AS estado,",
-      "l.CLIDeCod AS instruccion_despacho, l.CLFecEnvFa AS fecha_envio_factura",
-      "FROM EXPCUALO l WHERE", desde_linea("l.CiaCod", "l.CLPdcCod", "l.CLPdcLin")),
-    embarques = paste("SELECT e.CiaCod, e.CEPdcCod AS PdcCod, e.CEPdcLin AS PdcLin,",
-      "e.CEAnoEmb AS anio_embarque, e.CECns AS consecutivo, e.CEIdSuc AS sucursal,",
-      "e.CEPdcFecEm AS fecha_embarque_registrada, e.CEPdcFecBu AS fecha_buque, e.CECnfEmb AS confirmacion,",
-      "e.CEPdcEstEm AS estado, e.CEBuqNom AS buque, e.CENavNom AS naviera, e.CEPdcResNr AS reserva,",
-      "e.CENumFac AS factura_referenciada, e.CECurrier AS mensajeria, e.CEGuia AS guia,",
-      "e.CEFecEnvFa AS fecha_envio_documentos, e.CEFecEntFa AS fecha_entrega_documentos,",
-      "e.CEFecPago AS fecha_pago_registrada, e.CEFacPag AS referencia_pago",
-      "FROM EXPCUAEM e WHERE", desde_linea("e.CiaCod", "e.CEPdcCod", "e.CEPdcLin")),
-    facturas_exterior = paste("SELECT h.CiaCod, h.PdcCod, h.PdcLin, h.FctPrf AS prefijo, h.FctNum AS factura,",
-      "h.FctFec AS fecha_factura, h.FctFecAnu AS fecha_anulacion, h.FctEtd AS estado, h.FctEtdCtb AS estado_contable,",
-      "h.FctKil AS kg_facturados, h.FctVal AS valor, h.FctSal AS saldo, h.FctFecVto AS fecha_vencimiento,",
-      "h.FctFecEnv AS fecha_envio_documentos, h.FctFecEntD AS fecha_entrega_documentos,",
-      "h.FctGuiEnv AS guia, h.FctFecCtbS AS fecha_contabilizacion FROM FCTFACCA h WHERE", exterior),
-    facturas_exterior_lotes = paste("SELECT h.CiaCod, h.PdcCod, h.PdcLin, h.FctPrf AS prefijo, h.FctNum AS factura,",
-      "d.FctSucCod AS sucursal, d.FctLot AS lote, d.FctKilLot AS kg_facturados,",
-      "d.FctValLot AS valor, d.FctLotAnu AS lote_anulado, d.DXNumCie AS numero_cierre, d.DxAno AS anio_cierre",
-      "FROM FCTFACCA h INNER JOIN FCTFACC2 d ON d.CiaCod = h.CiaCod AND d.FctNum = h.FctNum",
-      "WHERE NOT EXISTS (SELECT 1 FROM FCTFACCA otra WHERE otra.CiaCod = h.CiaCod AND otra.FctNum = h.FctNum",
-      "GROUP BY otra.CiaCod, otra.FctNum HAVING COUNT(*) > 1) AND", exterior),
-    facturas_nacionales_lotes = paste("SELECT d.CiaCod, d.PdcCod, d.PdcLin, d.FcnPrf AS prefijo, d.FcnNum AS factura,",
-      "d.FcnLot AS lote, d.FcnSucCod AS sucursal, d.FcnKilLot AS kg_facturados, d.FcnValLot AS valor,",
-      "d.FcnLotAnu AS lote_anulado, h.FcnFec AS fecha_factura, h.FcnEtd AS estado", nacional),
-    cartera_pedidos = paste("SELECT c.CiaCod, c.TCEPdcRef AS PdcCod, c.TCEPdcLin AS PdcLin,",
-      "c.TCEFctNum AS factura, c.TCETip AS tipo, c.PerCod, c.TCEFch AS fecha_cartera,",
-      "c.TCEFchVto AS fecha_vencimiento, c.TCETot AS valor, c.TCESal AS saldo,",
-      "c.TCECupMda AS moneda, c.TCEEst AS estado FROM TESHCARE c WHERE c.LinNegCod = 20000 AND",
-      desde_linea("c.CiaCod", "c.TCEPdcRef", "c.TCEPdcLin"),
-      "AND EXISTS (SELECT 1 FROM EXPPEDID p WHERE p.CiaCod = c.CiaCod AND p.PdcCod = c.TCEPdcRef",
-      "AND p.CliNit = c.PerCod) AND c.TCEFch < CONVERT(date,", paste0("'", fecha, "', 112)")))
-  lapply(names(consultas), function(nombre) {
-    tryCatch(leer(consultas[[nombre]]), error = function(e) {
-      message("Fuente del ciclo no disponible: ", nombre)
-      NULL
-    })
-  }) |> stats::setNames(names(consultas))
-}
+# Normalización del ciclo del pedido ----
 
 .dp_fecha_ciclo <- function(x) {
   x <- trimws(as.character(x))
@@ -902,16 +702,6 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   d
 }
 
-.dp_cierres_referenciados <- function(detalle) {
-  if (is.null(detalle)) return(NULL)
-  numero <- .dp_numero(as.character(detalle$numero_cierre))
-  anio <- .dp_numero(as.character(detalle$anio_cierre))
-  filas <- which(numero > 0 & anio >= 1900)
-  campos <- c("registro_id", "pedido_id", "PdcLin", "prefijo", "factura", "sucursal", "lote",
-              "numero_cierre", "anio_cierre", "clave_repetida", "clave_incompleta")
-  detalle[filas, campos, drop = FALSE]
-}
-
 .dp_eventos_ciclo <- function(tablas) {
   eventos <- function(d, campo, etapa, fuente, tipo = "registrado") {
     if (is.null(d) || !campo %in% names(d)) return(NULL)
@@ -948,16 +738,82 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   d
 }
 
-.dp_extraer <- function(corte, consulta = racafeBD::ConsultaSistema) {
-  leer <- function(sql) .dp_resultado_sql(consulta, sql)
-  fecha <- format(corte + 1, "%Y%m%d")
-  limite <- paste0("(pd.PdcFecCre IS NULL OR pd.PdcFecCre < CONVERT(date, '", fecha, "', 112))")
-  enlace <- "p1.CiaCod = pd.CiaCod AND p1.PdcCod = pd.PdcCod"
-  pedidos <- leer(paste("SELECT pd.* FROM EXPPEDID pd WHERE", limite,
-                        "AND EXISTS (SELECT 1 FROM EXPPEDI1 p1 WHERE", enlace, "AND p1.LinNegCod = 20000)"))
-  lineas <- leer(paste("SELECT p1.* FROM EXPPEDI1 p1 WHERE p1.LinNegCod = 20000",
-                       "AND EXISTS (SELECT 1 FROM EXPPEDID pd WHERE", enlace, "AND", paste0(limite, ")")))
+.prod_dimension <- function(datos, dimension) {
+  datos$codigo <- datos[[dimension]]
+  datos$descripcion <- datos[[paste0(dimension, "_nombre")]]
+  datos$item <- .prod_id(datos$CiaCod, datos$codigo)
+  datos
+}
 
+.prod_catalogo <- function(datos, corte) {
+  identificados <- datos[!is.na(datos$item), , drop = FALSE]
+  grupos <- split(identificados, identificados$item)
+  filas <- lapply(grupos, function(x) {
+    nombres <- sort(unique(x$descripcion[!is.na(x$descripcion)]))
+    data.frame(item = x$item[1L], CiaCod = x$CiaCod[1L], codigo = x$codigo[1L],
+               nombre = if (length(nombres) == 1L) nombres else NA_character_,
+               descripciones = paste(nombres, collapse = " | "), conflicto = length(nombres) > 1L,
+               linea_negocio = "20000", fuente = paste(sort(unique(x$fuente)), collapse = ", "),
+               corte = rep(as.character(corte)[1L], 1L))
+  })
+  if (!length(filas)) {
+    return(data.frame(item = character(), CiaCod = character(), codigo = character(), nombre = character(),
+                      descripciones = character(), conflicto = logical(), linea_negocio = character(),
+                      fuente = character(), corte = character()))
+  }
+  do.call(rbind, filas)
+}
+
+.prod_contar <- function(x) length(unique(x[!is.na(x) & nzchar(x)]))
+
+# Margen total en COP del consolidado PyG por lote ----
+
+.dp_margenes_pyg <- function(pyg, pedidos, corte) {
+  campos <- c("LINNEG", "CLIENTE", "PED_SISTEMA", "SUCURSAL", "LOTE", "FACTURA", "FECFACTURA", "MNFCC")
+  if (!is.data.frame(pyg) || !all(campos %in% names(pyg))) stop("El PyG no contiene los campos requeridos.")
+  d <- pyg[which(trimws(as.character(pyg$LINNEG)) == "20000"), campos, drop = FALSE]
+  total <- nrow(d)
+  d$fecha <- .dp_fecha(as.character(d$FECFACTURA))
+  d <- d[which(d$fecha <= corte), , drop = FALSE]
+  # El número de pedido debe identificar una cabecera única dentro del mismo cliente.
+  llaves <- .prod_id(trimws(pedidos$PerCod), trimws(pedidos$PdcCod))
+  ambigua <- duplicated(llaves) | duplicated(llaves, fromLast = TRUE)
+  indice <- match(.prod_id(trimws(as.character(d$CLIENTE)), trimws(as.character(d$PED_SISTEMA))), llaves)
+  validos <- which(!is.na(indice) & !ambigua[indice])
+  d <- d[validos, , drop = FALSE]
+  indice <- indice[validos]
+  clave <- c("SUCURSAL", "LOTE", "FACTURA", "CLIENTE", "PED_SISTEMA")
+  # El PyG puede traer varias filas por lote. Se excluyen las claves repetidas hasta confirmar su grano.
+  completos <- Reduce(`&`, lapply(d[clave], function(x) !is.na(x) & nzchar(trimws(as.character(x)))))
+  unicos <- completos & !duplicated(d[clave]) & !duplicated(d[clave], fromLast = TRUE)
+  d <- d[unicos, , drop = FALSE]
+  indice <- indice[unicos]
+  if (length(validos) != total || any(!unicos)) {
+    message("PyG: se omitieron filas sin fecha de corte aplicable o sin vínculo único.")
+  }
+  monto <- suppressWarnings(as.numeric(as.character(d$MNFCC)))
+  monto[!is.finite(monto)] <- NA_real_
+  data.frame(margen_id = seq_len(nrow(d)), pedido_id = pedidos$pedido_id[indice], PerCod = pedidos$PerCod[indice],
+             sucursal = d$SUCURSAL, lote = d$LOTE, factura = d$FACTURA, fecha = d$fecha, MNFCC = monto)
+}
+
+# Flujo secuencial del ETL ----
+
+EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
+                              raiz = ".", consulta = racafeBD::ConsultaSistema,
+                              ruta_pyg = Sys.getenv("CRM_PYG_LOTE_RDS"), publicar_connect = FALSE) {
+  ## Configuración del corte ----
+  fecha_corte <- .dp_fecha(as.character(corte))
+  if (length(fecha_corte) != 1L || is.na(fecha_corte) || !identical(as.character(fecha_corte), as.character(corte))) {
+    stop("Indique una fecha de corte YYYY-MM-DD.", call. = FALSE)
+  }
+
+  leer <- function(sql) .dp_resultado_sql(consulta, sql)
+  fecha_sql <- format(fecha_corte + 1, "%Y%m%d")
+  limite <- paste0("(pd.PdcFecCre IS NULL OR pd.PdcFecCre < CONVERT(date, '", fecha_sql, "', 112))")
+  enlace <- "p1.CiaCod = pd.CiaCod AND p1.PdcCod = pd.PdcCod"
+
+  ## Catálogos y tablas de homologación ----
   # Los catálogos pertenecen a SysCafe y no alteran la granularidad de los hechos.
   sql <- c(personas = "SELECT PerCod, PerRazSoc FROM NPERSONA",
            clientes = "SELECT CliNit, CiuExtCod, CliCont, CliTel, CliConCom, CliTelCom, CliEmlCom FROM NCLIENTE",
@@ -976,6 +832,69 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   paises <- catalogos$paises
   paises$iso2 <- toupper(trimws(paises$PaiSglDian))
   paises$iso2[!is.na(paises$iso2) & !grepl("^[A-Z]{2}$", paises$iso2)] <- NA_character_
+
+  ## Extracción de pedidos y tablas individuales ----
+  pedidos <- leer(paste("SELECT pd.* FROM EXPPEDID pd WHERE", limite,
+                        "AND EXISTS (SELECT 1 FROM EXPPEDI1 p1 WHERE", enlace, "AND p1.LinNegCod = 20000)"))
+  lineas <- leer(paste("SELECT p1.* FROM EXPPEDI1 p1 WHERE p1.LinNegCod = 20000",
+                       "AND EXISTS (SELECT 1 FROM EXPPEDID pd WHERE", enlace, "AND", paste0(limite, ")")))
+  desde_linea <- function(compania, pedido, linea) {
+    paste("EXISTS (SELECT 1 FROM EXPPEDI1 p1 INNER JOIN EXPPEDID pd",
+          "ON pd.CiaCod = p1.CiaCod AND pd.PdcCod = p1.PdcCod",
+          "WHERE p1.LinNegCod = 20000 AND", limite,
+          "AND p1.CiaCod =", compania, "AND p1.PdcCod =", pedido, "AND p1.PdcLin =", paste0(linea, ")"))
+  }
+  exterior <- paste(desde_linea("h.CiaCod", "h.PdcCod", "h.PdcLin"),
+                    "AND h.FctFec < CONVERT(date,", paste0("'", fecha_sql, "', 112)"))
+  nacional <- paste("FROM FCTFACN1 d LEFT JOIN FCTFACNA h ON d.CiaCod = h.CiaCod",
+                    "AND d.FcnPrf = h.FcnPrf AND d.FcnNum = h.FcnNum",
+                    "WHERE", desde_linea("d.CiaCod", "d.PdcCod", "d.PdcLin"),
+                    "AND (h.FcnFec IS NULL OR h.FcnFec < CONVERT(date,", paste0("'", fecha_sql, "', 112))"))
+  consultas <- list(
+    lotes = paste("SELECT l.CiaCod, l.CLPdcCod AS PdcCod, l.CLPdcLin AS PdcLin,",
+      "l.CLSucCod AS sucursal, l.CLLotCod AS lote, l.CLLotFec AS fecha_asignacion, l.CLLotCan AS cantidad_asignada,",
+      "l.CLLotFecPr AS fecha_produccion, l.CLLotSacPr AS sacos_produccion, l.CLLotFchDe AS fecha_despacho,",
+      "l.CLLotTKilD AS kg_despacho, l.CLLotSacDe AS sacos_despacho, l.CLLotEst AS estado,",
+      "l.CLIDeCod AS instruccion_despacho, l.CLFecEnvFa AS fecha_envio_factura",
+      "FROM EXPCUALO l WHERE", desde_linea("l.CiaCod", "l.CLPdcCod", "l.CLPdcLin")),
+    embarques = paste("SELECT e.CiaCod, e.CEPdcCod AS PdcCod, e.CEPdcLin AS PdcLin,",
+      "e.CEAnoEmb AS anio_embarque, e.CECns AS consecutivo, e.CEIdSuc AS sucursal,",
+      "e.CEPdcFecEm AS fecha_embarque_registrada, e.CEPdcFecBu AS fecha_buque, e.CECnfEmb AS confirmacion,",
+      "e.CEPdcEstEm AS estado, e.CEBuqNom AS buque, e.CENavNom AS naviera, e.CEPdcResNr AS reserva,",
+      "e.CENumFac AS factura_referenciada, e.CECurrier AS mensajeria, e.CEGuia AS guia,",
+      "e.CEFecEnvFa AS fecha_envio_documentos, e.CEFecEntFa AS fecha_entrega_documentos,",
+      "e.CEFecPago AS fecha_pago_registrada, e.CEFacPag AS referencia_pago",
+      "FROM EXPCUAEM e WHERE", desde_linea("e.CiaCod", "e.CEPdcCod", "e.CEPdcLin")),
+    facturas_exterior = paste("SELECT h.CiaCod, h.PdcCod, h.PdcLin, h.FctPrf AS prefijo, h.FctNum AS factura,",
+      "h.FctFec AS fecha_factura, h.FctFecAnu AS fecha_anulacion, h.FctEtd AS estado, h.FctEtdCtb AS estado_contable,",
+      "h.FctKil AS kg_facturados, h.FctVal AS valor, h.FctSal AS saldo, h.FctFecVto AS fecha_vencimiento,",
+      "h.FctFecEnv AS fecha_envio_documentos, h.FctFecEntD AS fecha_entrega_documentos,",
+      "h.FctGuiEnv AS guia, h.FctFecCtbS AS fecha_contabilizacion FROM FCTFACCA h WHERE", exterior),
+    facturas_exterior_lotes = paste("SELECT h.CiaCod, h.PdcCod, h.PdcLin, h.FctPrf AS prefijo, h.FctNum AS factura,",
+      "d.FctSucCod AS sucursal, d.FctLot AS lote, d.FctKilLot AS kg_facturados,",
+      "d.FctValLot AS valor, d.FctLotAnu AS lote_anulado, d.DXNumCie AS numero_cierre, d.DxAno AS anio_cierre",
+      "FROM FCTFACCA h INNER JOIN FCTFACC2 d ON d.CiaCod = h.CiaCod AND d.FctNum = h.FctNum",
+      "WHERE NOT EXISTS (SELECT 1 FROM FCTFACCA otra WHERE otra.CiaCod = h.CiaCod AND otra.FctNum = h.FctNum",
+      "GROUP BY otra.CiaCod, otra.FctNum HAVING COUNT(*) > 1) AND", exterior),
+    facturas_nacionales_lotes = paste("SELECT d.CiaCod, d.PdcCod, d.PdcLin, d.FcnPrf AS prefijo, d.FcnNum AS factura,",
+      "d.FcnLot AS lote, d.FcnSucCod AS sucursal, d.FcnKilLot AS kg_facturados, d.FcnValLot AS valor,",
+      "d.FcnLotAnu AS lote_anulado, h.FcnFec AS fecha_factura, h.FcnEtd AS estado", nacional),
+    cartera_pedidos = paste("SELECT c.CiaCod, c.TCEPdcRef AS PdcCod, c.TCEPdcLin AS PdcLin,",
+      "c.TCEFctNum AS factura, c.TCETip AS tipo, c.PerCod, c.TCEFch AS fecha_cartera,",
+      "c.TCEFchVto AS fecha_vencimiento, c.TCETot AS valor, c.TCESal AS saldo,",
+      "c.TCECupMda AS moneda, c.TCEEst AS estado FROM TESHCARE c WHERE c.LinNegCod = 20000 AND",
+      desde_linea("c.CiaCod", "c.TCEPdcRef", "c.TCEPdcLin"),
+      "AND EXISTS (SELECT 1 FROM EXPPEDID p WHERE p.CiaCod = c.CiaCod AND p.PdcCod = c.TCEPdcRef",
+      "AND p.CliNit = c.PerCod) AND c.TCEFch < CONVERT(date,", paste0("'", fecha_sql, "', 112)")))
+  ciclo <- lapply(names(consultas), function(nombre) {
+    tryCatch(leer(consultas[[nombre]]), error = function(e) {
+      message("Fuente del ciclo no disponible: ", nombre)
+      NULL
+    })
+  }) |> stats::setNames(names(consultas))
+
+
+  ## Homologación de pedidos, líneas y unidades ----
   ids <- unique(c(catalogos$clientes$CliNit, pedidos$CliNit))
   ids <- ids[!is.na(ids) & nzchar(ids)]
   nombre <- .dp_catalogo_valor(ids, catalogos$personas, "PerCod", "PerRazSoc")
@@ -1025,48 +944,185 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
     grepl("^SACOS?([[:space:]]|$)", toupper(trimws(nombres)))
   unidades <- data.frame(UMeCod = ids_unidad, UMeNom = nombres, UMeSgl = siglas,
                           KgPorUnidad = kg, SacosPorUnidad = ifelse(saco, "1", NA_character_))
-  fuentes <- c("EXPPEDID", "EXPPEDI1", "NPERSONA", "NCLIENTE", "NCIUEXT", "NPAISES", "NPUERTOS",
-               "NMARCAS", "NTIPPROD", "NLINEANE", "NUNIMEDI", "NFORPAG", tabla_nombres)
-  ciclo <- .dp_extraer_ciclo(leer, limite, fecha)
-  list(pedidos = pedidos, lineas = lineas, clientes = clientes, unidades = unidades, ciclo = ciclo,
-       catalogos = catalogos, paises = paises, fuentes = stats::setNames(rep("syscafe", length(fuentes)), fuentes))
-}
+  raw_pedidos <- pedidos
+  raw_lineas <- lineas
+  raw_clientes <- clientes
+  raw_unidades <- unidades
 
-# Productos y destinos desde los pedidos ----
-
-.prod_dimension <- function(datos, dimension) {
-  datos$codigo <- datos[[dimension]]
-  datos$descripcion <- datos[[paste0(dimension, "_nombre")]]
-  datos$item <- .prod_id(datos$CiaCod, datos$codigo)
-  datos
-}
-
-.prod_catalogo <- function(datos, corte) {
-  identificados <- datos[!is.na(datos$item), , drop = FALSE]
-  grupos <- split(identificados, identificados$item)
-  filas <- lapply(grupos, function(x) {
-    nombres <- sort(unique(x$descripcion[!is.na(x$descripcion)]))
-    data.frame(item = x$item[1L], CiaCod = x$CiaCod[1L], codigo = x$codigo[1L],
-               nombre = if (length(nombres) == 1L) nombres else NA_character_,
-               descripciones = paste(nombres, collapse = " | "), conflicto = length(nombres) > 1L,
-               linea_negocio = "20000", fuente = paste(sort(unique(x$fuente)), collapse = ", "),
-               corte = rep(as.character(corte)[1L], 1L))
-  })
-  if (!length(filas)) {
-    return(data.frame(item = character(), CiaCod = character(), codigo = character(), nombre = character(),
-                      descripciones = character(), conflicto = logical(), linea_negocio = character(),
-                      fuente = character(), corte = character()))
+  ## Consolidación de la base analítica ----
+  .dp_clave(raw_pedidos, c("CiaCod", "PdcCod"), "pedidos")
+  .dp_clave(raw_lineas, c("CiaCod", "PdcCod", "PdcLin"), "lineas")
+  .dp_clave(raw_clientes, "PerCod", "clientes")
+  if (anyNA(raw_lineas$LinNegCod) || any(!grepl("^[0-9]+$", raw_lineas$LinNegCod))) {
+    stop("El código original de línea falta o es inválido en lineas.csv.", call. = FALSE)
   }
-  do.call(rbind, filas)
-}
+  cabecera_id <- .dp_id_pedido(raw_pedidos$CiaCod, raw_pedidos$PdcCod)
+  lineas <- raw_lineas[raw_lineas$LinNegCod == "20000", , drop = FALSE]
+  linea_id <- .dp_id_pedido(lineas$CiaCod, lineas$PdcCod)
+  if (any(!linea_id %in% cabecera_id)) stop("Hay líneas 20000 sin cabecera.", call. = FALSE)
+  cab <- raw_pedidos[cabecera_id %in% linea_id, , drop = FALSE]
+  pedido_id <- cabecera_id[cabecera_id %in% linea_id]
+  if (anyNA(cab$CliNit) || any(!cab$CliNit %in% raw_clientes$PerCod)) {
+    stop("Hay pedidos 20000 sin PerCod verificable en clientes.csv.", call. = FALSE)
+  }
+  fecha <- .dp_fecha(cab$PdcFecCre)
+  if (any(fecha > fecha_corte, na.rm = TRUE)) stop("Hay pedidos 20000 creados después del corte.", call. = FALSE)
+  periodo <- .dp_periodo(.dp_col(cab, "PdcAnoEmb"), .dp_col(cab, "PdcMesEmb"))
+  fact_pedidos <- data.frame(pedido_id, CiaCod = cab$CiaCod, PdcCod = cab$PdcCod, PerCod = cab$CliNit,
+                            fecha_creacion = fecha, fecha_creacion_original = cab$PdcFecCre,
+                            estado_original = .dp_col(cab, "PdcEst"), periodo_cabecera = periodo)
+  unidad <- .dp_col(lineas, "UMeCod")
+  falta_unidad <- is.na(unidad)
+  unidad[falta_unidad] <- .dp_col(cab, "UMeCod")[match(linea_id[falta_unidad], pedido_id)]
+  origen_unidad <- ifelse(is.na(unidad), NA_character_, ifelse(falta_unidad, "cabecera", "linea"))
+  cantidad <- .dp_numero(lineas$PdcCan)
+  factor_kg <- factor_sacos <- rep(NA_real_, length(unidad))
+  if (is.null(raw_unidades)) raw_unidades <- data.frame(UMeCod = character())
+  .dp_clave(raw_unidades, "UMeCod", "unidades")
+  dim_unidades <- data.frame(UMeCod = raw_unidades$UMeCod,
+                             factor_kg = .dp_numero(.dp_col(raw_unidades, "KgPorUnidad")),
+                             factor_sacos = .dp_numero(.dp_col(raw_unidades, "SacosPorUnidad")))
+  if (nrow(dim_unidades)) {
+    indice <- match(unidad, raw_unidades$UMeCod)
+    factor_kg <- dim_unidades$factor_kg[indice]
+    factor_sacos <- dim_unidades$factor_sacos[indice]
+    if (any(c(factor_kg, factor_sacos) <= 0, na.rm = TRUE)) stop("Factor de unidad no positivo.", call. = FALSE)
+  }
+  kg <- cantidad * factor_kg
+  sacos <- cantidad * factor_sacos
+  fecha_embarque <- .dp_col(lineas, "PdcFecEmb")
+  valor <- .dp_numero(.dp_col(lineas, "ValorLinea"))
+  moneda <- .dp_col(lineas, "MonedaLinea")
+  valor[is.na(moneda) | !grepl("^[A-Z]{3}$", moneda)] <- NA_real_
+  moneda[is.na(valor)] <- NA_character_
+  fact_lineas <- data.frame(pedido_id = linea_id, PdcLin = lineas$PdcLin, LinNegCod = lineas$LinNegCod,
+                           cantidad_original = lineas$PdcCan, cantidad, UMeCod = unidad,
+                           origen_unidad = as.character(origen_unidad), factor_kg, factor_sacos, kg, sacos,
+                           valor, moneda,
+                           fecha_embarque_original = fecha_embarque, fecha_embarque_linea = .dp_fecha(fecha_embarque),
+                           LinProCod = .dp_col(lineas, "LinProCod"), MCCod = .dp_col(lineas, "MCCod"),
+                           MrcCod = .dp_col(lineas, "MrcCod"), PaiCodDtn = .dp_col(lineas, "PaiCodDtn"),
+                           PaiCodOri = .dp_col(lineas, "PaiCodOri"), PueCodDtn = .dp_col(lineas, "PueCodDtn"),
+                           PueCodOri = .dp_col(lineas, "PueCodOri"),
+                           categoria_homologada = rep(NA_character_, nrow(lineas)),
+                           producto_homologado = rep(NA_character_, nrow(lineas)))
+  for (campo in c("ForPagCod", "ForPagNom", "ForPagFrf", "ForPagPlz", "PdcUsu", "PdcCntCli",
+                  "PdcLotNyc", "PdcVtaNal")) fact_pedidos[[campo]] <- .dp_col(cab, campo)
+  signo <- .dp_col(cab, "PdcSig")
+  puntos <- .dp_numero(.dp_col(cab, "PdcPtos"))
+  fact_pedidos$diferencial_venta <- ifelse(signo == "+", puntos, ifelse(signo == "-", -puntos,
+    ifelse(!is.na(signo) & trimws(signo) == "", 0, NA_real_)))
+  etiquetas <- c("LinNegNom", "LinProNom", "MrcNom", "MCNom", "PaisDtn", "ISO2Dtn", "PuertoDtn",
+                 "PaisOri", "ISO2Ori", "PuertoOri")
+  for (campo in etiquetas) fact_lineas[[campo]] <- .dp_col(lineas, campo)
+  fact_pedidos$kg <- .dp_agregar(linea_id, kg, pedido_id)
+  fact_pedidos$sacos <- .dp_agregar(linea_id, sacos, pedido_id)
+  monedas <- split(moneda, linea_id)
+  moneda_pedido <- vapply(monedas, function(x) {
+    if (anyNA(x) || length(unique(x)) != 1L) NA_character_ else x[[1L]]
+  }, character(1))
+  fact_pedidos$moneda <- unname(moneda_pedido[match(pedido_id, names(moneda_pedido))])
+  fact_pedidos$valor <- .dp_agregar(linea_id, valor, pedido_id)
+  fact_pedidos$valor[is.na(fact_pedidos$moneda)] <- NA_real_
+  dim_clientes <- data.frame(PerCod = raw_clientes$PerCod, PerRazSoc = .dp_col(raw_clientes, "PerRazSoc"),
+                            codigo_pais = .dp_col(raw_clientes, "PaiCod"), pais = .dp_col(raw_clientes, "Pais"),
+                            iso2 = .dp_col(raw_clientes, "ISO2"))
+  for (campo in c("CiuExtNom", "CliCont", "CliTel", "CliConCom", "CliTelCom", "CliEmlCom")) {
+    dim_clientes[[campo]] <- .dp_col(raw_clientes, campo)
+  }
+  calidad <- rbind(
+    .dp_incidencia(pedido_id, is.na(fecha), "creacion_sin_fecha_valida"),
+    .dp_incidencia(pedido_id, substr(cab$PdcFecCre, 1L, 10L) == "1753-01-01", "creacion_centinela"),
+    .dp_incidencia(pedido_id, is.na(periodo) & (!is.na(.dp_col(cab, "PdcAnoEmb")) |
+                                               !is.na(.dp_col(cab, "PdcMesEmb"))), "periodo_cabecera_invalido"),
+    .dp_incidencia(paste(linea_id, lineas$PdcLin, sep = "/"), is.na(cantidad), "cantidad_sin_numero_valido"),
+    .dp_incidencia(paste(linea_id, lineas$PdcLin, sep = "/"), is.na(sacos), "sacos_no_verificables"),
+    .dp_incidencia(paste(linea_id, lineas$PdcLin, sep = "/"),
+                   !is.na(.dp_col(lineas, "ValorLinea")) & is.na(valor), "valor_no_verificable"),
+    .dp_incidencia(paste(linea_id, lineas$PdcLin, sep = "/"),
+                   !is.na(fecha_embarque) & is.na(fact_lineas$fecha_embarque_linea), "fecha_embarque_no_valida")
+  )
+  tablas <- list(clientes = dim_clientes, unidades = dim_unidades, pedidos = fact_pedidos, lineas_pedido = fact_lineas,
+       raw_clientes = raw_clientes, raw_pedidos = cab, raw_lineas = lineas, raw_unidades = raw_unidades,
+       calidad = calidad)
 
-.prod_contar <- function(x) length(unique(x[!is.na(x) & nzchar(x)]))
+  tablas$pedidos$fecha_cierre_comercial <- .dp_fecha(.dp_col(cab, "PdcCerrFec"))
+  tablas$lineas_pedido$fecha_estimada <- .dp_fecha_ciclo(.dp_col(lineas, "PdcFecEst"))
+  tablas$pedidos$fecha_cierre_comercial[which(tablas$pedidos$fecha_cierre_comercial > fecha_corte)] <- NA
+  for (nombre in names(ciclo)) {
+    tablas[[nombre]] <- .dp_normalizar_ciclo(ciclo[[nombre]], tablas$lineas_pedido, fecha_corte, nombre)
+  }
+  detalle <- tablas$facturas_exterior_lotes
+  if (!is.null(detalle)) {
+    numero <- .dp_numero(as.character(detalle$numero_cierre))
+    anio <- .dp_numero(as.character(detalle$anio_cierre))
+    filas <- which(numero > 0 & anio >= 1900)
+    campos <- c("registro_id", "pedido_id", "PdcLin", "prefijo", "factura", "sucursal", "lote",
+                "numero_cierre", "anio_cierre", "clave_repetida", "clave_incompleta")
+    tablas$cierres_financieros_ref <- detalle[filas, campos, drop = FALSE]
+  }
+  fuentes <- c(raw_clientes = "NPERSONA/NCLIENTE", raw_pedidos = "EXPPEDID",
+               raw_lineas = "EXPPEDI1", raw_unidades = "NUNIMEDI")
+  for (nombre in names(fuentes)) {
+    tablas[[nombre]] <- data.frame(fuente = unname(fuentes[nombre]), datos = I(list(tablas[[nombre]])))
+  }
+  tablas$homologaciones <- data.frame(fuente = names(catalogos), datos = I(unname(catalogos)))
+  iso <- sort(unique(stats::na.omit(paises$iso2)))
+  tablas$paises <- data.frame(iso2 = iso, nombre = .dp_catalogo_valor(iso, paises, "iso2", "PaiNom"),
+                              nombre_ingles = .dp_catalogo_valor(iso, paises, "iso2", "PaiNomEng"),
+                              nombre_corto = .dp_catalogo_valor(iso, paises, "iso2", "PaiNomMin"))
+  tablas$paises_syscafe <- unique(paises)
+  tablas$paises_syscafe <- tablas$paises_syscafe[!is.na(tablas$paises_syscafe$PaiCod), , drop = FALSE]
 
-.dp_productos_destinos <- function(tablas, corte) {
+  # Objetos analíticos para la app ----
+  pedidos <- tablas$pedidos
+  candidatos <- pedidos[!is.na(pedidos$fecha_creacion), , drop = FALSE]
+  candidatos <- candidatos[order(candidatos$fecha_creacion, candidatos$pedido_id, method = "radix"), , drop = FALSE]
+  incompletos <- pedidos$PerCod[is.na(pedidos$fecha_creacion)]
+  primero <- candidatos[!duplicated(candidatos$PerCod) & !candidatos$PerCod %in% incompletos,
+                       c("PerCod", "pedido_id", "fecha_creacion"), drop = FALSE]
+  primero$cohorte <- format(primero$fecha_creacion, "%Y-%m")
+  primero$antiguedad_dias <- as.integer(fecha_corte - primero$fecha_creacion)
+  tablas$primer_pedido_cliente <- primero
+  tablas$cohortes_clientes <- primero[c("PerCod", "cohorte", "fecha_creacion", "pedido_id")]
+  cohortes <- table(primero$cohorte)
+  tablas$cohortes_mensuales <- data.frame(periodo = as.character(names(cohortes)), clientes = as.integer(cohortes))
+  tablas$clientes_comerciales <- merge(tablas$clientes, primero, by = "PerCod", all.x = TRUE, sort = FALSE)
+  clientes <- tablas$clientes_comerciales
+  clientes$tiene_pedidos <- clientes$PerCod %in% pedidos$PerCod
+  clientes$fecha_primera_observable <- !is.na(clientes$fecha_creacion)
+  volumen <- unique(pedidos["PerCod"])
+  volumen$sacos <- .dp_agregar(pedidos$PerCod, pedidos$sacos, volumen$PerCod)
+  volumen$kg <- .dp_agregar(pedidos$PerCod, pedidos$kg, volumen$PerCod)
+  volumen$pedidos <- as.integer(table(pedidos$PerCod)[volumen$PerCod])
+  tablas$volumen_cliente <- volumen
+  ultima <- tapply(as.numeric(candidatos$fecha_creacion), candidatos$PerCod, max)
+  indices <- match(clientes$PerCod, names(ultima))
+  clientes$ultimo_pedido <- as.Date(as.numeric(unname(ultima)[indices]), origin = "1970-01-01")
+  clientes$pedidos_del_universo <- as.integer(table(pedidos$PerCod)[clientes$PerCod])
+  clientes$sacos_del_universo <- .dp_agregar(pedidos$PerCod, pedidos$sacos, clientes$PerCod)
+  tablas$clientes_comerciales <- clientes
+  mes <- format(candidatos$fecha_creacion, "%Y-%m")
+  periodos <- unique(mes)
+  tablas$pedidos_por_periodo <- data.frame(periodo = periodos, pedidos = as.integer(table(mes)[periodos]),
+                                          sacos = .dp_agregar(mes, candidatos$sacos, periodos))
+  # Referencias candidatas sin precedencia ni evaluación de cumplimiento.
+  lineas <- tablas$lineas_pedido
+  cab <- pedidos[!is.na(pedidos$periodo_cabecera), c("pedido_id", "periodo_cabecera"), drop = FALSE]
+  det <- lineas[!is.na(lineas$fecha_embarque_linea), c("pedido_id", "PdcLin", "fecha_embarque_linea"), drop = FALSE]
+  tablas$referencias_embarque <- rbind(
+    data.frame(pedido_id = cab$pedido_id, referencia = rep("cabecera", nrow(cab)),
+               origen = rep("cabecera", nrow(cab)), periodo = cab$periodo_cabecera,
+               fecha = rep(as.Date(NA_character_), nrow(cab))),
+    data.frame(pedido_id = det$pedido_id, referencia = if (nrow(det)) paste0("linea:", det$PdcLin) else character(),
+               origen = rep("linea", nrow(det)), periodo = rep(NA_character_, nrow(det)),
+               fecha = det$fecha_embarque_linea)
+  )
+
   hechos <- .prod_hechos(list(tablas = tablas))
   tablas$hechos_productos <- hechos
-  tablas$dim_marcas <- .prod_catalogo(.prod_dimension(hechos, "marca"), corte)
-  tablas$dim_nombres_comerciales <- .prod_catalogo(.prod_dimension(hechos, "nombre"), corte)
+  tablas$dim_marcas <- .prod_catalogo(.prod_dimension(hechos, "marca"), fecha_corte)
+  tablas$dim_nombres_comerciales <- .prod_catalogo(.prod_dimension(hechos, "nombre"), fecha_corte)
   observadas <- !is.na(hechos$marca) & !is.na(hechos$nombre)
   campos <- c("pedido_id", "PdcLin", "CiaCod", "PerCod", "fecha", "marca", "nombre", "sacos", "fuente")
   tablas$relacion_marca_nombre <- hechos[observadas, campos, drop = FALSE]
@@ -1082,84 +1138,15 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   })
   tablas$pedidos_por_destino <- if (length(filas)) do.call(rbind, filas) else
     data.frame(periodo = character(), pais = character(), pedidos = integer(), clientes = integer(), sacos = numeric())
-  tablas
-}
 
-# Margen total en COP del consolidado PyG por lote ----
-
-.dp_margenes_pyg <- function(pyg, pedidos, corte) {
-  campos <- c("LINNEG", "CLIENTE", "PED_SISTEMA", "SUCURSAL", "LOTE", "FACTURA", "FECFACTURA", "MNFCC")
-  if (!is.data.frame(pyg) || !all(campos %in% names(pyg))) stop("El PyG no contiene los campos requeridos.")
-  d <- pyg[which(trimws(as.character(pyg$LINNEG)) == "20000"), campos, drop = FALSE]
-  total <- nrow(d)
-  d$fecha <- .dp_fecha(as.character(d$FECFACTURA))
-  d <- d[which(d$fecha <= corte), , drop = FALSE]
-  # El número de pedido debe identificar una cabecera única dentro del mismo cliente.
-  llaves <- .prod_id(trimws(pedidos$PerCod), trimws(pedidos$PdcCod))
-  ambigua <- duplicated(llaves) | duplicated(llaves, fromLast = TRUE)
-  indice <- match(.prod_id(trimws(as.character(d$CLIENTE)), trimws(as.character(d$PED_SISTEMA))), llaves)
-  validos <- which(!is.na(indice) & !ambigua[indice])
-  d <- d[validos, , drop = FALSE]
-  indice <- indice[validos]
-  clave <- c("SUCURSAL", "LOTE", "FACTURA", "CLIENTE", "PED_SISTEMA")
-  # El PyG puede traer varias filas por lote. Se excluyen las claves repetidas hasta confirmar su grano.
-  completos <- Reduce(`&`, lapply(d[clave], function(x) !is.na(x) & nzchar(trimws(as.character(x)))))
-  unicos <- completos & !duplicated(d[clave]) & !duplicated(d[clave], fromLast = TRUE)
-  d <- d[unicos, , drop = FALSE]
-  indice <- indice[unicos]
-  if (length(validos) != total || any(!unicos)) {
-    message("PyG: se omitieron filas sin fecha de corte aplicable o sin vínculo único.")
-  }
-  monto <- suppressWarnings(as.numeric(as.character(d$MNFCC)))
-  monto[!is.finite(monto)] <- NA_real_
-  data.frame(margen_id = seq_len(nrow(d)), pedido_id = pedidos$pedido_id[indice], PerCod = pedidos$PerCod[indice],
-             sucursal = d$SUCURSAL, lote = d$LOTE, factura = d$FACTURA, fecha = d$fecha, MNFCC = monto)
-}
-
-# Extracción, objetos de consumo y publicación ----
-
-EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
-                              raiz = ".", consulta = racafeBD::ConsultaSistema,
-                              ruta_pyg = Sys.getenv("CRM_PYG_LOTE_RDS")) {
-  fecha_corte <- .dp_fecha(as.character(corte))
-  if (length(fecha_corte) != 1L || is.na(fecha_corte) || !identical(as.character(fecha_corte), as.character(corte))) {
-    stop("Indique una fecha de corte YYYY-MM-DD.", call. = FALSE)
-  }
-
-  # Pedidos, clientes y catálogos ----
-  origen <- .dp_extraer(fecha_corte, consulta)
-  tablas <- .dp_pedidos(origen$pedidos, origen$lineas, origen$clientes, origen$unidades, fecha_corte)
-  indice <- match(tablas$pedidos$pedido_id, .dp_id_pedido(origen$pedidos$CiaCod, origen$pedidos$PdcCod))
-  tablas$pedidos$fecha_cierre_comercial <- .dp_fecha(.dp_col(origen$pedidos, "PdcCerrFec")[indice])
-  lineas <- tablas$raw_lineas
-  tablas$lineas_pedido$fecha_estimada <- .dp_fecha_ciclo(.dp_col(lineas, "PdcFecEst"))
-  tablas$pedidos$fecha_cierre_comercial[which(tablas$pedidos$fecha_cierre_comercial > fecha_corte)] <- NA
-  for (nombre in names(origen$ciclo)) {
-    tablas[[nombre]] <- .dp_normalizar_ciclo(origen$ciclo[[nombre]], tablas$lineas_pedido, fecha_corte, nombre)
-  }
-  tablas$cierres_financieros_ref <- .dp_cierres_referenciados(tablas$facturas_exterior_lotes)
-  fuentes <- c(raw_clientes = "NPERSONA/NCLIENTE", raw_pedidos = "EXPPEDID",
-               raw_lineas = "EXPPEDI1", raw_unidades = "NUNIMEDI")
-  for (nombre in names(fuentes)) {
-    tablas[[nombre]] <- data.frame(fuente = unname(fuentes[nombre]), datos = I(list(tablas[[nombre]])))
-  }
-  tablas$homologaciones <- data.frame(fuente = names(origen$catalogos), datos = I(unname(origen$catalogos)))
-  iso <- sort(unique(stats::na.omit(origen$paises$iso2)))
-  tablas$paises <- data.frame(iso2 = iso, nombre = .dp_catalogo_valor(iso, origen$paises, "iso2", "PaiNom"),
-                              nombre_ingles = .dp_catalogo_valor(iso, origen$paises, "iso2", "PaiNomEng"),
-                              nombre_corto = .dp_catalogo_valor(iso, origen$paises, "iso2", "PaiNomMin"))
-  tablas$paises_syscafe <- unique(origen$paises)
-  tablas$paises_syscafe <- tablas$paises_syscafe[!is.na(tablas$paises_syscafe$PaiCod), , drop = FALSE]
-
-  # Objetos analíticos para la app ----
-  tablas <- .dp_analitica(tablas, fecha_corte)
-  tablas <- .dp_productos_destinos(tablas, fecha_corte)
   tablas$calidad$incidencia <- seq_len(nrow(tablas$calidad))
 
   pendientes <- c("exportaciones", "zarpe_verificado", "fecha_cierre_financiero", "historial_movimientos_cartera",
                   "facturas_exterior_lotes_sin_cabecera_univoca",
-                  names(origen$ciclo)[vapply(origen$ciclo, is.null, logical(1))])
-  fuentes <- origen$fuentes
+                  names(ciclo)[vapply(ciclo, is.null, logical(1))])
+  fuentes <- c("EXPPEDID", "EXPPEDI1", "NPERSONA", "NCLIENTE", "NCIUEXT", "NPAISES", "NPUERTOS",
+               "NMARCAS", "NTIPPROD", "NLINEANE", "NUNIMEDI", "NFORPAG", tabla_nombres)
+  fuentes <- stats::setNames(rep("syscafe", length(fuentes)), fuentes)
   fuentes_ciclo <- c(lotes = "EXPCUALO", embarques = "EXPCUAEM", facturas_exterior = "FCTFACCA",
                      facturas_exterior_lotes = "FCTFACC2", facturas_nacionales_lotes = "FCTFACN1/FCTFACNA",
                      cartera_pedidos = "TESHCARE", cierres_financieros_ref = "FCTFACC2 (DXNumCie / DxAno)")
@@ -1173,13 +1160,56 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   } else pendientes <- c(pendientes, "margenes")
   tablas$ciclo_pedido_eventos <- .dp_eventos_ciclo(tablas)
   procedencia <- list(fuentes = fuentes, corte = fecha_corte, pendientes = pendientes)
+  ## Exportación RDS para la app ----
   manifiesto <- PublicarOperacionalRDS(raiz, tablas, ContratosOperacionales(tablas), procedencia)
   message("Corte operacional publicado: ", manifiesto$id, " · ", length(tablas), " objetos.")
+  ## Publicación en Posit Connect ----
+  if (isTRUE(publicar_connect)) {
+    servidor <- Sys.getenv("CRM_CONNECT_SERVER")
+    guid <- Sys.getenv("CRM_CONNECT_GUID")
+    clave_api <- Sys.getenv("CRM_CONNECT_API_KEY")
+    if (!all(nzchar(c(servidor, guid, clave_api)))) {
+      stop("Configure CRM_CONNECT_SERVER, CRM_CONNECT_GUID y CRM_CONNECT_API_KEY.", call. = FALSE)
+    }
+    if (!requireNamespace("connectapi", quietly = TRUE) || !requireNamespace("rsconnect", quietly = TRUE)) {
+      stop("La publicación requiere connectapi y rsconnect.", call. = FALSE)
+    }
+
+    # El bundle conserva la estructura APP/ y lleva solo la generación operacional recién exportada.
+    carpeta <- tempfile("crm-connect-")
+    dir.create(carpeta, mode = "0700")
+    on.exit(unlink(carpeta, recursive = TRUE), add = TRUE)
+    scripts <- list.files(file.path(raiz, "APP"), pattern = "[.]R$", recursive = TRUE)
+    principales <- c("global.R", "ui.R", "server.R")
+    if (!all(principales %in% scripts)) stop("No se encontraron los scripts de la app.", call. = FALSE)
+    scripts <- c("DataPrep.R", file.path("APP", scripts))
+    directorio_datos <- Sys.getenv("CRM_DATOS_DIR", "data")
+    operacional <- file.path(directorio_datos, "operacional")
+    generacion <- file.path(operacional, manifiesto$id)
+    datos <- file.path(generacion, c("manifiesto.rds", names(manifiesto$firmas)))
+    archivos <- c(scripts, datos)
+    destino <- file.path(carpeta, archivos)
+    for (directorio in unique(dirname(destino))) dir.create(directorio, recursive = TRUE, showWarnings = FALSE)
+    if (!all(file.copy(file.path(raiz, archivos), destino))) stop("No se pudo preparar el bundle.", call. = FALSE)
+    saveRDS(manifiesto$id, file.path(carpeta, operacional, "vigente.rds"))
+    writeLines('shiny::shinyAppDir("APP")', file.path(carpeta, "app.R"))
+    .rds_verificar_archivos(file.path(carpeta, generacion), manifiesto$id)
+    rsconnect::writeManifest(appDir = carpeta, appPrimaryDoc = "app.R")
+    cliente <- connectapi::connect(server = servidor, api_key = clave_api)
+    tarea <- connectapi::deploy(cliente, connectapi::bundle_dir(carpeta), guid = guid)
+    connectapi::poll_task(tarea)
+  }
   invisible(manifiesto)
 }
 
 if (sys.nframe() == 0L) {
   argumentos <- commandArgs(trailingOnly = TRUE)
-  if (length(argumentos) > 1L) stop("Uso: Rscript DataPrep.R [YYYY-MM-DD]", call. = FALSE)
-  if (length(argumentos)) EjecutarDataPrep(corte = argumentos[[1L]]) else EjecutarDataPrep()
+  publicar <- "--publicar-connect" %in% argumentos
+  argumentos <- argumentos[argumentos != "--publicar-connect"]
+  if (length(argumentos) > 1L) {
+    stop("Uso: Rscript DataPrep.R [YYYY-MM-DD] [--publicar-connect]", call. = FALSE)
+  }
+  if (length(argumentos)) {
+    EjecutarDataPrep(corte = argumentos[[1L]], publicar_connect = publicar)
+  } else EjecutarDataPrep(publicar_connect = publicar)
 }
