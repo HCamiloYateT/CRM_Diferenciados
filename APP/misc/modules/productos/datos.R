@@ -28,3 +28,14 @@
   }
   datos
 }
+
+
+.prod_embarques <- function(hechos, lineas, meses = NULL) {
+  if (is.null(hechos) || is.null(lineas)) return(NULL)
+  llaves <- .prod_id(lineas$pedido_id, lineas$PdcLin)
+  llave <- .prod_id(hechos$pedido_id, hechos$PdcLin)
+  d <- hechos[which(llave %in% llaves & !is.na(hechos$fecha_embarque) &
+                    is.finite(hechos$embarcado) & hechos$embarcado >= 0), , drop = FALSE]
+  if (length(meses)) d <- d[format(d$fecha_embarque, "%Y-%m") %in% meses, , drop = FALSE]
+  d
+}

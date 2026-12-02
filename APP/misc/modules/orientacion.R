@@ -3,24 +3,21 @@
 .InicioDiferenciadosUI <- function() {
   secciones <- c(
     "Generalidades" = "Resumen ejecutivo de la línea 20000 y comparación de referencias del mercado.",
-    "Gestión comercial" = paste("Presupuesto provisional, oportunidades, actividades, tareas y notas.",
-                                "El presupuesto en sacos se compara con la programación mensual de embarques."),
+    "Gestión comercial" = paste("Presupuesto provisional, oportunidades, consultas individuales, tareas y notas.",
+                                "El presupuesto mensual provisional usa los embarques efectivos conciliados."),
     "Prospección" = paste("Seguimiento por Kanban, contactos, prospectos, leads, clientes y descartados.",
                            "La conversión se observa en el primer pedido; los flujos de gestión requieren datos."),
     "Cohortes de clientes" = paste("Identifica clientes nuevos por la fecha de su primera compra observada.",
                                    "Una cobertura histórica incompleta limita esta identificación."),
-    "Productos" = paste("Marcas y nombres comerciales independientes, ventas cruzadas y calidad.",
+    "Productos" = paste("Jerarquía por código de producto, marca y nombre comercial, ventas cruzadas y calidad.",
                         "El volumen sin atribución se conserva y las asociaciones requieren revisión comercial."),
-    "Muestras" = "Solicitudes, envíos y evaluaciones. El circuito y sus responsables siguen por validar.",
-    "Clientes" = "Directorio y consulta por código de cliente. Cada código corresponde a una cuenta individual.",
-    "Pedidos y embarques" = "Creación, compromisos y ejecución efectiva se muestran con sus calendarios propios.",
-    "Rentabilidad" = "Margen anticipado y FCC requieren fuentes, unidades y asignaciones verificables.",
-    "Potencial" = "El potencial y la penetración requieren denominadores comparables.",
+    "Muestras" = "En construcción.",
+    "Clientes" = "Directorio, segmentación, CLV de margen y potencial comercial en construcción con datos de SICEX.",
     "Mercados internacionales" = "País del cliente y destinos se conservan separados; los mapas dependen de ISO.",
     "Administración" = "Catálogos, fuentes, auditoría y homologaciones, según el acceso y los datos disponibles."
   )
   iconos <- c("clipboard-list", "briefcase", "filter", "chart-gantt", "boxes-stacked", "flask",
-              "users", "ship", "chart-line", "calculator", "globe", "gear")
+              "users", "globe", "gear")
   alcance <- paste("El CRM analiza la línea original 20000. Actualizar vuelve a leer el corte publicado.",
                    "Los indicadores de mercado se consultan desde su menú en el encabezado.")
   if (!.disponible_api("racafeForms", "racafeInfoGrid")) {

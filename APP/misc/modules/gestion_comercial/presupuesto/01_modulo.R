@@ -39,7 +39,10 @@
 }
 
 .presupuesto_provisional <- function(ejecucion) {
-  list(mensual = ejecucion, acumulado = cumsum(ejecucion), anual = sum(ejecucion))
+  acumulado <- cumsum(replace(ejecucion, is.na(ejecucion), 0))
+  acumulado[cumsum(!is.na(ejecucion)) == 0L] <- NA_real_
+  list(mensual = ejecucion, acumulado = acumulado,
+       anual = if (any(is.finite(ejecucion))) sum(ejecucion, na.rm = TRUE) else NA_real_)
 }
 
 .presupuesto_programacion <- function(lineas, meses) {
@@ -48,24 +51,28 @@
   vapply(meses, function(mes) sum(grupo[[mes]]), numeric(1), USE.NAMES = FALSE)
 }
 
-.presupuesto_tabla <- function(ejecucion, presupuesto) {
+.presupuesto_tabla <- function(ejecucion, presupuesto, anterior = rep(NA_real_, 12L)) {
   vacio <- rep(NA_real_, 13L)
-  anual <- function(x) c(x, sum(x))
+  anual <- function(x) c(x, .presupuesto_provisional(x)$anual)
   razon <- function(a, b) a / replace(b, !is.finite(b) | b <= 0, NA_real_)
-  real_acum <- c(cumsum(ejecucion), sum(ejecucion))
+  real <- .presupuesto_provisional(ejecucion)
+  previo <- .presupuesto_provisional(anterior)
+  real_acum <- c(real$acumulado, real$anual)
+  variacion <- anual(ejecucion) - anual(anterior)
   data.frame(
-    Mes = c(toupper(.presupuesto_meses), "TOTAL ANUAL"), anterior = vacio, anterior_acum = vacio,
+    Mes = c(toupper(.presupuesto_meses), "TOTAL ANUAL"),
+    anterior = anual(anterior), anterior_acum = c(previo$acumulado, previo$anual),
     meta = anual(presupuesto$mensual), real = anual(ejecucion), pendiente = vacio, proyectado = vacio,
     real_pct = razon(anual(ejecucion), anual(presupuesto$mensual)), proy_pct = vacio,
     meta_acum = c(presupuesto$acumulado, presupuesto$anual), real_acum = real_acum,
     pendiente_acum = vacio, proy_acum = vacio, real_acum_pct = razon(real_acum,
-      c(presupuesto$acumulado, presupuesto$anual)), proy_acum_pct = vacio, variacion = vacio, variacion_pct = vacio
+      c(presupuesto$acumulado, presupuesto$anual)), proy_acum_pct = vacio, variacion = variacion, variacion_pct = razon(variacion, anual(anterior))
   )
 }
 
 .presupuesto_etiquetas <- c(Mes = "Mes", anterior = "Embarcados", anterior_acum = "Acumulados",
-  meta = "Presupuesto", real = "Embarcados", pendiente = "Pendientes", proyectado = "Proyectados",
-  real_pct = "Cumplimiento real", proy_pct = "Cumplimiento proyectado", meta_acum = "Presupuesto",
+  meta = "Sacos a embarcar", real = "Sacos ejecutados", pendiente = "Pendientes", proyectado = "Proyectados",
+  real_pct = "Cumplimiento real", proy_pct = "Cumplimiento proyectado", meta_acum = "Sacos a embarcar",
   real_acum = "Embarcados", pendiente_acum = "Pendientes", proy_acum = "Proyectados",
   real_acum_pct = "Cumplimiento real", proy_acum_pct = "Cumplimiento proyectado",
   variacion = "Variación en sacos", variacion_pct = "Variación %")
@@ -135,17 +142,17 @@
       if (tiene_gt) gt::gt_output(ns("seguimiento")) else uiOutput(ns("seguimiento")),
       uiOutput(ns("convenciones")),
       .nota_pie_crm(c(
-        "La ejecución y el comparativo histórico requieren la confirmación de embarques efectivos.",
+        "Los subtotales provisionales suman únicamente los meses con ejecución verificada.",
         "El calendario muestra el volumen registrado con fecha programada. El saldo pendiente requiere conciliación."
       ))),
     .presupuesto_seccion(ns("panel_auditoria"), "Auditoría de presupuesto",
       uiOutput(ns("auditoria")), .presupuesto_tabla_ui("incidencias", ns), icono = "clipboard-check"),
     fluidRow(class = "mb-2",
       column(6, racafeForms::racafePanel(title = "Ejecución mensual de embarques", padding = "compact",
-        .nota("Las series de ejecución están pendientes. Se muestra la programación registrada."),
-        if (grafica) plotly::plotlyOutput(ns("programados"), height = "260px"))),
+        uiOutput(ns("estado_ejecucion")),
+        if (grafica) plotly::plotlyOutput(ns("ejecutados"), height = "260px"))),
       column(6, racafeForms::racafePanel(title = "Ejecución acumulada", padding = "compact",
-        .nota("Las series de ejecución y proyección estarán disponibles al confirmar los embarques.")))),
+        if (grafica) plotly::plotlyOutput(ns("acumulados"), height = "260px")))),
     .presupuesto_seccion(ns("panel_proyeccion"), "Cumplimiento y proyección por dimensión",
       .nota("La proyección de cierre y el ritmo requerido dependen de los embarques verificados y sus saldos."),
       icono = "chart-line"),
@@ -212,10 +219,29 @@
       d <- lineas()
       if (!is.null(d)) d[!is.na(d[["Mes programado"]]), , drop = FALSE]
     })
-    # La publicación operacional aún carece de un hecho de embarques efectivos conciliado por línea.
-    ejecucion <- reactive(rep(NA_real_, length(meses())))
+    embarques <- reactive({
+      seleccion <- filtros()
+      seleccion$embarque <- NULL
+      lineas <- .filtrar_operacional(publicaciones(), seleccion)$lineas_pedido
+      pub <- publicaciones()$operacional
+      hechos <- pub$tablas$hechos_productos
+      d <- .prod_embarques(hechos, lineas)
+      if (is.null(d)) return(NULL)
+      d[which(d$fecha_embarque <= corte()), , drop = FALSE]
+    })
+    volumen_mensual <- function(periodos, seleccionados) {
+      d <- embarques()
+      if (is.null(d)) return(rep(NA_real_, length(periodos)))
+      valores <- .dp_agregar(format(d$fecha_embarque, "%Y-%m"), d$embarcado, periodos)
+      valores[!seleccionados] <- NA_real_
+      valores
+    }
+    seleccionados <- reactive(meses() %in% (filtros()$embarque %||% meses()))
+    ejecucion <- reactive(volumen_mensual(meses(), seleccionados()))
+    anterior <- reactive(volumen_mensual(sprintf("%04d-%02d", anio() - 1L, 1:12), seleccionados()))
     presupuesto <- reactive(.presupuesto_provisional(ejecucion()))
-    seguimiento <- reactive(.presupuesto_tabla(ejecucion(), presupuesto()))
+    seguimiento <- reactive(.presupuesto_tabla(ejecucion(), presupuesto(), anterior()))
+    cumplimiento <- reactive(tail(seguimiento()$real_pct, 1L))
     programacion <- reactive({
       valores <- .presupuesto_programacion(calendarizadas(), meses())
       valores[!meses() %in% (filtros()$embarque %||% meses())] <- NA_real_
@@ -267,13 +293,20 @@
       tags$h5(sprintf("Seguimiento de presupuesto %s", anio())),
       tags$p(sprintf("Fecha de corte · %s  |  Unidad · sacos equivalentes de 70 kg",
                      if (is.na(corte())) "Sin información" else .formato_fecha_crm(corte()))),
-      .nota(paste("Presupuesto provisional calculado a partir de la ejecución real de embarques.",
-                  "Todas las cantidades se expresan en sacos equivalentes de 70 kg.",
-                  "Pendiente de incorporación del presupuesto oficial."))
+      .nota("Presupuesto provisional igual a la ejecución")
     ))
+    output$estado_ejecucion <- renderUI({
+      if (!any(is.finite(ejecucion()))) .nota("Sin embarques efectivos conciliados para el período y los filtros.")
+    })
     for (i in seq_along(.presupuesto_kpis)) local({
       clave <- i
-      valor <- reactive(paste("Pendiente ·", if (clave %in% c(3L, 7L)) "%" else "sacos de 70 kg"))
+      valor <- reactive({
+        total <- presupuesto()$anual
+        if (clave %in% c(1L, 2L) && is.finite(total)) return(.formato_cantidad(round(total, 2)))
+        if (clave == 3L && is.finite(cumplimiento())) return(paste0(100 * cumplimiento(), " %"))
+        if (clave == 4L && is.finite(total)) return("0")
+        "Pendiente"
+      })
       .kpi_server(paste0("kpi", clave), valor, output)
     })
 
@@ -313,7 +346,10 @@
             tags$tr(class = if (i == nrow(d)) "font-weight-bold",
                     lapply(seq_along(d), function(j) {
                       valor <- d[[j]][i]
-                      tags$td(style = paste0("background-color:", fondos[j]), if (!is.na(valor)) valor)
+                      etiqueta <- if (is.na(valor)) NULL else if (endsWith(names(d)[j], "_pct")) {
+                        paste0(.formato_cantidad(round(100 * valor, 1)), " %")
+                      } else if (is.numeric(valor)) .formato_cantidad(round(valor, 2)) else valor
+                      tags$td(style = paste0("background-color:", fondos[j]), etiqueta)
                     }))
           }))))
       })
@@ -332,7 +368,7 @@
       if (is.null(d)) return(.nota("La publicación de pedidos no está disponible."))
       total <- sum(d[["Sacos registrados"]])
       .nota_pie_crm(c(
-        "Fuente del presupuesto · Ejecución provisional pendiente de confirmación.",
+        "Fuente del presupuesto · Sacos de embarques efectivos conciliados por lote.",
         sprintf("%s pedidos y %s líneas en el año o sin mes programado.", length(unique(d$Pedido)), nrow(d)),
         sprintf("Sacos registrados · %s", if (is.na(total)) "Pendiente por pesos faltantes" else format(round(total, 2))),
         sprintf("Líneas sin mes · %s. Líneas sin peso válido · %s.",
@@ -380,14 +416,13 @@
       .presupuesto_excel("seguimiento", excel_seguimiento, output, anio, session$ns)
     }
     if (requireNamespace("plotly", quietly = TRUE)) {
-      output$programados <- plotly::renderPlotly({
-        volumen <- programacion()
-        validate(need(any(is.finite(volumen)), "Sin programación disponible para graficar."))
+      grafico <- function(volumen, etiqueta) {
+        validate(need(any(is.finite(volumen)), "Sin ejecución verificada para graficar."))
         visibles <- is.finite(volumen)
         color <- .presupuesto_colores("#DA291C")
         p <- plotly::plot_ly(x = .presupuesto_meses[visibles], y = volumen[visibles], type = "bar",
-                             name = "Sacos registrados", marker = list(color = color),
-                             hovertemplate = .plotly_hover_crm("%{x}", "Sacos registrados", "%{y:,.0f}"))
+                             name = etiqueta, marker = list(color = color),
+                             hovertemplate = .plotly_hover_crm("%{x}", etiqueta, "%{y:,.0f}"))
         tema <- if (.disponible_api("racafeGraph", "tema_racafe_plotly")) racafeGraph::tema_racafe_plotly()
         ejes <- list(xaxis = list(title = "", type = "category", categoryorder = "array",
                                       categoryarray = .presupuesto_meses, tickvals = .presupuesto_meses,
@@ -395,7 +430,14 @@
                        yaxis = list(title = "Sacos de 70 kg", rangemode = "tozero"))
         p <- do.call(plotly::layout, c(list(p = p), utils::modifyList(tema %||% list(), ejes)))
         plotly::config(p, displayModeBar = FALSE)
+      }
+      output$ejecutados <- plotly::renderPlotly(grafico(ejecucion(), "Sacos ejecutados"))
+      output$acumulados <- plotly::renderPlotly({
+        valores <- presupuesto()$acumulado
+        valores[!is.finite(ejecucion())] <- NA_real_
+        grafico(valores, "Sacos ejecutados acumulados")
       })
     }
+    cumplimiento
   })
 }

@@ -6,12 +6,12 @@
 
 .resumen_secciones <- list(
   "Generalidades" = list(icono = "clipboard-list", cajas = list(
-    pedidos = .resumen_caja("Pedidos creados", "file-circle-check", "Pedidos creados en el período.", "pedidos"),
-    sacos = .resumen_caja("Sacos pedidos", "weight-hanging", "Volumen de los pedidos del período.", "pedidos")
+    pedidos = .resumen_caja("Pedidos creados", "file-circle-check", "Pedidos creados en el período.", "consultas_individuales"),
+    sacos = .resumen_caja("Sacos pedidos", "weight-hanging", "Volumen de los pedidos del período.", "consultas_individuales")
   )),
   "Gestión comercial" = list(icono = "briefcase", cajas = list(
     presupuesto_sacos = .resumen_caja("Cumplimiento de sacos", "weight-hanging",
-      "La meta de sacos está en cero. No hay un porcentaje de cumplimiento.", "presupuesto_cero", "porcentaje"),
+      "Ejecución frente al presupuesto provisional igual a la ejecución.", "presupuesto_cero", "porcentaje"),
     oportunidades = .resumen_caja("Oportunidades activas", "bullseye",
       "Oportunidades abiertas para los clientes seleccionados.", "oportunidades"),
     tareas = .resumen_caja("Tareas pendientes", "tasks",
@@ -27,10 +27,6 @@
   "Cohortes de clientes" = list(icono = "chart-gantt", cajas = list(
     nuevos = .resumen_caja("Clientes nuevos en el período", "people-arrows",
       "Clientes cuyo primer pedido observado se creó en el período.", "cohortes")
-  )),
-  "Muestras" = list(icono = "flask", cajas = list(
-    muestras = .resumen_caja("Muestras aprobadas sin pedido", "flask",
-      "Muestras aprobadas pendientes de vincular a un pedido.", "seguimiento")
   ))
 )
 
@@ -64,7 +60,7 @@
   div(class = "resumen-ejecutivo", bloques)
 }
 
-.ResumenEjecutivo <- function(id, publicaciones, operativo, filtros, navegar) {
+.ResumenEjecutivo <- function(id, publicaciones, operativo, filtros, navegar, cumplimiento = function() NA_real_) {
   moduleServer(id, function(input, output, session) {
     identidad <- .crm_identidad_notas(session)
     valores <- reactive({
@@ -77,20 +73,17 @@
       oportunidades <- tabla("oportunidades")
       empresas <- tabla("empresas")
       clientes <- tabla("clientes_comerciales")
-      muestras <- tabla("muestras")
       pendientes <- .notas_header_registros(tablas, identidad)
       c(pedidos = contar(operacion$pedidos),
         sacos = if (!is.null(operacion$pedidos)) .dp_suma(operacion$pedidos$sacos) else NA_real_,
-        presupuesto_sacos = NA_real_,
+        presupuesto_sacos = cumplimiento(),
         oportunidades = if (is.null(oportunidades)) NA_integer_ else sum(oportunidades$estado == "ABIERTA", na.rm = TRUE),
         tareas = if (is.null(tablas)) NA_integer_ else sum(pendientes$Tipo == "list", na.rm = TRUE),
         contactos = contar(tabla("contactos")),
         leads = if (!"etapa" %in% names(empresas)) NA_integer_ else sum(empresas$etapa == "LEAD", na.rm = TRUE),
         clientes = if (!"tiene_pedidos" %in% names(clientes)) NA_integer_ else sum(clientes$tiene_pedidos, na.rm = TRUE),
         descartados = contar(tabla("descartados")),
-        nuevos = contar(tabla("primer_pedido_cliente")),
-        muestras = if (is.null(muestras)) NA_integer_ else sum(muestras$estado == "APROBADA" &
-                                                                 is.na(muestras$pedido_id), na.rm = TRUE))
+        nuevos = contar(tabla("primer_pedido_cliente")))
     })
     for (seccion in .resumen_secciones) for (id_caja in names(seccion$cajas)) local({
       clave <- id_caja

@@ -18,7 +18,9 @@
   tabla <- pub$tablas[[nombre]]
   if (is.null(tabla)) return(fuente$pendiente)
   if (!is.data.frame(tabla) || !all(fuente$campos %in% names(tabla))) return("Esquema incompatible")
-  if (anyNA(tabla[fuente$clave]) || anyDuplicated(tabla[fuente$clave])) return("Esquema incompatible")
+  clave <- if (nombre == "hechos_productos" && "hecho_producto_id" %in% names(tabla)) "hecho_producto_id"
+    else fuente$clave
+  if (anyNA(tabla[clave]) || anyDuplicated(tabla[clave])) return("Esquema incompatible")
   if (nombre == "lineas_pedido" && (anyNA(tabla$LinNegCod) || any(tabla$LinNegCod != "20000"))) {
     return("Esquema incompatible")
   }
@@ -47,8 +49,11 @@
     dependencias <- names(Filter(function(x) nombre %in% x, .dependencias_vista))
     consumidores <- unique(c(consumidores, dependencias))
     if (nombre %in% .ficha) consumidores <- unique(c(consumidores, "individual"))
+    clave <- if (nombre == "hechos_productos" && "hecho_producto_id" %in% names(pub$tablas[[nombre]])) {
+      "hecho_producto_id"
+    } else fuente$clave
     data.frame(Fuente = nombre, Dominio = fuente$dominio, Archivo = paste0(nombre, ".rds"),
-               Esquema = paste(fuente$campos, collapse = ", "), Clave = paste(fuente$clave, collapse = " + "),
+               Esquema = paste(fuente$campos, collapse = ", "), Clave = paste(clave, collapse = " + "),
                Estado = .estado_fuente(publicaciones, nombre),
                Corte = if (length(corte)) .formato_fecha_crm(as.Date(corte)) else "—",
                Versión = if (length(version) && !is.na(version)) unname(version) else "—",
@@ -120,6 +125,11 @@
   if (is.null(datos)) return(NULL)
   if ("PerCod" %in% names(datos) && !is.null(operativo$clientes)) {
     datos <- datos[datos$PerCod %in% operativo$clientes$PerCod, , drop = FALSE]
+  }
+  if (nombre == "hechos_productos" && !is.null(operativo$lineas_pedido)) {
+    lineas <- operativo$lineas_pedido
+    llave <- .prod_id(datos$pedido_id, datos$PdcLin)
+    datos <- datos[llave %in% .prod_id(lineas$pedido_id, lineas$PdcLin), , drop = FALSE]
   }
   if (nombre == "referencias_embarque" && !is.null(operativo$pedidos)) {
     datos <- datos[datos$pedido_id %in% operativo$pedidos$pedido_id, , drop = FALSE]
