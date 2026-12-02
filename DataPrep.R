@@ -731,6 +731,8 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
     eventos(tablas$lotes, "fecha_despacho", "despacho", "lotes"),
     eventos(tablas$embarques, "fecha_cierre_puerto", "fecha_cierre_puerto", "embarques", "referencia"),
     eventos(tablas$embarques, "fecha_envio_confirmacion", "envio_confirmacion", "embarques"),
+    eventos(tablas$embarques, "fecha_zarpe_efectivo", "zarpe_efectivo", "embarques"),
+    eventos(tablas$embarques, "fecha_bl", "fecha_bl", "embarques"),
     eventos(tablas$embarques, "fecha_buque", "fecha_buque", "embarques", "referencia"),
     eventos(tablas$embarques, "fecha_embarque_registrada", "embarque_registrado", "embarques", "referencia"),
     eventos(tablas$embarques, "fecha_envio_documentos", "envio_documentos", "embarques"),
@@ -743,6 +745,7 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
     eventos(tablas$facturas_exterior, "fecha_anulacion", "anulacion_factura", "facturas_exterior"),
     eventos(tablas$facturas_exterior, "fecha_contabilizacion", "contabilizacion", "facturas_exterior"),
     eventos(tablas$cartera_pedidos, "fecha_cartera", "cartera", "cartera_pedidos"),
+    eventos(tablas$margenes, "periodo_pyg", "periodo_pyg", "margenes", "referencia"),
     eventos(tablas$margenes, "fecha", "referencia_factura_pyg", "margenes", "referencia")
   ))
   d <- d[order(d$pedido_id, d$fecha, d$etapa), , drop = FALSE]
@@ -813,7 +816,7 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   if (!all(campos %in% names(pyg))) stop("El PyG no contiene los campos requeridos.")
   importes <- c("VR_FACTURA_COMER", "LLAM_MARG_COMER", "COSTO_VENTAS_COMER",
                 .PYG_GASTOS_COMERCIALES, .PYG_GASTOS_FINANCIEROS)
-  campos <- c(campos, intersect(c("SACOS70", "KILOS", "TASA_FACT", "OBS", "MARCA", importes), names(pyg)))
+  campos <- c(campos, intersect(c("SACOS70", "KILOS", "TASA_FACT", "OBS", "MARCA", "FECHA_CORTE_ARCHIVO", importes), names(pyg)))
   d <- pyg[which(.dp_clave_pyg(pyg$LINNEG) == "20000"), campos, drop = FALSE]
   total <- nrow(d)
   d$fecha <- .dp_fecha(as.character(d$FECFACTURA))
@@ -859,7 +862,8 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
     ingresos_cop = ingresos, costos_cop = costos, gastos_comerciales_cop = gastos_comerciales,
     gastos_financieros_cop = gastos_financieros, mnfcc_calculado_cop = calculado,
     diferencia_mnfcc_cop = calculado - monto, mnfcc_usd = margen_usd,
-    mcff_centavos_usd_lb = 100 * margen_usd / libras, observacion_pyg = .dp_col(d, "OBS"), marca_pyg = .dp_col(d, "MARCA"))
+    mcff_centavos_usd_lb = 100 * margen_usd / libras, observacion_pyg = .dp_col(d, "OBS"), marca_pyg = .dp_col(d, "MARCA"),
+    periodo_pyg = .dp_fecha(as.character(.dp_col(d, "FECHA_CORTE_ARCHIVO"))))
   cbind(resultado, partidas)
 }
 
@@ -1117,7 +1121,7 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
                            categoria_homologada = rep(NA_character_, nrow(lineas)),
                            producto_homologado = rep(NA_character_, nrow(lineas)))
   for (campo in c("ForPagCod", "ForPagNom", "ForPagFrf", "ForPagPlz", "PdcUsu", "PdcCntCli",
-                  "PdcLotNyc", "PdcVtaNal")) fact_pedidos[[campo]] <- .dp_col(cab, campo)
+                  "PdcLotNyc", "PcLotNyc", "PdcPrePes", "PdcBasMes", "PdcSig", "PdcPtos", "PdcVtaNal")) fact_pedidos[[campo]] <- .dp_col(cab, campo)
   signo <- .dp_col(cab, "PdcSig")
   puntos <- .dp_numero(.dp_col(cab, "PdcPtos"))
   fact_pedidos$diferencial_venta <- ifelse(signo == "+", puntos, ifelse(signo == "-", -puntos,
