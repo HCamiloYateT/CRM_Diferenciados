@@ -153,7 +153,7 @@
     if (!n) return(p)
     plotly::add_trace(p, data = serie, x = ~fecha, y = serie[[campo]], text = ~referencia,
       type = "scatter", mode = if (n == 1L) "markers" else "lines",
-      name = titulo, connectgaps = FALSE, marker = list(color = color),
+      name = titulo, connectgaps = FALSE, marker = if (n == 1L) list(color = color),
       line = if (n > 1L) list(shape = "hv", color = color, dash = dash),
       hovertemplate = paste0("%{x|%d/%m/%Y}<br><b>", titulo, "</b> %{y:,.2f}<br>%{text}<extra></extra>"))
   }
