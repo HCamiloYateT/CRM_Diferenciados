@@ -161,7 +161,7 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
         output$grafico <- plotly::renderPlotly({
           dat <- serie()
           validate(need(!is.null(dat) && nrow(dat), "Serie no disponible para esta selección."))
-          dat$etiqueta <- .formato_fecha_crm(dat$etiqueta, mes = TRUE)
+          dat$etiqueta <- .etiquetas_mes_crm(dat$etiqueta)
           medida <- if (vista$grafico == "cohortes") "Clientes" else "Pedidos"
           dat$dimension <- ifelse(dat$grupo == "Total", dat$etiqueta, paste(dat$etiqueta, dat$grupo, sep = " · "))
           dat$dimension <- htmltools::htmlEscape(dat$dimension)
@@ -182,7 +182,7 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
           dat <- serie()
           validate(need(!is.null(dat) && nrow(dat), "Serie no disponible para esta selección."))
           matriz <- stats::xtabs(total ~ grupo + etiqueta, dat)
-          colnames(matriz) <- .formato_fecha_crm(colnames(matriz), mes = TRUE)
+          colnames(matriz) <- .etiquetas_mes_crm(colnames(matriz))
           par(mar = c(7, 4, 1, 1))
           barplot(matriz, las = 2, col = c("#B8261C", "#37545A", "#7C5E38", "#505A77"), beside = TRUE,
                   ylab = "Cantidad", legend.text = nrow(matriz) > 1L, cex.names = 0.75)

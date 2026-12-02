@@ -352,7 +352,8 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
       shiny::validate(shiny::need(nrow(d), "Sin series verificables para esta medida."))
       y <- stats::xtabs(stats::reformulate(c("grupo", "periodo"), input$medida), data = d)
       graphics::par(mar = c(7, 4, 2, 1))
-      graphics::barplot(y, beside = TRUE, las = 2, col = .prod_colores(nrow(y)), cex.names = .75)
+      graphics::barplot(y, beside = TRUE, names.arg = .etiquetas_mes_crm(colnames(y)),
+                        las = 2, col = .prod_colores(nrow(y)), cex.names = .75)
     })
     output$matriz <- shiny::renderPlot({
       a <- vigente()
