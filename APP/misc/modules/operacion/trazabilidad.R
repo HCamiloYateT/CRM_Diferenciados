@@ -87,6 +87,36 @@
     class = "crm-pedido-metrica")
 }
 
+# Consolida una medida por documento o lote. Un conflicto de grano deja el total sin verificar.
+.traza_sumar_etapa <- function(datos, columnas, volumen) {
+  if (!nrow(datos) || !all(columnas %in% names(datos)) || length(volumen) != nrow(datos) ||
+      any(!is.finite(volumen))) {
+    return(NA_real_)
+  }
+  llaves <- datos[columnas]
+  if (anyNA(llaves) || any(vapply(llaves, function(x) any(!nzchar(trimws(x))), logical(1)))) return(NA_real_)
+  if ("clave_repetida" %in% names(datos) && !isTRUE(all(!datos$clave_repetida))) return(NA_real_)
+  if ("clave_incompleta" %in% names(datos) && !isTRUE(all(!datos$clave_incompleta))) return(NA_real_)
+  registros <- unique(cbind(llaves, volumen))
+  if (anyDuplicated(registros[columnas])) return(NA_real_)
+  sum(registros$volumen)
+}
+
+.traza_lotes_70 <- function(lotes, lineas, fecha, campo, respaldo = NULL) {
+  d <- lotes[which(!is.na(lotes[[fecha]])), , drop = FALSE]
+  if (!nrow(d)) return(NA_real_)
+  factor <- .dp_numero(as.character(.dp_col(lineas, "factor_kg")))[match(d$PdcLin, lineas$PdcLin)]
+  factor[which(factor <= 0)] <- NA_real_
+  original <- .dp_numero(as.character(.dp_col(d, campo)))
+  volumen <- original * factor / 70
+  if (!is.null(respaldo) && respaldo %in% names(d)) {
+    faltan <- !is.finite(volumen) | (original == 0 & d[[respaldo]] > 0)
+    filas <- which(faltan)
+    volumen[filas] <- d[[respaldo]][filas]
+  }
+  .traza_sumar_etapa(d, c("sucursal", "lote"), volumen)
+}
+
 .traza_fechas <- function(fechas) {
   fechas <- sort(unique(fechas[!is.na(fechas)]))
   if (!length(fechas)) return("Sin información")
@@ -282,13 +312,30 @@
     cierre_con_margen <- reactive(any(is.finite(pyg()$MNFCC %||% numeric())))
     cantidades <- reactive({
       l <- lotes()
-      d <- l[which(!is.na(l$fecha_despacho)), , drop = FALSE]
-      verificable <- nrow(d) && all(c("clave_repetida", "clave_incompleta", "sacos_despachados_70") %in% names(d)) &&
-        isTRUE(all(!d$clave_repetida & !d$clave_incompleta))
+      lineas_pedido <- lineas()
+      f <- exterior()
+      n <- ciclo("facturas_nacionales_lotes")
+      exterior_valido <- f[which(toupper(trimws(f$estado)) == "C" & !f$anulada_al_corte %in% TRUE & !is.na(f$fecha_factura)), ,
+                           drop = FALSE]
+      nacional_valido <- n[which(toupper(trimws(n$estado)) == "C" & !toupper(trimws(n$lote_anulado)) %in% c("S", "SI") &
+                                  !is.na(n$fecha_factura)), , drop = FALSE]
+      totales_factura <- c(
+        if (nrow(exterior_valido)) .traza_sumar_etapa(exterior_valido, c("prefijo", "factura"),
+                                                     exterior_valido$sacos_facturados_70),
+        if (nrow(nacional_valido)) .traza_sumar_etapa(nacional_valido, c("prefijo", "factura", "sucursal", "lote"),
+                                                     nacional_valido$sacos_facturados_70))
+      margen <- pyg()
+      cerrados <- margen[which(is.finite(margen$MNFCC %||% numeric())), , drop = FALSE]
+      completas <- recortar(.tabla_fuente(publicaciones(), "lineas_pedido"), ficha()$pedido$pedido_id)
+      cierre_70 <- if (all(completas$PdcLin %in% lineas_pedido$PdcLin)) {
+        .traza_sumar_etapa(cerrados, c("sucursal", "lote", "factura"), cerrados$sacos_cierre_70)
+      } else NA_real_
       c(Solicitados = if (length(kg())) .dp_suma(kg()) / 70 else NA_real_,
-        Asignados = NA_real_, Producidos = NA_real_,
-        Despachados = if (verificable) .dp_suma(d$sacos_despachados_70) else NA_real_,
-        Facturados = NA_real_, "Con cierre financiero" = NA_real_)
+        Asignados = .traza_lotes_70(l, lineas_pedido, "fecha_asignacion", "cantidad_asignada"),
+        Producidos = .traza_lotes_70(l, lineas_pedido, "fecha_produccion", "sacos_produccion"),
+        Despachados = .traza_lotes_70(l, lineas_pedido, "fecha_despacho", "sacos_despacho", "sacos_despachados_70"),
+        Facturados = if (length(totales_factura)) .dp_suma(totales_factura) else NA_real_,
+        "Con cierre financiero" = cierre_70)
     })
     indicadores_pedido <- reactive({
       p <- ficha()$pedido
@@ -297,7 +344,7 @@
         .formato_fecha_crm(p$periodo_cabecera, mes = TRUE)
       }
       negociado <- is.finite(p$valor %||% NA_real_)
-      data.frame(etiqueta = c("Sacos solicitados (70 kg)", "Peso neto (kg)", "Valor negociado",
+      data.frame(etiqueta = c("Sacos", "Peso neto (kg)", "Valor negociado",
                               "Líneas del pedido", "Mes programado"),
         valor = c(cantidad(cantidades()[[1L]]), cantidad(if (length(kg())) .dp_suma(kg()) else NA_real_),
                   if (negociado) paste(.formato_moneda_crm(p$valor), p$moneda) else "Sin información",
@@ -390,7 +437,7 @@
           div(tags$strong(if (is.na(pais)) iso else pais),
               tags$small(class = "d-block text-muted", if (puerto == "No disponible") {
                 "Puerto no disponible"
-              } else paste("Puerto de destino ·", puerto))))
+              } else puerto)))
       })
       indicadores <- indicadores_pedido()
       bloques <- list(
@@ -419,7 +466,8 @@
         div(class = "crm-pedido-identidad",
           div(class = "crm-pedido-cliente", tags$span(class = "crm-pedido-icono", icon("ship")),
             div(tags$span(class = "crm-pedido-numero", paste("Pedido", numero)),
-                tags$h5(class = "crm-pedido-nombre", nombre, tags$small(paste("· Cliente", p$PerCod))),
+                tags$h5(class = "crm-pedido-nombre", nombre),
+                tags$div(class = "crm-pedido-meta", p$PerCod),
                 if (!is.na(referencia) && nzchar(trimws(referencia))) {
                   tags$div(class = "crm-pedido-meta", paste("Referencia", referencia))
                 },
@@ -530,7 +578,7 @@
         for (i in seq_len(if (grupo == "pedido") 5L else 6L)) local({
           fila <- i
           racafeModulos::cajaValor_server(paste0(prefijo, fila), reactive(fuente()$valor[fila]),
-            formato = NULL, formatear = function(valor) tags$span(toupper(valor)))
+            formato = NULL, formatear = function(valor) tags$span(valor))
         })
       })
     }
