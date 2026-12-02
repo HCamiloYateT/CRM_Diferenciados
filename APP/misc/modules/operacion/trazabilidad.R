@@ -82,12 +82,7 @@
           if (.disponible_api("racafeShiny", "racafePreloader")) {
             racafeShiny::racafePreloader("calculando", "Preparando facturación…", show_logo = FALSE)$html
           }))),
-      list(tabPanel("Cartera y pagos", value = "cartera",
-        fluidRow(column(6, racafeForms::racafeInputRadio(ns("vista_cartera"), "Vista",
-          c("Por pedido" = "pedido", "Por factura" = "factura"), selected = "pedido")),
-          column(3, dateInput(ns("corte_cartera"), "Fecha de corte", format = "dd/mm/yyyy",
-                              value = as.Date(Sys.time(), tz = "America/Bogota")))),
-        uiOutput(ns("detalle_cartera")))),
+      list(tabPanel("Cartera y pagos", value = "cartera", uiOutput(ns("detalle_cartera")))),
       list(tabPanel("Cierre financiero", value = "cierre", uiOutput(ns("margen_total"))),
       tabPanel("Cronología", value = "cronologia", uiOutput(ns("cronologia"))))))
   )
@@ -704,14 +699,27 @@
       shiny::tagAppendAttributes(panel, class = "crm-pedido-ficha")
     })
     cierre_financiero <- reactive(.cierre_modelo(pyg()))
-    unidades_cierre <- reactive({
-      unidades <- c("COP", "USD", "US¢/lb")
-      verificadas <- vapply(unidades[-1L], function(unidad) {
-        m <- .cierre_modelo(pyg(), unidad)
-        all(is.finite(m[c("facturacion", "llamados", "ventas", "comerciales", "financieros")]))
-      }, logical(1))
-      c("COP", unidades[-1L][verificadas])
+    indicadores_cierre <- reactive({
+      m <- cierre_financiero()
+      ratio <- .cierre_ratio(m[["reportado"]], m[["ingresos"]])
+      usd <- .cierre_modelo(pyg(), "USD")[["reportado"]]
+      tasa <- .cierre_tasa(pyg())
+      data.frame(etiqueta = c("Ingresos netos", "Costos y gastos", "MNFCC", "MCFF", "Tasa financiera"),
+        icono = c("coins", "receipt", "chart-line", "scale-balanced", "money-bill-transfer"),
+        valor = c(.cierre_formato(m[["ingresos"]], "currency", 0L), .cierre_formato(m[["costos"]], "currency", 0L),
+          .cierre_formato(m[["reportado"]], "currency", 0L), .cierre_formato(mcff()), .cierre_formato(tasa)),
+        detalle = c("COP", "COP",
+          paste(c("COP", if (is.finite(usd)) paste(.cierre_formato(usd), "USD"),
+            if (is.finite(ratio)) paste(.cierre_formato(ratio, "percent"), "de ingresos netos")), collapse = " · "),
+          "US¢/lb · MNFCC unitario", "COP/USD · Tasa de factura ponderada por peso"))
     })
+    if (.disponible_api("racafeModulos", "cajaValor_ui") && .disponible_api("racafeModulos", "cajaValor_server")) {
+      for (i in seq_len(5L)) local({
+        fila <- i
+        racafeModulos::cajaValor_server(paste0("valor_cierre_", fila), reactive(indicadores_cierre()$valor[fila]),
+          formato = NULL, formatear = function(valor) tags$span(valor))
+      })
+    }
     output$margen_total <- renderUI({
       d <- pyg()
       if (!nrow(d)) {
@@ -720,41 +728,33 @@
           "El PyG publicado no contiene lotes vinculados a este pedido."))
       }
       m <- cierre_financiero()
-      ratio <- .cierre_ratio(m[["reportado"]], m[["ingresos"]])
-      metricas <- list(
-        racafeForms::racafeMetric(.cierre_formato(m[["ingresos"]], "currency", 0L), "Ingresos netos", "COP"),
-        racafeForms::racafeMetric(.cierre_formato(m[["costos"]], "currency", 0L), "Costos y gastos", "COP"),
-        racafeForms::racafeMetric(.cierre_formato(m[["reportado"]], "currency", 0L), "MNFCC",
-          if (is.finite(ratio)) paste("COP ·", .cierre_formato(ratio, "percent"), "de ingresos netos") else "COP"),
-        racafeForms::racafeMetric(.cierre_formato(mcff()), "MCFF", "US¢/lb"))
+      indicadores <- indicadores_cierre()
       procedencia <- publicaciones()$operacional$manifiesto$procedencia
       origen <- unname(procedencia$fuentes["PYG"])
       graficas <- requireNamespace("plotly", quietly = TRUE)
       clave <- paste(as.character(charToRaw(enc2utf8(ficha()$pedido$pedido_id))), collapse = "")
-      unidades <- unidades_cierre()
       tagList(
         div(class = "d-flex justify-content-between flex-wrap align-items-center",
           tags$h5("Rentabilidad y cierre financiero"),
           tags$small(paste(c(if (length(origen) && !is.na(origen)) paste("Fuente", origen),
             if (inherits(procedencia$corte, "Date")) paste("Corte", .formato_fecha_crm(procedencia$corte))),
             collapse = " · "))),
-        racafeForms::racafeMetricGrid(metricas, columns = 4L),
+        div(class = "crm-pedido-kpis", lapply(seq_len(nrow(indicadores)), function(i) {
+          .traza_caja(paste0("valor_cierre_", i), ns, indicadores$etiqueta[i], indicadores$icono[i],
+                      indicadores$valor[i], indicadores$detalle[i])
+        })),
         fluidRow(
-          column(7L, class = "mt-3 mb-3", tags$h6("Construcción del margen financiero"),
-            racafeForms::racafeInputSelect(ns("unidad_cierre"), "Unidad",
-              choices = stats::setNames(unidades, unidades), selected = "COP", uppercase = FALSE, empty = FALSE),
+          column(9L, class = "mt-3 mb-3", tags$h6("Construcción del margen financiero"),
             if (graficas) plotly::plotlyOutput(ns("cascada_cierre"), width = "100%", height = "350px")),
-          column(5L, class = "mt-3 mb-3", tags$h6("Estado de resultados del pedido"),
-            .cierre_tabla_estado(m))),
-        .cierre_lotes(d, ns(paste0("rentabilidad_", clave)), if (requireNamespace("writexl", quietly = TRUE)) {
+          column(3L, class = "mt-3 mb-3", tags$h6("Estado de resultados del pedido"),
+            div(class = "table-responsive", .cierre_tabla_estado(m)))),
+        .cierre_lotes(d, lotes(), ns(paste0("rentabilidad_", clave)), if (requireNamespace("writexl", quietly = TRUE)) {
           racafeForms::racafeButtonDownload(ns("cierre_excel"), "Excel", size = "xs")
         }))
     })
     if (requireNamespace("plotly", quietly = TRUE)) {
       output$cascada_cierre <- plotly::renderPlotly({
-        unidad <- input$unidad_cierre %||% "COP"
-        if (!unidad %in% unidades_cierre()) unidad <- "COP"
-        p <- .cierre_cascada(.cierre_modelo(pyg(), unidad), unidad)
+        p <- .cierre_cascada(cierre_financiero(), "COP")
         validate(need(!is.null(p), "El PyG del corte no contiene las partidas completas de la cascada."))
         p
       })
@@ -951,25 +951,24 @@
       })
     cartera <- reactive({
       hoy <- as.Date(Sys.time(), tz = "America/Bogota")
-      corte <- as.Date(input$corte_cartera %||% hoy)
-      req(!is.na(corte))
+      publicado <- publicaciones()$operacional$manifiesto$procedencia$corte
+      corte <- .dp_fecha(as.character(publicado %||% hoy))
+      if (length(corte) != 1L || is.na(corte)) corte <- hoy
       .cartera_modelo(exterior(), ciclo("cartera_pedidos"), ficha()$pedido, corte)
     })
     resumen_cartera <- reactive(.cartera_resumen(cartera()))
     output$detalle_cartera <- renderUI({
       modelo <- cartera()
-      vista <- input$vista_cartera %||% "pedido"
-      req(vista %in% c("pedido", "factura"))
-      clave <- paste(as.character(charToRaw(enc2utf8(ficha()$pedido$pedido_id))), collapse = "")
       descarga <- if (requireNamespace("writexl", quietly = TRUE)) {
         div(class = "text-right", racafeForms::racafeButtonDownload(ns("cartera_excel"), "Excel", size = "xs"))
       }
-      tagList(descarga,
+      tagList(descarga, .cartera_vista(modelo, resumen_cartera()),
         .nota_pie_crm(c("Los saldos son observaciones históricas. Sus variaciones no identifican pagos ni ajustes.",
           "La fecha del Cuadro de embarques es una referencia operativa.",
-          if (any(modelo$facturas$desactualizada)) "Hay facturas con una última observación anterior a la fecha de corte.")),
-        if (vista == "factura") .cartera_por_factura(modelo,
-          ns(paste("cartera", clave, modelo$corte, sep = "_"))) else .cartera_consolidada(modelo, resumen_cartera()))
+          "Cuando no hay pagos confirmados, se muestran como cero.",
+          if (any(modelo$facturas$desactualizada)) {
+            "Hay facturas con una última observación anterior al corte disponible."
+          })))
     })
     if (requireNamespace("writexl", quietly = TRUE)) output$cartera_excel <- downloadHandler(
       filename = function() paste0("pedido-", ficha()$pedido$PdcCod, "-cartera-", cartera()$corte, ".xlsx"),
