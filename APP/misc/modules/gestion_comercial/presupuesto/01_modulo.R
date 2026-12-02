@@ -391,7 +391,7 @@
         tema <- if (.disponible_api("racafeGraph", "tema_racafe_plotly")) racafeGraph::tema_racafe_plotly()
         ejes <- list(xaxis = list(title = "", type = "category", categoryorder = "array",
                                       categoryarray = .presupuesto_meses, tickvals = .presupuesto_meses,
-                                      ticktext = .presupuesto_meses, range = c(-0.5, 11.5)),
+                                      ticktext = .meses_abreviados_crm, range = c(-0.5, 11.5)),
                        yaxis = list(title = "Sacos de 70 kg", rangemode = "tozero"))
         p <- do.call(plotly::layout, c(list(p = p), utils::modifyList(tema %||% list(), ejes)))
         plotly::config(p, displayModeBar = FALSE)

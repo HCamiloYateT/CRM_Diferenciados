@@ -61,6 +61,17 @@
   format(x, "%d/%m/%Y")
 }
 
+.meses_abreviados_crm <- c("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+.etiquetas_mes_crm <- function(periodos) {
+  periodos <- as.character(periodos)
+  meses <- which(grepl("^[0-9]{4}-(0[1-9]|1[0-2])$", periodos))
+  anios <- substr(periodos[meses], 1L, 4L)
+  etiquetas <- .meses_abreviados_crm[as.integer(substr(periodos[meses], 6L, 7L))]
+  periodos[meses] <- if (length(unique(anios)) > 1L) paste(etiquetas, anios) else etiquetas
+  periodos
+}
+
 .formato_moneda_crm <- function(x) {
   vapply(x, function(valor) {
     if (is.na(valor)) return(NA_character_)

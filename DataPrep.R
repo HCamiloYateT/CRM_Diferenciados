@@ -729,6 +729,8 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
     eventos(tablas$lotes, "fecha_asignacion", "asignacion", "lotes"),
     eventos(tablas$lotes, "fecha_produccion", "produccion", "lotes"),
     eventos(tablas$lotes, "fecha_despacho", "despacho", "lotes"),
+    eventos(tablas$embarques, "fecha_cierre_puerto", "fecha_cierre_puerto", "embarques", "referencia"),
+    eventos(tablas$embarques, "fecha_envio_confirmacion", "envio_confirmacion", "embarques"),
     eventos(tablas$embarques, "fecha_buque", "fecha_buque", "embarques", "referencia"),
     eventos(tablas$embarques, "fecha_embarque_registrada", "embarque_registrado", "embarques", "referencia"),
     eventos(tablas$embarques, "fecha_envio_documentos", "envio_documentos", "embarques"),
