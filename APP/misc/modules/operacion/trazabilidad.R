@@ -1008,10 +1008,10 @@
         campos_ruta <- c("ISO2Ori", "PaisOri", "PuertoOri", "ISO2Dtn", "PaisDtn", "PuertoDtn")
         rutas <- li[match(d$PdcLin, li$PdcLin), intersect(campos_ruta, names(li)), drop = FALSE]
         fuentes_ruta <- c(PuertoOri = "puerto_origen", PuertoDtn = "puerto_destino", PaisDtn = "pais_destino")
-        for (campo in names(fuentes_ruta)) {
-          valor <- .dp_col(d, fuentes_ruta[[campo]])
+        for (campo_ruta in names(fuentes_ruta)) {
+          valor <- .dp_col(d, fuentes_ruta[[campo_ruta]])
           disponible <- !is.na(valor) & nzchar(trimws(valor))
-          rutas[[campo]] <- replace(.dp_col(rutas, campo), disponible, valor[disponible])
+          rutas[[campo_ruta]] <- replace(.dp_col(rutas, campo_ruta), disponible, valor[disponible])
         }
         rutas <- unique(rutas)
         extremo <- function(ruta, lado) {
