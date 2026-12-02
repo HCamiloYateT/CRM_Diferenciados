@@ -390,8 +390,13 @@
         filas <- which(raw$CiaCod == p$CiaCod & raw$PdcCod == p$PdcCod)
         raw <- raw[filas, , drop = FALSE]
         indice <- match(d$PdcLin, raw$PdcLin)
-        d$preparacion <- .dp_col(raw, "PdcPrep")[indice]
+        if (!"preparacion" %in% names(d)) d$preparacion <- .dp_col(raw, "PdcPrep")[indice]
         d$calidad <- .dp_col(raw, "PdcCalClf")[indice]
+      }
+      catalogo <- publicaciones()$operacional$tablas$raw_unidades$datos
+      if (!"unidad_presentacion" %in% names(d) && "UMeCod" %in% names(d)) {
+        unidades <- if (length(catalogo)) catalogo[[1L]]
+        d$unidad_presentacion <- .dp_catalogo_valor(d$UMeCod, unidades, "UMeCod", "UMeNom")
       }
       d
     })
@@ -401,7 +406,11 @@
       if ("PdcLin" %in% names(d)) d <- d[which(is.na(d$PdcLin) | d$PdcLin %in% lineas()$PdcLin), , drop = FALSE]
       d
     }
-    lotes <- reactive(ciclo("lotes"))
+    lotes <- reactive({
+      d <- ciclo("lotes")
+      if ("sucursal" %in% names(d)) d$sucursal_nombre <- .dp_nombre_sucursal(d$sucursal, .dp_col(d, "sucursal_nombre"))
+      d
+    })
     embarques <- reactive(ciclo("embarques"))
     exterior <- reactive(ciclo("facturas_exterior"))
     subconjunto <- function(datos, fechas, campos) {
@@ -430,7 +439,7 @@
         preparacion = "Preparación", categoria_homologada = "Categoría", producto_homologado = "Producto", LinProCod = "Código de producto",
         LinProNom = "Producto de origen", MrcNom = "Marca", MCNom = "Nombre comercial", PaisDtn = "Destino",
         PuertoDtn = "Puerto de destino", PaisOri = "Origen", PuertoOri = "Puerto de origen",
-        cantidad_original = "Cantidad registrada", UMeCod = "Unidad original", factor_kg = "Kg por unidad",
+        cantidad_original = "Cantidad registrada", unidad_presentacion = "Unidad original", factor_kg = "Kg por unidad",
         kg = "Peso neto (kg)", sacos = "Sacos de 70 kg", valor = "Valor de línea", moneda = "Moneda",
         fecha_embarque_linea = "Embarque programado", fecha_estimada = "Fecha estimada")
       campos <- intersect(names(nombres), names(d))
@@ -443,16 +452,7 @@
       total[["Sacos de 70 kg"]] <- .dp_suma(d$sacos)
       rbind(tabla, total)
     })
-    composicion <- reactive({
-      d <- lineas()
-      catalogo <- publicaciones()$operacional$tablas$raw_unidades$datos
-      unidades <- if (length(catalogo)) catalogo[[1L]]
-      descripciones <- unidades$UMeNom[match(d$UMeCod, unidades$UMeCod)]
-      d$unidad_presentacion <- if (length(descripciones)) {
-        ifelse(!is.na(descripciones) & nzchar(trimws(descripciones)), descripciones, d$UMeCod)
-      } else d$UMeCod
-      .traza_composicion(d, kg())
-    })
+    composicion <- reactive(.traza_composicion(lineas(), kg()))
     ids_lineas <- reactive({
       clave <- paste(as.character(charToRaw(enc2utf8(ficha()$pedido$pedido_id))), collapse = "")
       paste0("embarque_", clave, "_", seq_len(nrow(lineas())))[seq_len(nrow(lineas()))]
@@ -469,8 +469,24 @@
       filename = function() paste0("pedido-", ficha()$pedido$PdcCod, "-lineas.xlsx"),
       content = function(path) writexl::write_xlsx(detalle_lineas(), path = path))
 
+    oferta <- reactive({
+      p <- ficha()$pedido
+      d <- .tabla_fuente(publicaciones(), "offer_list")
+      if (is.null(d) || !inherits(d$fecha, "Date")) return(NULL)
+      filas <- which(d$CiaCod == p$CiaCod & d$fecha <= p$fecha_creacion)
+      if (!length(filas)) return(NULL)
+      d <- d[filas, , drop = FALSE]
+      d <- d[d$fecha == max(d$fecha), , drop = FALSE]
+      d[order(suppressWarnings(as.numeric(d$secuencia)), d$secuencia), , drop = FALSE]
+    })
+    detalle_oferta <- reactive({
+      d <- oferta()
+      if (is.null(d)) return(data.frame())
+      data.frame(Calidad = d$calidad, Sacos = d$sacos, Embarque = d$embarque, Precio = d$precio, Notas = d$notas)
+    })
+
     tablas <- list(
-      mercado = mercado, facturas = facturas, margen = pyg,
+      mercado = mercado, offer_list = detalle_oferta, facturas = facturas, margen = pyg,
       lotes = reactive(lotes()[setdiff(names(lotes()), c("pedido_id", "registro_id"))]),
       embarques = reactive(.traza_columnas(embarques(),
         c("anio_embarque", "consecutivo", "sucursal", "buque", "naviera", "reserva", "confirmacion", "estado",
@@ -502,8 +518,16 @@
     )
     for (clave in names(tablas)) local({
       tabla <- clave
-      datos <- reactive(tablas[[tabla]]() %||% data.frame())
-      descargar <- !tabla %in% c("mercado", "lotes") && requireNamespace("writexl", quietly = TRUE)
+      datos <- reactive({
+        d <- tablas[[tabla]]() %||% data.frame()
+        if ("sucursal" %in% names(d)) {
+          d$sucursal <- .dp_nombre_sucursal(d$sucursal, .dp_col(d, "sucursal_nombre"))
+          d$sucursal_nombre <- NULL
+          names(d)[names(d) == "sucursal"] <- "Sucursal"
+        }
+        d
+      })
+      descargar <- !tabla %in% c("mercado", "lotes", "offer_list") && requireNamespace("writexl", quietly = TRUE)
       if (.disponible_api("racafeModulos", "TablaVancouverServer")) {
         racafeModulos::TablaVancouverServer(tabla, data = datos, descargable = descargar,
           columnas = if (tabla == "mercado") c("Indicador", "Valor", "Unidad"),
@@ -673,12 +697,12 @@
           "Categorías" = .traza_campo(d, "categoria_homologada"), "Marcas" = .traza_campo(d, "MrcNom", por_linea = TRUE),
           "Nombres comerciales" = .traza_campo(d, "MCNom", por_linea = TRUE),
           "Preparación" = .traza_campo(d, "preparacion", por_linea = TRUE), "Origen" = .traza_campo(d, "PaisOri"),
-          "Unidades originales" = .traza_campo(d, "UMeCod")),
+          "Unidades originales" = .traza_campo(d, "unidad_presentacion")),
         "Logística y embarque" = list("Puerto de origen" = .traza_campo(d, "PuertoOri"),
           "Fecha estimada" = .traza_fechas(d$fecha_estimada), "Fecha del buque" = .traza_fechas(e$fecha_buque),
           "Zarpe efectivo" = "Pendiente de integración", "Naviera" = .traza_campo(e, "naviera"),
           "Reserva" = .traza_campo(e, "reserva")),
-        "Trilladora" = list("Sucursal" = .traza_campo(l, "sucursal"), "Producción" = .traza_fechas(l$fecha_produccion),
+        "Trilladora" = list("Sucursal" = .traza_campo(l, "sucursal_nombre"), "Producción" = .traza_fechas(l$fecha_produccion),
           "Despacho" = .traza_fechas(l$fecha_despacho)),
         "Condiciones financieras" = list("Forma de pago" = .traza_campo(p, "ForPagNom"),
           "Moneda de negociación" = .traza_campo(p, "moneda"),
@@ -797,11 +821,6 @@
       fechas <- c("fecha_asignacion", "fecha_produccion", "fecha_despacho")
       titulo <- paste(nrow(tabla), "lotes ·", length(unique(tabla$sucursal)), "sucursales ·",
                       length(unique(d$PdcLin)), "líneas de embarque")
-      ciclo_valido <- tabla$ciclo_dias[which(tabla$ciclo_dias >= 0)]
-      indicadores <- c("Lotes" = nrow(tabla), "Sucursales" = length(unique(tabla$sucursal)),
-        "Sacos asignados" = suma("asignados"), "Sacos producidos" = suma("producidos"),
-        "Sacos en registros de despacho" = suma("despacho_registrado"),
-        "Ciclo promedio (días)" = if (length(ciclo_valido)) mean(ciclo_valido) else NA_real_)
       cantidades_ui <- function(x) {
         rotulos <- c("Sacos asignados", "Sacos producidos", "Sacos en registros de despacho")
         div(class = "crm-lotes-cantidades", lapply(seq_along(x), function(j) {
@@ -853,7 +872,7 @@
           })),
           if (length(alertas)) div(class = "d-flex flex-wrap", lapply(alertas, racafeForms::racafeStatusBadge)),
           if (.disponible_api("racafeShiny", "racafeTableVancouver")) {
-            registros <- setdiff(names(filas), c("pedido_id", "registro_id"))
+            registros <- setdiff(names(filas), c("pedido_id", "registro_id", "sucursal"))
             lapply(seq_along(fechas), function(j) {
               movimientos <- unique(filas[which(!is.na(filas[[fechas[j]]])), registros, drop = FALSE])
               if (nrow(movimientos) > 1L) {
@@ -867,12 +886,7 @@
           if (nrow(tabla)) tags$button(type = "button", class = "crm-lineas-toggle",
             `aria-controls` = panel, `aria-expanded` = "false", `data-racafe-colapsables` = panel,
             icon("angles-down"), tags$span(`data-racafe-etiqueta` = "", "Expandir todo"))),
-        if (nrow(tabla)) {
-          div(class = "crm-mercado-pedido-grid crm-mercado-pedido-kpis", lapply(seq_along(indicadores), function(j) {
-            racafeForms::racafeMetric(mostrar(indicadores[j]), names(indicadores)[j],
-              icon = c("boxes", "warehouse", "box", "industry", "truck", "clock")[j], padding = "compact")
-          }))
-        } else .nota("Sin lotes operativos identificados para el pedido.", "muted"),
+        if (!nrow(tabla)) .nota("Sin lotes operativos identificados para el pedido.", "muted"),
         div(id = panel, class = "crm-lineas", lapply(seq_len(nrow(tabla)), function(i) {
           lote <- tabla[i, , drop = FALSE]
           filas <- d[r$grupos[[i]], , drop = FALSE]
@@ -903,7 +917,7 @@
           cabecera <- div(class = "crm-lotes-cabecera",
             div(tags$strong(paste("Lote", lote$lote)),
                 tags$small(class = "d-block", paste("Línea", lote$lineas, "· Sucursal",
-                  if (lote$nombre_sucursal == "No disponible") lote$sucursal else lote$nombre_sucursal)),
+                  lote$nombre_sucursal)),
                 tags$strong(.traza_campo(li, "MrcNom")),
                 tags$small(class = "d-block", paste(.traza_campo(li, "MCNom"), .traza_campo(li, "LinProNom"), sep = " · "))),
             stepper, cantidades_ui(c(lote$asignados, lote$producidos, lote$despacho_registrado)))
@@ -917,7 +931,7 @@
         })),
         if (nrow(tabla)) div(class = "crm-lineas-total crm-lotes-total",
           tags$strong(paste("Total ·", nrow(tabla), "lotes ·", length(unique(tabla$sucursal)), "sucursales")),
-          cantidades_ui(unname(indicadores[3:5]))),
+          cantidades_ui(vapply(c("asignados", "producidos", "despacho_registrado"), suma, numeric(1)))),
         if (sum(lengths(r$grupos)) < nrow(d)) {
           .nota_pie_crm("Los movimientos sin sucursal o lote identificable están disponibles en el detalle completo.")
         },
@@ -938,6 +952,14 @@
         writexl::write_xlsx(list(Resumen = resumen_lotes()$resumen, Asignación = etapa("fecha_asignacion"),
           Producción = etapa("fecha_produccion"), Despacho = etapa("fecha_despacho")), path = path)
       })
+    output$panel_oferta <- renderUI({
+      d <- oferta()
+      if (is.null(d)) return(.nota_pie_crm("Sin Offer List disponible a la fecha de creación del pedido."))
+      tagList(tags$small(paste("Oferta del", .formato_fecha_crm(d$fecha[1L]))),
+              if (.disponible_api("racafeModulos", "TablaVancouverUI")) {
+                racafeModulos::TablaVancouverUI(ns("offer_list"), descargable = FALSE)
+              } else .tabla_ui(ns("offer_list")))
+    })
     output$tablero_mercado <- renderUI({
       if (!nzchar(input$pedido %||% "") || !input$pedido %in% operativo()$pedidos$pedido_id) {
         return(.nota("Seleccione un pedido para consultar su mercado.", "muted"))
@@ -952,7 +974,7 @@
         uiOutput(ns("kpis_mercado")), uiOutput(ns("contexto_mercado")),
         div(class = "crm-mercado-pedido-grid crm-mercado-pedido-dos",
           racafeForms::racafePanel(title = "Offer List al crear el pedido", padding = "compact",
-            .nota_pie_crm("Conexión con Offer List pendiente.")),
+            uiOutput(ns("panel_oferta"))),
           racafeForms::racafePanel(title = "Comportamiento histórico", padding = "compact",
             racafeForms::racafeFormRow(
               racafeForms::racafeInputSelect(ns("indicador"), "Indicador",
@@ -970,9 +992,7 @@
           },
           if (.disponible_api("racafeModulos", "TablaVancouverUI")) {
             racafeModulos::TablaVancouverUI(ns("mercado"), descargable = FALSE)
-          } else .tabla_ui(ns("mercado"))),
-        .traza_mercado_colapsable(ns(paste0("oferta_", clave_ui)), "Detalle completo del Offer List",
-          .nota_pie_crm("Disponible cuando se conecte el histórico de ofertas."))
+          } else .tabla_ui(ns("mercado")))
       )
     })
     ventana_mercado <- reactive(as.integer(input$ventana %||% "30"))

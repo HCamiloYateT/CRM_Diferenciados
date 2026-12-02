@@ -89,6 +89,8 @@
   primer_pedido_cliente = .fuente("operacional", "PerCod", c("PerCod", "pedido_id", "fecha_creacion", "cohorte")),
   cohortes_clientes = .fuente("operacional", "PerCod", c("PerCod", "cohorte")),
   volumen_cliente = .fuente("operacional", "PerCod", c("PerCod", "pedidos", "sacos")),
+  offer_list = .fuente("operacional", c("CiaCod", "fecha", "secuencia"),
+    c("CiaCod", "fecha", "secuencia", "sacos", "calidad", "embarque", "precio", "notas")),
   unidades = .fuente("operacional", "UMeCod"), calidad = .fuente("operacional", "incidencia"),
   productos = .fuente("crm", "producto_id", pendiente = "Pendiente de homologación"),
   tiers = .fuente("crm", "evaluacion_id", pendiente = "Pendiente de homologación"),

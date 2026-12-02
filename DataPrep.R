@@ -417,7 +417,7 @@ ContratosOperacionales <- function(tablas) {
                  relacion_marca_nombre = c("pedido_id", "PdcLin"), pedidos_por_destino = c("periodo", "pais"),
                  jerarquia_cuentas = c("PerCod", "desde"), paises = "iso2", paises_syscafe = "PaiCod", margenes = "margen_id", homologaciones = "fuente",
                  referencias_embarque = c("pedido_id", "referencia"),
-                 calidad = "incidencia")
+                 calidad = "incidencia", offer_list = c("CiaCod", "fecha", "secuencia"))
   contratos <- lapply(names(tablas), function(nombre) {
     clave <- claves[[nombre]]
     if (startsWith(nombre, "raw_")) clave <- "fuente"
@@ -668,6 +668,16 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   .dp_fecha(x)
 }
 
+.dp_nombre_sucursal <- function(codigo, nombre = rep(NA_character_, length(codigo))) {
+  sucursales <- c("15" = "BACHUÉ", "20" = "MEDELLÍN", "26" = "POPAYÁN", "30" = "ARMENIA",
+                  "32" = "ARENALES", "35" = "PEREIRA", "50" = "BUCARAMANGA", "55" = "HUILA")
+  etiqueta <- unname(sucursales[sub("^0+", "", trimws(as.character(codigo)))])
+  faltan <- is.na(etiqueta)
+  etiqueta[faltan] <- trimws(nombre[faltan])
+  etiqueta[!is.na(etiqueta) & (!nzchar(etiqueta) | grepl("^[0-9]+$", etiqueta))] <- NA_character_
+  etiqueta
+}
+
 .dp_normalizar_ciclo <- function(d, lineas, corte, nombre) {
   if (is.null(d)) return(NULL)
   d$pedido_id <- .dp_id_pedido(d$CiaCod, d$PdcCod)
@@ -828,6 +838,7 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
            productos = "SELECT CiaCod, LinProCod, LinProNom FROM NTIPPROD",
            negocios = "SELECT CiaCod, LinNegCod, LinNegNom FROM NLINEANE WHERE LinNegCod = 20000",
            unidades = "SELECT UMeCod, UMeNom, UMeFac, UMeSgl FROM NUNIMEDI",
+           preparaciones = "SELECT CodPre, NomPre, MrcCla FROM NPREPARA",
            pagos = "SELECT ForPagCod, ForPagNom, ForPagFrf, ForPagPlz FROM NFORPAG")
   catalogos <- lapply(sql, leer)
   esquema <- tryCatch(names(leer("SELECT * FROM NNOMCOM WHERE 1 = 0")), error = function(e) character())
@@ -838,6 +849,16 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   paises$iso2[!is.na(paises$iso2) & !grepl("^[A-Z]{2}$", paises$iso2)] <- NA_character_
 
   ## Extracción de pedidos y tablas individuales ----
+  ofertas <- leer(paste("SELECT CiaCod, OffLisFec, OffLisSec, OffLisSac, OffLisCal, OffLisEmb, OffLisPre, OffLisNot",
+                        "FROM EXPOFFLL WHERE CiaCod = 10 AND OffLisFec < CONVERT(date,",
+                        paste0("'", fecha_sql, "', 112)")))
+  fechas_oferta <- .dp_fecha(ofertas$OffLisFec)
+  vigentes <- which(!is.na(fechas_oferta) & fechas_oferta <= fecha_corte & ofertas$CiaCod == "10")
+  ofertas <- unique(data.frame(CiaCod = ofertas$CiaCod[vigentes], fecha = fechas_oferta[vigentes],
+                               secuencia = ofertas$OffLisSec[vigentes], sacos = .dp_numero(ofertas$OffLisSac[vigentes]),
+                               calidad = trimws(ofertas$OffLisCal[vigentes]), embarque = trimws(ofertas$OffLisEmb[vigentes]),
+                               precio = trimws(ofertas$OffLisPre[vigentes]), notas = trimws(ofertas$OffLisNot[vigentes])))
+
   pedidos <- leer(paste("SELECT pd.* FROM EXPPEDID pd WHERE", limite,
                         "AND EXISTS (SELECT 1 FROM EXPPEDI1 p1 WHERE", enlace, "AND p1.LinNegCod = 20000)"))
   lineas <- leer(paste("SELECT p1.* FROM EXPPEDI1 p1 WHERE p1.LinNegCod = 20000",
@@ -865,7 +886,8 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
     embarques = paste("SELECT e.CiaCod, e.CEPdcCod AS PdcCod, e.CEPdcLin AS PdcLin,",
       "e.CEAnoEmb AS anio_embarque, e.CECns AS consecutivo, e.CEIdSuc AS sucursal,",
       "e.CEPdcFecEm AS fecha_embarque_registrada, e.CEPdcFecBu AS fecha_buque, e.CECnfEmb AS confirmacion,",
-      "e.CEPdcEstEm AS estado, e.CEBuqNom AS buque, e.CENavNom AS naviera, e.CEPdcResNr AS reserva,",
+      "e.CECodPre AS preparacion_codigo, e.CEPdcEstEm AS estado, e.CEBuqNom AS buque,",
+      "e.CENavNom AS naviera, e.CEPdcResNr AS reserva,",
       "e.CENumFac AS factura_referenciada, e.CECurrier AS mensajeria, e.CEGuia AS guia,",
       "e.CEFecEnvFa AS fecha_envio_documentos, e.CEFecEntFa AS fecha_entrega_documentos,",
       "e.CEFecPago AS fecha_pago_registrada, e.CEFacPag AS referencia_pago",
@@ -985,6 +1007,7 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   if (is.null(raw_unidades)) raw_unidades <- data.frame(UMeCod = character())
   .dp_clave(raw_unidades, "UMeCod", "unidades")
   dim_unidades <- data.frame(UMeCod = raw_unidades$UMeCod,
+                             nombre = raw_unidades$UMeNom, sigla = raw_unidades$UMeSgl,
                              factor_kg = .dp_numero(.dp_col(raw_unidades, "KgPorUnidad")),
                              factor_sacos = .dp_numero(.dp_col(raw_unidades, "SacosPorUnidad")))
   if (nrow(dim_unidades)) {
@@ -1000,9 +1023,24 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   moneda <- .dp_col(lineas, "MonedaLinea")
   valor[is.na(moneda) | !grepl("^[A-Z]{3}$", moneda)] <- NA_real_
   moneda[is.na(valor)] <- NA_character_
+  preparacion_codigo <- trimws(.dp_col(lineas, "PdcPrep"))
+  embarques <- ciclo$embarques
+  if (is.null(embarques)) embarques <- data.frame(CiaCod = character(), PdcCod = character(), PdcLin = character())
+  clave_embarque <- .prod_id(.dp_id_pedido(embarques$CiaCod, embarques$PdcCod), embarques$PdcLin)
+  preparacion_embarque <- trimws(.dp_col(embarques, "preparacion_codigo"))
+  preparacion_embarque[which(preparacion_embarque == "0")] <- NA_character_
+  catalogo_embarque <- data.frame(clave = clave_embarque, preparacion = preparacion_embarque)
+  falta_preparacion <- is.na(preparacion_codigo) | preparacion_codigo %in% c("", "0")
+  preparacion_codigo[falta_preparacion] <- .dp_catalogo_valor(.prod_id(linea_id, lineas$PdcLin),
+    catalogo_embarque, "clave", "preparacion")[falta_preparacion]
+  preparacion <- .dp_catalogo_valor(preparacion_codigo, catalogos$preparaciones, "CodPre", "NomPre")
+  texto <- which(is.na(preparacion) & grepl("[[:alpha:]]", preparacion_codigo))
+  preparacion[texto] <- preparacion_codigo[texto]
   fact_lineas <- data.frame(pedido_id = linea_id, PdcLin = lineas$PdcLin, LinNegCod = lineas$LinNegCod,
                            cantidad_original = lineas$PdcCan, cantidad, UMeCod = unidad,
                            origen_unidad = as.character(origen_unidad), factor_kg, factor_sacos, kg, sacos,
+                           unidad_presentacion = .dp_catalogo_valor(unidad, raw_unidades, "UMeCod", "UMeNom"),
+                           preparacion_codigo, preparacion,
                            valor, moneda,
                            fecha_embarque_original = fecha_embarque, fecha_embarque_linea = .dp_fecha(fecha_embarque),
                            LinProCod = .dp_col(lineas, "LinProCod"), MCCod = .dp_col(lineas, "MCCod"),
@@ -1049,13 +1087,15 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   )
   tablas <- list(clientes = dim_clientes, unidades = dim_unidades, pedidos = fact_pedidos, lineas_pedido = fact_lineas,
        raw_clientes = raw_clientes, raw_pedidos = cab, raw_lineas = lineas, raw_unidades = raw_unidades,
-       calidad = calidad)
+       calidad = calidad, offer_list = ofertas)
 
   tablas$pedidos$fecha_cierre_comercial <- .dp_fecha(.dp_col(cab, "PdcCerrFec"))
   tablas$lineas_pedido$fecha_estimada <- .dp_fecha_ciclo(.dp_col(lineas, "PdcFecEst"))
   tablas$pedidos$fecha_cierre_comercial[which(tablas$pedidos$fecha_cierre_comercial > fecha_corte)] <- NA
   for (nombre in names(ciclo)) {
-    tablas[[nombre]] <- .dp_normalizar_ciclo(ciclo[[nombre]], tablas$lineas_pedido, fecha_corte, nombre)
+    d <- .dp_normalizar_ciclo(ciclo[[nombre]], tablas$lineas_pedido, fecha_corte, nombre)
+    if ("sucursal" %in% names(d)) d$sucursal_nombre <- .dp_nombre_sucursal(d$sucursal, .dp_col(d, "sucursal_nombre"))
+    tablas[[nombre]] <- d
   }
   detalle <- tablas$facturas_exterior_lotes
   if (!is.null(detalle)) {
@@ -1150,7 +1190,7 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
                   "facturas_exterior_lotes_sin_cabecera_univoca",
                   names(ciclo)[vapply(ciclo, is.null, logical(1))])
   fuentes <- c("EXPPEDID", "EXPPEDI1", "NPERSONA", "NCLIENTE", "NCIUEXT", "NPAISES", "NPUERTOS",
-               "NMARCAS", "NTIPPROD", "NLINEANE", "NUNIMEDI", "NFORPAG", tabla_nombres)
+               "NMARCAS", "NTIPPROD", "NLINEANE", "NUNIMEDI", "NPREPARA", "EXPOFFLL", "NFORPAG", tabla_nombres)
   fuentes <- stats::setNames(rep("syscafe", length(fuentes)), fuentes)
   fuentes_ciclo <- c(lotes = "EXPCUALO", embarques = "EXPCUAEM", facturas_exterior = "FCTFACCA",
                      facturas_exterior_lotes = "FCTFACC2", facturas_nacionales_lotes = "FCTFACN1/FCTFACNA",
