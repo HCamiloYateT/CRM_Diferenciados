@@ -856,7 +856,8 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
                     "AND (h.FcnFec IS NULL OR h.FcnFec < CONVERT(date,", paste0("'", fecha_sql, "', 112))"))
   consultas <- list(
     lotes = paste("SELECT l.CiaCod, l.CLPdcCod AS PdcCod, l.CLPdcLin AS PdcLin,",
-      "l.CLSucCod AS sucursal, l.CLLotCod AS lote, l.CLLotFec AS fecha_asignacion, l.CLLotCan AS cantidad_asignada,",
+      "l.CLSucCod AS sucursal, l.CLSucNom AS sucursal_nombre, l.CLLotCod AS lote,",
+      "l.CLLotFec AS fecha_asignacion, l.CLLotCan AS cantidad_asignada,",
       "l.CLLotFecPr AS fecha_produccion, l.CLLotSacPr AS sacos_produccion, l.CLLotFchDe AS fecha_despacho,",
       "l.CLLotTKilD AS kg_despacho, l.CLLotSacDe AS sacos_despacho, l.CLLotEst AS estado,",
       "l.CLIDeCod AS instruccion_despacho, l.CLFecEnvFa AS fecha_envio_factura",
