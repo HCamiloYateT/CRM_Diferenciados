@@ -813,7 +813,7 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   if (!all(campos %in% names(pyg))) stop("El PyG no contiene los campos requeridos.")
   importes <- c("VR_FACTURA_COMER", "LLAM_MARG_COMER", "COSTO_VENTAS_COMER",
                 .PYG_GASTOS_COMERCIALES, .PYG_GASTOS_FINANCIEROS)
-  campos <- c(campos, intersect(c("SACOS70", "KILOS", "TASA_FACT", "OBS", importes), names(pyg)))
+  campos <- c(campos, intersect(c("SACOS70", "KILOS", "TASA_FACT", "OBS", "MARCA", importes), names(pyg)))
   d <- pyg[which(.dp_clave_pyg(pyg$LINNEG) == "20000"), campos, drop = FALSE]
   total <- nrow(d)
   d$fecha <- .dp_fecha(as.character(d$FECFACTURA))
@@ -859,7 +859,7 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
     ingresos_cop = ingresos, costos_cop = costos, gastos_comerciales_cop = gastos_comerciales,
     gastos_financieros_cop = gastos_financieros, mnfcc_calculado_cop = calculado,
     diferencia_mnfcc_cop = calculado - monto, mnfcc_usd = margen_usd,
-    mcff_centavos_usd_lb = 100 * margen_usd / libras, observacion_pyg = .dp_col(d, "OBS"))
+    mcff_centavos_usd_lb = 100 * margen_usd / libras, observacion_pyg = .dp_col(d, "OBS"), marca_pyg = .dp_col(d, "MARCA"))
   cbind(resultado, partidas)
 }
 

@@ -95,9 +95,12 @@
         uiOutput(ns("detalle_cartera")))),
       lapply(names(.traza_etapas), function(clave) {
         etapa <- .traza_etapas[[clave]]
-        tabPanel(etapa$titulo, value = clave, if (clave == "cierre") uiOutput(ns("margen_total")), lapply(names(etapa$tablas), function(tabla) {
-          tagList(if (length(etapa$tablas) > 1L) tags$h6(etapa$tablas[[tabla]]), .traza_tabla_ui(ns(tabla)))
-        }), if (!is.null(etapa$nota)) .nota_pie_crm(etapa$nota))
+        detalle <- lapply(names(etapa$tablas), function(tabla) {
+          tagList(tags$h6(etapa$tablas[[tabla]]), .traza_tabla_ui(ns(tabla)))
+        })
+        tabPanel(etapa$titulo, value = clave, uiOutput(ns("margen_total")),
+          .traza_mercado_colapsable(ns("detalle_pyg"), "Detalle completo del PyG y referencias de cierre",
+                                   detalle, .nota_pie_crm(etapa$nota)))
       }), list(
       tabPanel("Cronología", value = "cronologia", uiOutput(ns("cronologia"))))))
   )
@@ -729,46 +732,121 @@
           }))))
       shiny::tagAppendAttributes(panel, class = "crm-pedido-ficha")
     })
+    cierre_financiero <- reactive(.cierre_modelo(pyg()))
+    unidades_cierre <- reactive({
+      unidades <- c("COP", "USD", "US¢/lb")
+      verificadas <- vapply(unidades[-1L], function(unidad) {
+        m <- .cierre_modelo(pyg(), unidad)
+        all(is.finite(m[c("facturacion", "llamados", "ventas", "comerciales", "financieros")]))
+      }, logical(1))
+      c("COP", unidades[-1L][verificadas])
+    })
     output$margen_total <- renderUI({
       d <- pyg()
-      fuente <- .tabla_fuente(publicaciones(), "margenes")
       if (!nrow(d)) {
+        fuente <- .tabla_fuente(publicaciones(), "margenes")
         return(.nota_pie_crm(if (is.null(fuente)) "El corte actual no incluye el PyG por lote." else
           "El PyG publicado no contiene lotes vinculados a este pedido."))
       }
-      total <- function(campo) {
-        x <- .dp_col(d, campo)
-        if (is.numeric(x) && length(x) && all(is.finite(x))) sum(x) else NA_real_
-      }
-      pesos <- function(campo) {
-        monto <- total(campo)
-        if (is.finite(monto)) paste(.formato_moneda_crm(round(monto, 2)), "COP")
-      }
-      desglose <- racafeShiny::racafeDetailColumns(list(
-        Ingresos = list("Facturación comercial" = pesos("VR_FACTURA_COMER"),
-                        "Llamados de margen" = pesos("LLAM_MARG_COMER"), "Ingresos netos" = pesos("ingresos_cop")),
-        "Costos y gastos" = list("Costo de ventas" = pesos("COSTO_VENTAS_COMER"),
-          "Gastos comerciales" = pesos("gastos_comerciales_cop"),
-          "Gastos financieros y de administración" = pesos("gastos_financieros_cop"), Total = pesos("costos_cop")),
-        "Resultado del pedido" = list("MNFCC calculado" = pesos("mnfcc_calculado_cop"),
-          "MNFCC reportado" = pesos("MNFCC"), "Diferencia frente al PyG" = pesos("diferencia_mnfcc_cop"),
-          "MCFF" = if (is.finite(mcff())) paste(.formato_cantidad(round(mcff(), 2)), "US¢/lb"))),
-        c("coins", "receipt", "chart-line"))
+      m <- cierre_financiero()
+      ratio <- .cierre_ratio(m[["reportado"]], m[["ingresos"]])
+      metricas <- list(
+        racafeForms::racafeMetric(.cierre_formato(m[["ingresos"]], "currency", 0L), "Ingresos netos", "COP"),
+        racafeForms::racafeMetric(.cierre_formato(m[["costos"]], "currency", 0L), "Costos y gastos", "COP"),
+        racafeForms::racafeMetric(.cierre_formato(m[["reportado"]], "currency", 0L), "MNFCC",
+          if (is.finite(ratio)) paste("COP ·", .cierre_formato(ratio, "percent"), "de ingresos netos") else "COP"),
+        racafeForms::racafeMetric(.cierre_formato(mcff()), "MCFF", "US¢/lb"))
       procedencia <- publicaciones()$operacional$manifiesto$procedencia
       origen <- unname(procedencia$fuentes["PYG"])
-      tagList(desglose, .nota_pie_crm(c(
-        if (length(origen) && !is.na(origen)) {
-          paste("Fuente", origen, if (inherits(procedencia$corte, "Date")) {
-            paste("· Corte", .formato_fecha_crm(procedencia$corte))
-          })
-        },
-        "El MNFCC calculado resta los costos y gastos a los ingresos netos.",
-        "El MCFF convierte el MNFCC reportado de cada lote con su tasa de factura y divide por el peso total en libras.",
-        if (!"ingresos_cop" %in% names(d)) "El corte actual solo contiene el margen reportado. El desglose requiere un nuevo corte.",
-        if (any(grepl("anulad", .dp_col(d, "observacion_pyg"), ignore.case = TRUE))) {
-          "El PyG registra anulaciones posteriores. Consulte las observaciones por lote y el período del corte."
-        })))
+      graficas <- requireNamespace("plotly", quietly = TRUE)
+      clave <- paste(as.character(charToRaw(enc2utf8(ficha()$pedido$pedido_id))), collapse = "")
+      unidades <- unidades_cierre()
+      tagList(
+        div(class = "d-flex justify-content-between flex-wrap align-items-center",
+          tags$h5("Rentabilidad y cierre financiero"),
+          tags$small(paste(c(if (length(origen) && !is.na(origen)) paste("Fuente", origen),
+            if (inherits(procedencia$corte, "Date")) paste("Corte", .formato_fecha_crm(procedencia$corte))),
+            collapse = " · "))),
+        racafeForms::racafeMetricGrid(metricas, columns = 4L),
+        div(class = "row mt-3",
+          div(class = "col-lg-8", tags$h6("Construcción del margen financiero"),
+            racafeForms::racafeInputSelect(ns("unidad_cierre"), "Unidad",
+              choices = stats::setNames(unidades, unidades), selected = "COP", uppercase = FALSE, empty = FALSE),
+            if (graficas) plotly::plotlyOutput(ns("cascada_cierre"), height = "330px")),
+          div(class = "col-lg-4", tags$h6("Composición de los ingresos netos"),
+            if (graficas) plotly::plotlyOutput(ns("composicion_cierre"), height = "390px"))),
+        tags$h6("Estado de resultados del pedido"),
+        .cierre_tabla_estado(m),
+        .cierre_lotes(d, ns(paste0("rentabilidad_", clave)), if (requireNamespace("writexl", quietly = TRUE)) {
+          racafeForms::racafeButtonDownload(ns("cierre_excel"), "Excel", size = "xs")
+        }),
+        tags$h6("Comparación de rentabilidad entre productos"),
+        racafeForms::racafeInputSelect(ns("indicador_cierre"), "Indicador",
+          choices = c("Margen bruto" = "bruto", "MNFCC" = "mnfcc", "MCFF" = "mcff",
+                      "Contribución al MNFCC" = "contribucion"), selected = "bruto", uppercase = FALSE, empty = FALSE),
+        if (graficas) plotly::plotlyOutput(ns("comparacion_cierre"), height = "280px"),
+        uiOutput(ns("productos_cierre")),
+        .nota_pie_crm(c(
+          "El MCFF convierte el MNFCC de cada lote con su tasa de factura y usa el peso físico del PyG.",
+          if (!"ingresos_cop" %in% names(d)) "El desglose requiere un nuevo corte del PyG.",
+          if (is.finite(m[["diferencia"]]) && abs(m[["diferencia"]]) >= .005) {
+            "La diferencia entre el margen calculado y el reportado se conserva en la conciliación."
+          },
+          if (any(grepl("anulad", .dp_col(d, "observacion_pyg"), ignore.case = TRUE))) {
+            "El PyG registra anulaciones posteriores. Consulte las observaciones por lote."
+          })))
     })
+    if (requireNamespace("plotly", quietly = TRUE)) {
+      output$cascada_cierre <- plotly::renderPlotly({
+        unidad <- input$unidad_cierre %||% "COP"
+        if (!unidad %in% unidades_cierre()) unidad <- "COP"
+        p <- .cierre_cascada(.cierre_modelo(pyg(), unidad), unidad)
+        validate(need(!is.null(p), "El PyG del corte no contiene las partidas completas de la cascada."))
+        p
+      })
+      output$composicion_cierre <- plotly::renderPlotly({
+        p <- .cierre_composicion(cierre_financiero())
+        validate(need(!is.null(p), "La composición requiere importes completos y no negativos."))
+        p
+      })
+    }
+    comparacion_cierre <- reactive({
+      indicador <- input$indicador_cierre %||% "bruto"
+      req(nrow(pyg()), indicador %in% c("bruto", "mnfcc", "mcff", "contribucion"))
+      .cierre_productos(pyg(), indicador)
+    })
+    if (requireNamespace("plotly", quietly = TRUE)) {
+      output$comparacion_cierre <- plotly::renderPlotly({
+        d <- comparacion_cierre()
+        indicador <- input$indicador_cierre %||% "bruto"
+        valido <- is.finite(d[[2L]])
+        validate(need(any(valido), "Sin valores verificables para este indicador."))
+        dato <- d[[2L]][valido]
+        unidad <- names(d)[2L]
+        if (indicador %in% c("bruto", "mnfcc")) {
+          dato <- dato / 1e6
+          unidad <- sub("COP", "M COP", unidad, fixed = TRUE)
+        }
+        p <- plotly::plot_ly(x = dato, y = d$Producto[valido], type = "bar", orientation = "h",
+          marker = list(color = ifelse(dato < 0, "#DA291C", "#198754")),
+          hovertemplate = paste0("%{y}<br><b>",
+            if (indicador == "contribucion") "%{x:.2%}" else "%{x:,.2f}", "</b><extra></extra>"))
+        plotly::config(plotly::layout(p, yaxis = list(title = "", automargin = TRUE),
+          xaxis = list(title = unidad, tickformat = if (indicador == "contribucion") ".0%")), displayModeBar = FALSE)
+      })
+    }
+    output$productos_cierre <- renderUI({
+      d <- comparacion_cierre()
+      if (identical(input$indicador_cierre, "contribucion")) {
+        d[[2L]] <- vapply(d[[2L]], function(x) .cierre_formato(x, "percent"), character(1))
+      }
+      .traza_vancouver_completa(d)
+    })
+    if (requireNamespace("writexl", quietly = TRUE)) output$cierre_excel <- downloadHandler(
+      filename = function() paste0("pedido-", ficha()$pedido$PdcCod, "-cierre-financiero.xlsx"),
+      content = function(path) writexl::write_xlsx(list(
+        Estado_resultados = .cierre_estado(cierre_financiero()), PyG_por_lote = pyg(),
+        Referencias_cierre = tablas$cierres_financieros_ref()), path))
     output$cronologia <- renderUI({
       pedido <- ficha()$pedido
       d <- ciclo("ciclo_pedido_eventos")
