@@ -50,6 +50,13 @@
                                                  "MNFCC reportado en PyG"))))
 }
 
+.cierre_tasa <- function(d) {
+  tasa <- suppressWarnings(as.numeric(.dp_col(d, "tasa_factura")))
+  peso <- suppressWarnings(as.numeric(.dp_col(d, "kilos_pyg")))
+  if (!length(tasa) || any(!is.finite(tasa) | tasa <= 0 | !is.finite(peso) | peso <= 0)) return(NA_real_)
+  stats::weighted.mean(tasa, peso)
+}
+
 .cierre_cascada <- function(m, unidad) {
   conceptos <- c("Facturación comercial", "Llamados de margen", "Ingresos netos", "Costo de ventas",
                 "Gastos comerciales", "Gastos financieros y administrativos")
@@ -64,39 +71,47 @@
   titulo <- if (is.finite(m["reportado"])) "MNFCC reportado" else "MNFCC calculado"
   if (!all(is.finite(valores))) return(NULL)
   conceptos <- c(conceptos, titulo)
-  medidas <- c(medidas, "total")
+  # El último paso se dibuja desde cero con una barra de color propio.
+  medidas <- c(medidas, "relative")
   valores <- c(valores, 0)
   if (unidad == "COP") valores <- valores / 1e6
   eje <- if (unidad == "COP") "Millones de COP" else unidad
   if (.disponible_api("racafeGraph", "racafeWaterfallChart")) {
     p <- racafeGraph::racafeWaterfallChart(conceptos, valores, medidas, eje)
-    if (utils::packageVersion("racafeGraph") >= "1.1.1") return(p)
+    p <- plotly::style(p, totals = list(marker = list(color = "#881F24")))
   } else {
     p <- plotly::plot_ly(x = conceptos, y = unname(valores), measure = medidas, type = "waterfall",
-      decreasing = list(marker = list(color = "#DA291C")), totals = list(marker = list(color = "#25658A")))
+      increasing = list(marker = list(color = "#64748B")), decreasing = list(marker = list(color = "#DA291C")),
+      totals = list(marker = list(color = "#881F24")))
   }
+  p <- plotly::add_bars(p, x = titulo, y = sum(valores), width = .8,
+    marker = list(color = "#198754"), name = titulo, showlegend = FALSE, inherit = FALSE,
+    hovertemplate = "%{x}<br><b>%{y:,.2f}</b><extra></extra>")
   etiquetas <- vapply(conceptos, function(x) paste(strwrap(x, width = 17L), collapse = "<br>"), character(1))
-  plotly::config(plotly::layout(p, yaxis = list(title = eje, automargin = TRUE),
+  plotly::config(plotly::layout(p, barmode = "overlay", bargap = .2, yaxis = list(title = eje, automargin = TRUE),
     xaxis = list(title = "", type = "category", categoryorder = "array", categoryarray = conceptos,
                  tickmode = "array", tickvals = conceptos, ticktext = etiquetas, tickangle = 0, automargin = TRUE)),
     displayModeBar = FALSE)
 }
 
-.cierre_lotes <- function(d, id, descarga = NULL) {
+.cierre_lotes <- function(d, operativos, id, descarga = NULL) {
+  llaves <- .prod_id(.dp_clave_pyg(.dp_col(operativos, "sucursal")), .dp_clave_pyg(.dp_col(operativos, "lote")))
   grupos <- split(seq_len(nrow(d)), .prod_id(as.character(d$sucursal), as.character(d$lote)))
   items <- lapply(seq_along(grupos), function(i) {
     x <- d[grupos[[i]], , drop = FALSE]
     m <- .cierre_modelo(x)
     mcff <- .cierre_modelo(x, "US¢/lb")[["reportado"]]
+    llave <- .prod_id(.dp_clave_pyg(x$sucursal[1L]), .dp_clave_pyg(x$lote[1L]))
+    lineas <- unique(stats::na.omit(.dp_col(operativos, "PdcLin")[which(llaves == llave)]))
+    linea <- if (length(lineas) == 1L) as.character(lineas) else NULL
     racafeShiny::racafeCollapsibleListItem(paste0("lote_", i), paste("Lote", x$lote[1L]),
       .cierre_tabla_estado(m),
       subtitle = .traza_campo(x, "marca_pyg"),
       description = paste(.traza_campo(data.frame(sucursal = .dp_nombre_sucursal(x$sucursal)), "sucursal"),
                           "· Factura", .traza_campo(x, "factura")),
+      marker = linea, color_key = linea %||% as.character(i),
       metrics = list("Ingresos · M COP" = .cierre_formato(m[["ingresos"]] / 1e6),
-        "Costo de ventas · M COP" = .cierre_formato(m[["ventas"]] / 1e6),
         "Margen bruto · M COP" = .cierre_formato(m[["bruto"]] / 1e6),
-        "Margen bruto %" = .cierre_formato(.cierre_ratio(m[["bruto"]], m[["ingresos"]]), "percent"),
         "MNFCC · M COP" = .cierre_formato(m[["reportado"]] / 1e6), "MCFF · US¢/lb" = .cierre_formato(mcff)))
   })
   racafeShiny::racafeItemList(id, items, "Rentabilidad por lote", subtitle = paste(length(items), "lotes en PyG"),
