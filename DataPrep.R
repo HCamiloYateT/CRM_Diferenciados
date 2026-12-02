@@ -684,14 +684,14 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   llaves <- .prod_id(d$pedido_id, d$PdcLin)
   d <- d[!is.na(llaves) & llaves %in% .prod_id(lineas$pedido_id, lineas$PdcLin), , drop = FALSE]
   fechas <- names(d)[startsWith(names(d), "fecha_")]
-  programables <- c("fecha_buque", "fecha_embarque_registrada", "fecha_vencimiento")
+  programables <- c("fecha_buque", "fecha_embarque_registrada", "fecha_cierre_puerto", "fecha_vencimiento")
   for (campo in fechas) {
     original <- .dp_fecha_ciclo(d[[campo]])
     d[[campo]] <- original
     if (!campo %in% programables) d[[campo]][which(original > corte)] <- NA
   }
   montos <- intersect(c("cantidad_asignada", "sacos_produccion", "sacos_despacho", "kg_despacho",
-                        "kg_facturados", "valor", "saldo"), names(d))
+                        "kg_facturados", "sacos_operacion", "valor", "saldo"), names(d))
   for (campo in montos) d[[campo]] <- .dp_numero(d[[campo]])
   if ("kg_facturados" %in% names(d)) d$sacos_facturados_70 <- d$kg_facturados / 70
   if ("kg_despacho" %in% names(d)) {
@@ -883,11 +883,14 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
       "l.CLLotTKilD AS kg_despacho, l.CLLotSacDe AS sacos_despacho, l.CLLotEst AS estado,",
       "l.CLIDeCod AS instruccion_despacho, l.CLFecEnvFa AS fecha_envio_factura",
       "FROM EXPCUALO l WHERE", desde_linea("l.CiaCod", "l.CLPdcCod", "l.CLPdcLin")),
-    embarques = paste("SELECT e.CiaCod, e.CEPdcCod AS PdcCod, e.CEPdcLin AS PdcLin,",
+    embarques = paste("SELECT e.*, e.CEPdcCod AS PdcCod, e.CEPdcLin AS PdcLin,",
       "e.CEAnoEmb AS anio_embarque, e.CECns AS consecutivo, e.CEIdSuc AS sucursal,",
       "e.CEPdcFecEm AS fecha_embarque_registrada, e.CEPdcFecBu AS fecha_buque, e.CECnfEmb AS confirmacion,",
       "e.CECodPre AS preparacion_codigo, e.CEPdcEstEm AS estado, e.CEBuqNom AS buque,",
-      "e.CENavNom AS naviera, e.CEPdcResNr AS reserva,",
+      "e.CENavNom AS naviera, e.CELMaNom AS linea_maritima, e.CEPdcResNr AS reserva, e.CEAgente AS agente_carga,",
+      "e.CELotes AS lotes_registrados, e.CEInsDes AS instruccion_despacho, e.CESacDes AS sacos_operacion,",
+      "e.CEPueNomOr AS puerto_origen, e.CEPueNomDt AS puerto_destino, e.CEPaiNomDt AS pais_destino,",
+      "e.CEPdcFecCi AS fecha_cierre_puerto, e.CEFecEnvCe AS fecha_envio_confirmacion,",
       "e.CENumFac AS factura_referenciada, e.CECurrier AS mensajeria, e.CEGuia AS guia,",
       "e.CEFecEnvFa AS fecha_envio_documentos, e.CEFecEntFa AS fecha_entrega_documentos,",
       "e.CEFecPago AS fecha_pago_registrada, e.CEFacPag AS referencia_pago",
