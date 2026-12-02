@@ -788,6 +788,19 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   x
 }
 
+.PYG_GASTOS_COMERCIALES <- c("FLETES", "GASTOS_PUERTO", "PROVISION_GTOS_PTO", "PROVISION_ESCOLTA",
+  "GASTOS_EMPAQUE", "CONTRIBUCION", "SEGUROS", "REGISTRO_BNA", "PESOS_COMISION_AGEN",
+  "PESOS_COMIS_VENDED_AG", "OTROS_COSTOS")
+.PYG_GASTOS_FINANCIEROS <- c("INTERESES_PREF", "GASTOS_OF_PPAL", "CUATRO_MIL")
+
+.dp_excel_pyg <- function(ruta) {
+  hojas <- readxl::excel_sheets(ruta)
+  bases <- hojas[grepl("^BASE( [0-9]{4})?$", hojas, ignore.case = TRUE)]
+  if (length(bases) == 0L) stop("El archivo PyG debe contener una hoja BASE o BASE AAAA.")
+  base <- sort(bases, decreasing = TRUE)[1L]
+  as.data.frame(readxl::read_excel(ruta, sheet = base))
+}
+
 .dp_margenes_pyg <- function(pyg, pedidos, corte) {
   campos <- c("LINNEG", "CLIENTE", "PED_SISTEMA", "SUCURSAL", "LOTE", "FACTURA", "FECFACTURA", "MNFCC")
   if (!is.data.frame(pyg)) stop("El PyG no contiene una tabla.")
@@ -798,7 +811,9 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
     if (!nombre %in% names(pyg) && alterno %in% names(pyg)) pyg[[nombre]] <- pyg[[alterno]]
   }
   if (!all(campos %in% names(pyg))) stop("El PyG no contiene los campos requeridos.")
-  campos <- c(campos, intersect(c("SACOS70", "KILOS"), names(pyg)))
+  importes <- c("VR_FACTURA_COMER", "LLAM_MARG_COMER", "COSTO_VENTAS_COMER",
+                .PYG_GASTOS_COMERCIALES, .PYG_GASTOS_FINANCIEROS)
+  campos <- c(campos, intersect(c("SACOS70", "KILOS", "TASA_FACT", "OBS", importes), names(pyg)))
   d <- pyg[which(.dp_clave_pyg(pyg$LINNEG) == "20000"), campos, drop = FALSE]
   total <- nrow(d)
   d$fecha <- .dp_fecha(as.character(d$FECFACTURA))
@@ -827,8 +842,25 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   sacos <- .dp_numero(trimws(as.character(.dp_col(d, "SACOS70"))))
   kilos <- .dp_numero(trimws(as.character(.dp_col(d, "KILOS"))))
   sacos[is.na(sacos)] <- kilos[is.na(sacos)] / 70
-  data.frame(margen_id = seq_len(nrow(d)), pedido_id = pedidos$pedido_id[indice], PerCod = pedidos$PerCod[indice],
-             sucursal = d$SUCURSAL, lote = d$LOTE, factura = d$FACTURA, fecha = d$fecha, MNFCC = monto, sacos_cierre_70 = sacos)
+  partidas <- as.data.frame(stats::setNames(lapply(importes, function(campo) {
+    .dp_numero(trimws(as.character(.dp_col(d, campo))))
+  }), importes))
+  gastos_comerciales <- rowSums(partidas[.PYG_GASTOS_COMERCIALES])
+  gastos_financieros <- rowSums(partidas[.PYG_GASTOS_FINANCIEROS])
+  ingresos <- partidas$VR_FACTURA_COMER + partidas$LLAM_MARG_COMER
+  costos <- partidas$COSTO_VENTAS_COMER + gastos_comerciales + gastos_financieros
+  calculado <- ingresos - costos
+  tasa <- .dp_numero(trimws(as.character(.dp_col(d, "TASA_FACT"))))
+  libras <- ifelse(is.finite(kilos) & kilos > 0, kilos / 0.45359237, NA_real_)
+  margen_usd <- ifelse(is.finite(tasa) & tasa > 0, monto / tasa, NA_real_)
+  resultado <- data.frame(margen_id = seq_len(nrow(d)), pedido_id = pedidos$pedido_id[indice],
+    PerCod = pedidos$PerCod[indice], sucursal = d$SUCURSAL, lote = d$LOTE, factura = d$FACTURA, fecha = d$fecha,
+    MNFCC = monto, sacos_cierre_70 = sacos, kilos_pyg = kilos, tasa_factura = tasa, libras_pyg = libras,
+    ingresos_cop = ingresos, costos_cop = costos, gastos_comerciales_cop = gastos_comerciales,
+    gastos_financieros_cop = gastos_financieros, mnfcc_calculado_cop = calculado,
+    diferencia_mnfcc_cop = calculado - monto, mnfcc_usd = margen_usd,
+    mcff_centavos_usd_lb = 100 * margen_usd / libras, observacion_pyg = .dp_col(d, "OBS"))
+  cbind(resultado, partidas)
 }
 
 # Flujo secuencial del ETL ----
@@ -836,7 +868,8 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
 EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
                               raiz = ".", consulta = racafeBD::ConsultaSistema,
                               ruta_pyg = Sys.getenv("CRM_PYG_LOTE_RDS"), publicar_connect = FALSE,
-                              cargar_pyg = racafeBD::CargarDatos) {
+                              cargar_pyg = racafeBD::CargarDatos,
+                              ruta_pyg_excel = Sys.getenv("CRM_PYG_LOTE_XLSX")) {
   ## Configuración del corte ----
   fecha_corte <- .dp_fecha(as.character(corte))
   if (length(fecha_corte) != 1L || is.na(fecha_corte) || !identical(as.character(fecha_corte), as.character(corte))) {
@@ -1231,10 +1264,17 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
                      cartera_pedidos = "TESHCARE", cierres_financieros_ref = "FCTFACC2 (DXNumCie / DxAno)")
   disponibles <- intersect(names(fuentes_ciclo), names(tablas))
   fuentes <- c(fuentes, fuentes_ciclo[disponibles])
-  origen_pyg <- if (nzchar(ruta_pyg)) "PyG por lote (RDS)" else "CRMNALMARLOT"
+  origen_pyg <- if (nzchar(ruta_pyg)) "PyG por lote (RDS)" else if (nzchar(ruta_pyg_excel)) {
+    "PyG por lote (Excel)"
+  } else "CRMNALMARLOT"
   margenes <- tryCatch({
-    pyg <- if (nzchar(ruta_pyg)) readRDS(ruta_pyg) else cargar_pyg("CRMNALMARLOT", condicion = "LINNEG = 20000")
-    .dp_margenes_pyg(pyg, tablas$pedidos, fecha_corte)
+    pyg <- switch(origen_pyg, "PyG por lote (RDS)" = readRDS(ruta_pyg),
+                  "PyG por lote (Excel)" = .dp_excel_pyg(ruta_pyg_excel),
+                  cargar_pyg("CRMNALMARLOT", condicion = "LINNEG = 20000"))
+    datos <- .dp_margenes_pyg(pyg, tablas$pedidos, fecha_corte)
+    message("PyG ", origen_pyg, ": ", nrow(datos), " filas vinculadas a ", length(unique(datos$pedido_id)),
+            " pedidos del corte.")
+    datos
   }, error = function(e) {
     message("No se pudo incorporar el PyG desde ", origen_pyg, ".")
     NULL
