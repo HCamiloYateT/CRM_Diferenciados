@@ -15,7 +15,7 @@ library(bs4Dash)
 .url_compartido <- paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
                           "f95a29a33f3d2b36d19bae5a46bb89a01f61381e")
 .url_compartido_pedidos <- paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
-                                  "0374e83ea25bdfe35ed29c9e21eb5a26d981c9a7")
+                                  "78e6a22f97b9228b291558efaa37bc4776b89b54")
 .compartido_local <- Sys.getenv("CRM_COMPARTIDO_DIR")
 .banderas_locales <- nzchar(.compartido_local) && dir.exists(file.path(.compartido_local, "img", "banderas"))
 .url_banderas <- if (.banderas_locales) "crm-marca/banderas" else paste0(.url_compartido_pedidos, "/img/banderas")

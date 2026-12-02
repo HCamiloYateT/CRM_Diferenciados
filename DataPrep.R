@@ -771,6 +771,7 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
 .dp_margenes_pyg <- function(pyg, pedidos, corte) {
   campos <- c("LINNEG", "CLIENTE", "PED_SISTEMA", "SUCURSAL", "LOTE", "FACTURA", "FECFACTURA", "MNFCC")
   if (!is.data.frame(pyg) || !all(campos %in% names(pyg))) stop("El PyG no contiene los campos requeridos.")
+  campos <- c(campos, intersect(c("SACOS70", "KILOS"), names(pyg)))
   d <- pyg[which(trimws(as.character(pyg$LINNEG)) == "20000"), campos, drop = FALSE]
   total <- nrow(d)
   d$fecha <- .dp_fecha(as.character(d$FECFACTURA))
@@ -793,8 +794,11 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   }
   monto <- suppressWarnings(as.numeric(as.character(d$MNFCC)))
   monto[!is.finite(monto)] <- NA_real_
+  sacos <- .dp_numero(trimws(as.character(.dp_col(d, "SACOS70"))))
+  kilos <- .dp_numero(trimws(as.character(.dp_col(d, "KILOS"))))
+  sacos[is.na(sacos)] <- kilos[is.na(sacos)] / 70
   data.frame(margen_id = seq_len(nrow(d)), pedido_id = pedidos$pedido_id[indice], PerCod = pedidos$PerCod[indice],
-             sucursal = d$SUCURSAL, lote = d$LOTE, factura = d$FACTURA, fecha = d$fecha, MNFCC = monto)
+             sucursal = d$SUCURSAL, lote = d$LOTE, factura = d$FACTURA, fecha = d$fecha, MNFCC = monto, sacos_cierre_70 = sacos)
 }
 
 # Flujo secuencial del ETL ----
