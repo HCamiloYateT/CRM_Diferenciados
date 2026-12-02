@@ -714,9 +714,12 @@
     output$margen_total <- renderUI({
       d <- pyg()
       monto <- if (nrow(d)) .dp_suma(d$MNFCC) else NA_real_
-      .nota_pie_crm(paste("MNFCC registrado en PyG ·", if (is.finite(monto)) {
-        paste(.formato_moneda_crm(monto), "COP")
-      } else "No disponible"))
+      if (is.finite(monto)) {
+        return(.nota_pie_crm(paste("Margen financiero en PyG ·", .formato_moneda_crm(monto), "COP")))
+      }
+      fuente <- .tabla_fuente(publicaciones(), "margenes")
+      .nota_pie_crm(if (is.null(fuente)) "El corte actual no incluye el PyG por lote." else
+        "Este pedido no tiene un margen financiero verificable en el PyG del corte actual.")
     })
     output$cronologia <- renderUI({
       pedido <- ficha()$pedido
