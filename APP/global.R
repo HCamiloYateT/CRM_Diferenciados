@@ -79,9 +79,11 @@ for (.archivo in c("config/vistas.R", "compartido/componentes.R", "datos/publica
   .incluir_recurso("Scripts/crm-diferenciados.js", shiny::includeScript),
   lapply(c("Styles/composicion-lineas.css", "Scripts/controles-colapsables.js"), function(recurso) {
     incluir <- if (endsWith(recurso, ".css")) shiny::includeCSS else shiny::includeScript
-    local <- nzchar(.compartido_local) && file.exists(file.path(.compartido_local, recurso))
+    css_local <- file.path(.compartido_local, "Styles/composicion-lineas.css")
+    local <- nzchar(.compartido_local) && file.exists(file.path(.compartido_local, recurso)) &&
+      file.exists(css_local) && any(grepl(".crm-lineas-toggle", readLines(css_local, warn = FALSE), fixed = TRUE))
     .incluir_recurso(recurso, incluir, origen = paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
-      "ccc7c5fea23522cbfe7593ad6560ed9efcf7c6db"), local = local)
+      "a3abde6c1e36fb3c1c72b5d108b39cc20839b7a0"), local = local)
   })
 ))
 
