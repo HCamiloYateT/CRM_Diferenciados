@@ -99,26 +99,35 @@
   if (length(filas)) do.call(rbind, filas) else data.frame()
 }
 
-.cartera_vista <- function(modelo, resumen) {
+.cartera_metricas <- function(resumen) {
+  campos <- c("saldo", "no_vencida", "vencida", "sin_vencimiento", "pagado")
+  lapply(seq_len(nrow(resumen)), function(i) {
+    moneda <- resumen$moneda[i]
+    montos <- unlist(resumen[i, campos], use.names = FALSE)
+    data.frame(id = paste("cartera", moneda, campos, sep = "_"), moneda,
+      etiqueta = c("Saldo expuesto", "Por vencer", "Vencido", "Sin vencimiento", "Pagos registrados"),
+      icono = c("wallet", "clock", "calendar-times", "calendar", "coins"),
+      valor = vapply(montos, function(x) {
+        if (is.finite(x)) paste(racafeShiny::racafeDetailValue(x, "number", digits = 2L), moneda) else "—"
+      }, character(1)))
+  })
+}
+
+.cartera_vista <- function(modelo, indicadores, ns) {
   f <- modelo$facturas
   f <- f[which(f$vigente), , drop = FALSE]
   if (!nrow(f)) return(.nota("Sin facturas vigentes para este pedido.", "muted"))
-  monto <- function(x, moneda) if (is.finite(x)) {
-    paste(racafeShiny::racafeDetailValue(x, "number", digits = 2L), moneda)
-  }
-  saldos <- lapply(seq_len(nrow(resumen)), function(i) {
-    r <- resumen[i, , drop = FALSE]
-    list("Saldo expuesto" = monto(r$saldo, r$moneda), "Por vencer" = monto(r$no_vencida, r$moneda),
-      "Vencido" = monto(r$vencida, r$moneda), "Sin vencimiento" = monto(r$sin_vencimiento, r$moneda),
-      "Pagos registrados" = monto(r$pagado, r$moneda))
-  })
-  names(saldos) <- resumen$moneda
   d <- data.frame(Factura = paste(f$prefijo, f$factura, sep = "-"),
     Vencimiento = .formato_fecha_crm(f$vence), `Días al vencimiento` = as.character(-f$mora),
     `Saldo expuesto` = f$saldo, Moneda = f$moneda_saldo, Pagado = f$pagado_confirmado,
     `Último saldo observado` = .formato_fecha_crm(f$observacion), check.names = FALSE)
   tagList(
-    if (length(saldos)) racafeShiny::racafeDetailColumns(saldos, rep("coins", length(saldos))),
+    lapply(indicadores, function(cajas) {
+      tags$section(tags$h6(cajas$moneda[1L]), div(class = "crm-pedido-kpis",
+        lapply(seq_len(nrow(cajas)), function(i) {
+          .traza_caja(cajas$id[i], ns, cajas$etiqueta[i], cajas$icono[i], cajas$valor[i])
+        })))
+    }),
     tags$h6(class = "mt-3", "Saldo expuesto por factura"),
     .traza_vancouver_completa(d, decimales = 2L))
 }

@@ -36,9 +36,7 @@
   etiquetas <- c("Facturación comercial", "Llamados de margen", "Ingresos netos", "Costo de ventas",
     "Margen bruto", "Gastos comerciales", "Gastos financieros y de administración", "MNFCC calculado",
     "MNFCC reportado en PyG", "Diferencia frente al cálculo")
-  data.frame(Concepto = etiquetas, `Valor (COP)` = unname(m[campos]),
-    `% ingresos netos` = vapply(m[campos], function(x) .cierre_formato(.cierre_ratio(x, m[["ingresos"]]), "percent"),
-                                 character(1)), check.names = FALSE)
+  data.frame(Concepto = etiquetas, `Valor (COP)` = unname(m[campos]), check.names = FALSE)
 }
 
 .cierre_tabla_estado <- function(m) {
