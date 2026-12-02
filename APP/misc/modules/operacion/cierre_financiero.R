@@ -69,49 +69,17 @@
   if (unidad == "COP") valores <- valores / 1e6
   eje <- if (unidad == "COP") "Millones de COP" else unidad
   if (.disponible_api("racafeGraph", "racafeWaterfallChart")) {
-    return(racafeGraph::racafeWaterfallChart(conceptos, valores, medidas, eje))
+    p <- racafeGraph::racafeWaterfallChart(conceptos, valores, medidas, eje)
+    if (utils::packageVersion("racafeGraph") >= "1.1.1") return(p)
+  } else {
+    p <- plotly::plot_ly(x = conceptos, y = unname(valores), measure = medidas, type = "waterfall",
+      decreasing = list(marker = list(color = "#DA291C")), totals = list(marker = list(color = "#25658A")))
   }
-  p <- plotly::plot_ly(x = conceptos, y = unname(valores), measure = medidas, type = "waterfall",
-    decreasing = list(marker = list(color = "#DA291C")), totals = list(marker = list(color = "#25658A")))
-  plotly::config(plotly::layout(p, yaxis = list(title = eje), xaxis = list(title = "", automargin = TRUE)),
-                 displayModeBar = FALSE)
-}
-
-.cierre_composicion <- function(m) {
-  valores <- m[c("ventas", "comerciales", "financieros", "calculado")]
-  if (any(!is.finite(valores)) || any(valores < 0) || sum(valores) <= 0) return(NULL)
-  p <- plotly::plot_ly(labels = c("Costo de ventas", "Gastos comerciales", "Gastos financieros y administrativos",
-    "Margen financiero calculado"), values = unname(valores), type = "pie", hole = .65, sort = FALSE,
-    marker = list(colors = c("#64748B", "#94A3B8", "#CBD5E1", "#198754")),
-    textinfo = "none", hovertemplate = "%{label}<br>COP %{value:,.2f} · %{percent}<extra></extra>")
-  plotly::config(plotly::layout(p, legend = list(orientation = "h"),
-    annotations = list(list(x = .5, y = .5, showarrow = FALSE,
-      text = .cierre_formato(.cierre_ratio(m[["calculado"]], m[["ingresos"]]), "percent")))), displayModeBar = FALSE)
-}
-
-.cierre_productos <- function(d, indicador) {
-  marca <- trimws(as.character(.dp_col(d, "marca_pyg")))
-  marca[is.na(marca) | !nzchar(marca)] <- "Producto sin identificar"
-  grupos <- split(seq_len(nrow(d)), marca)
-  pedido <- .cierre_modelo(d)
-  valores <- vapply(grupos, function(i) {
-    x <- d[i, , drop = FALSE]
-    m <- .cierre_modelo(x)
-    switch(indicador, bruto = m[["bruto"]], mnfcc = m[["reportado"]],
-      mcff = .cierre_modelo(x, "US¢/lb")[["reportado"]],
-      contribucion = if (isTRUE(is.finite(pedido[["reportado"]]) && pedido[["reportado"]] != 0)) {
-        m[["reportado"]] / pedido[["reportado"]]
-      } else NA_real_)
-  }, numeric(1))
-  etiqueta <- switch(indicador, bruto = "Margen bruto (COP)", mnfcc = "MNFCC (COP)",
-                    mcff = "MCFF (US¢/lb)", contribucion = "Contribución al MNFCC")
-  tabla <- data.frame(Producto = names(valores), valor = unname(valores))
-  if (indicador == "bruto") tabla[["Margen bruto %"]] <- vapply(grupos, function(i) {
-    m <- .cierre_modelo(d[i, , drop = FALSE])
-    .cierre_formato(.cierre_ratio(m[["bruto"]], m[["ingresos"]]), "percent")
-  }, character(1))
-  names(tabla)[2] <- etiqueta
-  tabla
+  etiquetas <- vapply(conceptos, function(x) paste(strwrap(x, width = 17L), collapse = "<br>"), character(1))
+  plotly::config(plotly::layout(p, yaxis = list(title = eje, automargin = TRUE),
+    xaxis = list(title = "", type = "category", categoryorder = "array", categoryarray = conceptos,
+                 tickmode = "array", tickvals = conceptos, ticktext = etiquetas, tickangle = 0, automargin = TRUE)),
+    displayModeBar = FALSE)
 }
 
 .cierre_lotes <- function(d, id, descarga = NULL) {
