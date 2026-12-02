@@ -780,25 +780,43 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
 
 # Margen total en COP del consolidado PyG por lote ----
 
+.dp_clave_pyg <- function(x) {
+  x <- trimws(as.character(x))
+  numericos <- which(grepl("^[0-9]+([.]0+)?$", x))
+  x[numericos] <- sub("^0+(?=[0-9])", "", sub("[.]0+$", "", x[numericos]), perl = TRUE)
+  x[!nzchar(x)] <- NA_character_
+  x
+}
+
 .dp_margenes_pyg <- function(pyg, pedidos, corte) {
   campos <- c("LINNEG", "CLIENTE", "PED_SISTEMA", "SUCURSAL", "LOTE", "FACTURA", "FECFACTURA", "MNFCC")
-  if (!is.data.frame(pyg) || !all(campos %in% names(pyg))) stop("El PyG no contiene los campos requeridos.")
+  if (!is.data.frame(pyg)) stop("El PyG no contiene una tabla.")
+  names(pyg) <- toupper(trimws(names(pyg)))
+  equivalencias <- c(MNFCC = "MARGEN", LINNEG = "LIN_NEG", FECFACTURA = "FEC_FACTURA", SACOS70 = "SS_70_KLS")
+  for (nombre in names(equivalencias)) {
+    alterno <- equivalencias[[nombre]]
+    if (!nombre %in% names(pyg) && alterno %in% names(pyg)) pyg[[nombre]] <- pyg[[alterno]]
+  }
+  if (!all(campos %in% names(pyg))) stop("El PyG no contiene los campos requeridos.")
   campos <- c(campos, intersect(c("SACOS70", "KILOS"), names(pyg)))
-  d <- pyg[which(trimws(as.character(pyg$LINNEG)) == "20000"), campos, drop = FALSE]
+  d <- pyg[which(.dp_clave_pyg(pyg$LINNEG) == "20000"), campos, drop = FALSE]
   total <- nrow(d)
   d$fecha <- .dp_fecha(as.character(d$FECFACTURA))
   d <- d[which(d$fecha <= corte), , drop = FALSE]
   # El número de pedido debe identificar una cabecera única dentro del mismo cliente.
-  llaves <- .prod_id(trimws(pedidos$PerCod), trimws(pedidos$PdcCod))
+  llaves <- .prod_id(.dp_clave_pyg(pedidos$PerCod), .dp_clave_pyg(pedidos$PdcCod))
   ambigua <- duplicated(llaves) | duplicated(llaves, fromLast = TRUE)
-  indice <- match(.prod_id(trimws(as.character(d$CLIENTE)), trimws(as.character(d$PED_SISTEMA))), llaves)
+  clave_pyg <- .prod_id(.dp_clave_pyg(d$CLIENTE), .dp_clave_pyg(d$PED_SISTEMA))
+  indice <- match(clave_pyg, llaves)
+  indice[is.na(clave_pyg)] <- NA_integer_
   validos <- which(!is.na(indice) & !ambigua[indice])
   d <- d[validos, , drop = FALSE]
   indice <- indice[validos]
   clave <- c("SUCURSAL", "LOTE", "FACTURA", "CLIENTE", "PED_SISTEMA")
   # El PyG puede traer varias filas por lote. Se excluyen las claves repetidas hasta confirmar su grano.
-  completos <- Reduce(`&`, lapply(d[clave], function(x) !is.na(x) & nzchar(trimws(as.character(x)))))
-  unicos <- completos & !duplicated(d[clave]) & !duplicated(d[clave], fromLast = TRUE)
+  claves_lote <- as.data.frame(lapply(d[clave], .dp_clave_pyg))
+  completos <- stats::complete.cases(claves_lote)
+  unicos <- completos & !duplicated(claves_lote) & !duplicated(claves_lote, fromLast = TRUE)
   d <- d[unicos, , drop = FALSE]
   indice <- indice[unicos]
   if (length(validos) != total || any(!unicos)) {
@@ -817,7 +835,8 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
 
 EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
                               raiz = ".", consulta = racafeBD::ConsultaSistema,
-                              ruta_pyg = Sys.getenv("CRM_PYG_LOTE_RDS"), publicar_connect = FALSE) {
+                              ruta_pyg = Sys.getenv("CRM_PYG_LOTE_RDS"), publicar_connect = FALSE,
+                              cargar_pyg = racafeBD::CargarDatos) {
   ## Configuración del corte ----
   fecha_corte <- .dp_fecha(as.character(corte))
   if (length(fecha_corte) != 1L || is.na(fecha_corte) || !identical(as.character(fecha_corte), as.character(corte))) {
@@ -1212,11 +1231,19 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
                      cartera_pedidos = "TESHCARE", cierres_financieros_ref = "FCTFACC2 (DXNumCie / DxAno)")
   disponibles <- intersect(names(fuentes_ciclo), names(tablas))
   fuentes <- c(fuentes, fuentes_ciclo[disponibles])
-  if (nzchar(ruta_pyg) && file.exists(ruta_pyg)) {
-    tablas$margenes <- .dp_margenes_pyg(readRDS(ruta_pyg), tablas$pedidos, fecha_corte)
-    totales <- .dp_agregar(tablas$margenes$PerCod, tablas$margenes$MNFCC, tablas$clientes_comerciales$PerCod)
+  origen_pyg <- if (nzchar(ruta_pyg)) "PyG por lote (RDS)" else "CRMNALMARLOT"
+  margenes <- tryCatch({
+    pyg <- if (nzchar(ruta_pyg)) readRDS(ruta_pyg) else cargar_pyg("CRMNALMARLOT", condicion = "LINNEG = 20000")
+    .dp_margenes_pyg(pyg, tablas$pedidos, fecha_corte)
+  }, error = function(e) {
+    message("No se pudo incorporar el PyG desde ", origen_pyg, ".")
+    NULL
+  })
+  if (!is.null(margenes)) {
+    tablas$margenes <- margenes
+    totales <- .dp_agregar(margenes$PerCod, margenes$MNFCC, tablas$clientes_comerciales$PerCod)
     tablas$clientes_comerciales$MNFCC_COP <- totales
-    fuentes <- c(fuentes, PYG = "PyG por lote")
+    fuentes <- c(fuentes, PYG = origen_pyg)
   } else pendientes <- c(pendientes, "margenes")
   tablas$ciclo_pedido_eventos <- .dp_eventos_ciclo(tablas)
   procedencia <- list(fuentes = fuentes, corte = fecha_corte, pendientes = pendientes)
