@@ -79,11 +79,11 @@ for (.archivo in c("config/vistas.R", "compartido/componentes.R", "datos/publica
   .incluir_recurso("Scripts/crm-diferenciados.js", shiny::includeScript),
   .incluir_recurso("Styles/mercado-pedido.css", shiny::includeCSS,
     origen = paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
-                    "6c7e5adb2376258de03db64b04d840a926797e29"),
+                    "5ee316344c4fc68c1b3372e7ec3e7aa97d582deb"),
     local = {
       css <- file.path(.compartido_local, "Styles/mercado-pedido.css")
       nzchar(.compartido_local) && file.exists(css) &&
-        any(grepl(".crm-lotes-cabecera", readLines(css, warn = FALSE), fixed = TRUE))
+        any(grepl(".crm-logistica-ruta", readLines(css, warn = FALSE), fixed = TRUE))
     }),
   lapply(c("Styles/composicion-lineas.css", "Scripts/controles-colapsables.js"), function(recurso) {
     incluir <- if (endsWith(recurso, ".css")) shiny::includeCSS else shiny::includeScript
