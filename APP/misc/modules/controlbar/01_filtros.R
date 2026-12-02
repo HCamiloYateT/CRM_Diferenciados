@@ -70,7 +70,8 @@ Filtros <- function(id, publicaciones) {
     creadores <- reactive({
       pedidos <- .tabla_fuente(publicaciones(), "pedidos")
       claves <- unique(.asesor_usuario(pedidos$PdcUsu))
-      claves[!is.na(claves) & nzchar(claves)]
+      activos <- .asesores_catalogo(publicaciones()$crm$tablas, solo_activos = TRUE)$usuario
+      claves[!is.na(claves) & nzchar(claves) & claves %in% activos]
     })
     output$creador_pedido <- renderUI({
       catalogo <- .asesores_catalogo(publicaciones()$crm$tablas, incluir_retirados = TRUE)
@@ -82,19 +83,23 @@ Filtros <- function(id, publicaciones) {
                                     selected = intersect(isolate(input$filtro_creador), claves),
                                     empty_label = "Todos", uppercase = FALSE)
     })
+    asesores <- reactive({
+      activos <- .asesores_catalogo(publicaciones()$crm$tablas, solo_activos = TRUE)$usuario
+      intersect(.asesor_provisional, activos)
+    })
     output$asesor_cliente <- renderUI({
       catalogo <- .asesores_catalogo(publicaciones()$crm$tablas)
-      nombre <- .asesor_nombre(.asesor_provisional, catalogo)
-      opciones <- stats::setNames(.asesor_provisional, nombre)
+      nombre <- .asesor_nombre(asesores(), catalogo)
+      opciones <- stats::setNames(asesores(), nombre)
       racafeForms::racafeInputSelect(ns("filtro_asesor"), "Asesor", opciones, multiple = TRUE,
-                                    selected = intersect(isolate(input$filtro_asesor), .asesor_provisional),
+                                    selected = intersect(isolate(input$filtro_asesor), asesores()),
                                     empty_label = "Todos", uppercase = FALSE)
     })
 
     reactive({
       actual <- filtros()
       actual$creador <- intersect(actual$creador, creadores())
-      actual$asesor <- intersect(actual$asesor, .asesor_provisional)
+      actual$asesor <- intersect(actual$asesor, asesores())
       actual
     })
   })
