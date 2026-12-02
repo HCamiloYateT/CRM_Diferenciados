@@ -1,9 +1,6 @@
 # Trazabilidad por compañía y pedido ----
 
 .traza_etapas <- list(
-  facturacion = list(titulo = "Facturación",
-                     tablas = c(facturas_exterior = "Facturas de exterior", facturas_exterior_lotes = "Lotes facturados",
-                                facturas_nacionales_lotes = "Detalle nacional", facturas = "Referencias en PyG")),
   cartera = list(titulo = "Cartera y pagos",
                  tablas = c(cartera_pedidos = "Cartera del pedido",
                            saldo_exterior = "Saldo registrado en facturas de exterior", pagos = "Pagos en embarque")),
@@ -86,6 +83,13 @@
              if (.disponible_api("racafeShiny", "racafePreloader")) {
                racafeShiny::racafePreloader("calculando", "Preparando logística…", show_logo = FALSE)$html
              }))),
+      list(tabPanel("Facturación", value = "facturacion",
+        racafeForms::racafeInputRadio(ns("vista_facturacion"), "Vista",
+          c("Por factura" = "factura", "Por lote" = "lote"), selected = "factura"),
+        shiny::tagAppendChildren(uiOutput(ns("fichas_facturacion")),
+          if (.disponible_api("racafeShiny", "racafePreloader")) {
+            racafeShiny::racafePreloader("calculando", "Preparando facturación…", show_logo = FALSE)$html
+          }))),
       lapply(names(.traza_etapas), function(clave) {
         etapa <- .traza_etapas[[clave]]
         tabPanel(etapa$titulo, value = clave, if (clave == "cierre") uiOutput(ns("margen_total")), lapply(names(etapa$tablas), function(tabla) {
@@ -407,7 +411,6 @@
       }
       .traza_columnas(datos[tiene_dato, , drop = FALSE], campos)
     }
-    facturas <- reactive(unique(pyg()[intersect(c("sucursal", "factura", "fecha"), names(pyg()))]))
     kg <- reactive(.traza_peso(lineas()))
     historico <- reactive(tryCatch(.traza_mercado_historico(.LeerHistoricoIndicadores()), error = function(e) NULL))
     mercado <- reactive({
@@ -469,16 +472,8 @@
     })
 
     tablas <- list(
-      facturas = facturas, margen = pyg,
+      margen = pyg,
       cuadro_embarques = embarques,
-      facturas_exterior = reactive(.traza_columnas(exterior(),
-        c("prefijo", "factura", "fecha_factura", "estado", "estado_contable", "fecha_contabilizacion",
-          "kg_facturados", "sacos_facturados_70", "valor", "anulada_al_corte", "fecha_anulacion"))),
-      facturas_exterior_lotes = reactive(.traza_columnas(ciclo("facturas_exterior_lotes"),
-        c("prefijo", "factura", "sucursal", "lote", "kg_facturados", "sacos_facturados_70", "valor", "lote_anulado"))),
-      facturas_nacionales_lotes = reactive(.traza_columnas(ciclo("facturas_nacionales_lotes"),
-        c("prefijo", "factura", "fecha_factura", "sucursal", "lote", "kg_facturados", "sacos_facturados_70",
-          "valor", "estado", "lote_anulado"))),
       cartera_pedidos = reactive(.traza_columnas(ciclo("cartera_pedidos"),
         c("tipo", "factura", "fecha_cartera", "fecha_vencimiento", "moneda", "valor", "saldo", "estado"))),
       pagos = reactive(subconjunto(embarques(), c("fecha_pago_registrada", "referencia_pago"),
@@ -880,6 +875,33 @@
         etapa <- function(campo) d[which(!is.na(d[[campo]])), , drop = FALSE]
         writexl::write_xlsx(list(Resumen = resumen_lotes()$resumen, Asignación = etapa("fecha_asignacion"),
           Producción = etapa("fecha_produccion"), Despacho = etapa("fecha_despacho")), path = path)
+      })
+    facturas_lotes <- reactive(ciclo("facturas_exterior_lotes"))
+    facturacion <- reactive(.factura_modelo(exterior(), facturas_lotes(), lineas()))
+    output$fichas_facturacion <- renderUI({
+      pedido <- ficha()$pedido
+      vista <- input$vista_facturacion %||% "factura"
+      req(vista %in% c("factura", "lote"))
+      clave <- paste(as.character(charToRaw(enc2utf8(pedido$pedido_id))), collapse = "")
+      modelo <- facturacion()
+      descarga <- if (requireNamespace("writexl", quietly = TRUE)) {
+        racafeForms::racafeButtonDownload(ns("facturacion_excel"), "Excel", size = "xs")
+      }
+      tagList(
+        .factura_fichas(modelo, vista, ns(paste0("facturacion_", clave, "_", vista)), descarga),
+        if (!nrow(modelo$facturas)) .nota("Sin facturas de exterior disponibles para este pedido.", "muted"),
+        if (vista == "lote" && !any(!is.na(modelo$detalle$lote_clave))) {
+          .nota("Sin lotes identificados para esta facturación.", "muted")
+        },
+        if (nrow(modelo$facturas)) .nota_pie_crm(paste(
+          "Los totales corresponden a las facturas válidas al corte.",
+          "En la vista por lote, cada ficha muestra únicamente los importes atribuibles.")))
+    })
+    if (requireNamespace("writexl", quietly = TRUE)) output$facturacion_excel <- downloadHandler(
+      filename = function() paste0("pedido-", ficha()$pedido$PdcCod, "-facturacion.xlsx"),
+      content = function(path) {
+        writexl::write_xlsx(list(Facturas = exterior(), Lotes = facturas_lotes()),
+                           path)
       })
     operaciones_logisticas <- reactive({
       d <- embarques()
