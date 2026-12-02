@@ -53,10 +53,10 @@
           if (.disponible_api("racafeShiny", "racafePreloader")) {
             racafeShiny::racafePreloader("calculando", "Preparando composición…", show_logo = FALSE)$html
           }))),
-      tabPanel("Mercado al crear el pedido", value = "mercado",
-        uiOutput(ns("kpis_mercado")), uiOutput(ns("estado_mercado")), .traza_tabla_ui(ns("mercado")),
-        uiOutput(ns("controles_mercado")),
-        if (requireNamespace("plotly", quietly = TRUE)) plotly::plotlyOutput(ns("historico"), height = "300px"))),
+      tabPanel("Mercado al crear el pedido", value = "mercado", shiny::tagAppendChildren(
+        uiOutput(ns("tablero_mercado")), if (.disponible_api("racafeShiny", "racafePreloader")) {
+          racafeShiny::racafePreloader("consultar", "Consultando histórico de mercado…", show_logo = FALSE)$html
+        }))),
       lapply(names(.traza_etapas), function(clave) {
         etapa <- .traza_etapas[[clave]]
         tabPanel(etapa$titulo, value = clave, if (clave == "cierre") uiOutput(ns("margen_total")), lapply(names(etapa$tablas), function(tabla) {
@@ -274,6 +274,54 @@
   )
 }
 
+.traza_mercado_principales <- c(TRM = "TRM", PrecioNY = "Precio NYC", PrecioCarga = "Precio por carga",
+  Diferencial = "Diferencial de compra", UGCRacafe = "Costo UGQ Racafé", UGCFNC = "Costo UGQ FNC")
+
+.traza_mercado_historico <- function(datos) {
+  if (!is.data.frame(datos) || !"FechaActualizacion" %in% names(datos)) return(NULL)
+  fecha <- as.Date(datos$FechaActualizacion, tz = "America/Bogota")
+  grupos <- split(which(!is.na(fecha)), fecha[!is.na(fecha)])
+  resultado <- lapply(.IND_CLAVES_CANON, function(clave) {
+    v <- suppressWarnings(as.numeric(as.character(.dp_col(datos, clave))))
+    v[!is.finite(v)] <- NA_real_
+    vapply(grupos, function(filas) {
+      valores <- unique(v[filas])
+      if (length(valores) == 1L) valores else NA_real_
+    }, numeric(1), USE.NAMES = FALSE)
+  })
+  data.frame(FechaActualizacion = as.Date(names(grupos) %||% character()),
+             stats::setNames(resultado, .IND_CLAVES_CANON))
+}
+
+.traza_estadisticas_mercado <- function(serie, fecha, dias, clave) {
+  actual <- serie[[clave]][match(fecha, serie$FechaActualizacion)]
+  if (!length(actual)) actual <- NA_real_
+  filas <- which(serie$FechaActualizacion < fecha & serie$FechaActualizacion >= fecha - dias &
+                   is.finite(serie[[clave]]))
+  previos <- serie[[clave]][filas]
+  anterior <- if (length(previos)) tail(previos, 1L) else NA_real_
+  diferencia <- if (is.finite(anterior) && anterior != 0) actual / anterior - 1 else NA_real_
+  rango <- if (length(previos)) stats::quantile(previos, c(0, .25, .5, .75, 1), names = FALSE) else rep(NA_real_, 5)
+  list(actual = actual, promedio = if (length(previos)) mean(previos) else NA_real_,
+       rango = rango, percentil = if (length(previos) && is.finite(actual)) mean(previos <= actual) else NA_real_,
+       diferencia = diferencia, previos = previos)
+}
+
+.traza_mercado_colapsable <- function(id, titulo, ...) {
+  if (.disponible_api("racafeShiny", "racafeCollapsible")) {
+    return(racafeShiny::racafeCollapsible(id, titulo, open = FALSE, ...))
+  }
+  tags$details(id = id, class = "border rounded p-2", tags$summary(titulo), ...)
+}
+
+.traza_mercado_numero <- function(valor) {
+  if (length(valor) && is.finite(valor)) .formato_cantidad(round(valor, 2)) else "—"
+}
+
+.traza_mercado_porcentaje <- function(valor) {
+  if (is.finite(valor)) paste0(.traza_mercado_numero(100 * valor), "%") else "—"
+}
+
 .TrazabilidadServer <- function(id, publicaciones, operativo, pedido_solicitado = NULL) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -336,7 +384,7 @@
     }
     facturas <- reactive(unique(pyg()[intersect(c("sucursal", "factura", "fecha"), names(pyg()))]))
     kg <- reactive(.traza_peso(lineas()))
-    historico <- reactive(tryCatch(.LeerHistoricoIndicadores(), error = function(e) NULL))
+    historico <- reactive(tryCatch(.traza_mercado_historico(.LeerHistoricoIndicadores()), error = function(e) NULL))
     mercado <- reactive({
       req(identical(input$pestana, "mercado"))
       dia <- ficha()$pedido$fecha_creacion
@@ -428,9 +476,10 @@
     for (clave in names(tablas)) local({
       tabla <- clave
       datos <- reactive(tablas[[tabla]]() %||% data.frame())
-      descargar <- requireNamespace("writexl", quietly = TRUE)
+      descargar <- tabla != "mercado" && requireNamespace("writexl", quietly = TRUE)
       if (.disponible_api("racafeModulos", "TablaVancouverServer")) {
         racafeModulos::TablaVancouverServer(tabla, data = datos, descargable = descargar,
+          columnas = if (tabla == "mercado") c("Indicador", "Valor", "Unidad"),
           col_specs = reactive({
             fechas <- names(Filter(function(x) inherits(x, "Date"), datos()))
             setNames(lapply(fechas, function(x) list(cell = function(valor) {
@@ -439,7 +488,8 @@
           }),
           nombre_archivo = reactive(paste("pedido", ficha()$pedido$PdcCod, tabla, sep = "-")))
       } else {
-        .tabla_server(tabla, datos, output)
+        .tabla_server(tabla, if (tabla == "mercado") reactive(datos()[setdiff(names(datos()), c("Pedido", "Fecha"))])
+                      else datos, output)
         if (descargar) {
           output[[paste0(tabla, "_excel")]] <- renderUI({
             req(nrow(datos()))
@@ -696,70 +746,209 @@
       }), if (!is.null(cierre)) tags$p(tags$strong("Cierre financiero"), " · ", cierre),
       if (!length(fechas) && is.null(cierre)) .nota("Sin eventos financieros documentados.", "muted"))
     })
-    output$estado_mercado <- renderUI({
-      d <- mercado()
-      .nota_pie_crm(if (is.null(d)) "Sin registro histórico de mercado para el día de creación." else {
-        "Referencia diaria del mercado en la fecha de creación. El historial no certifica la cotización a la hora exacta."
-      })
-    })
-    indicadores_mercado <- reactive({
-      d <- mercado()
-      req(nrow(d %||% data.frame()))
-      claves <- c("TRM", "PrecioNY", "PrecioCarga", "Diferencial", "UGCRacafe", "UGCFNC")
-      valores <- d$Valor[match(claves, .IND_CLAVES_CANON)]
-      textos <- .FormatearIndicadores(valores, claves)
-      data.frame(etiqueta = unname(.IND_NOMBRES_CORTOS[claves]),
-        valor = ifelse(nzchar(textos), textos, "No disponible"),
-        icono = "chart-line", detalle = .formato_fecha_crm(d$Fecha[1L]))
-    })
-    output$kpis_mercado <- renderUI({
-      d <- indicadores_mercado()
-      racafeForms::racafeMetricGrid(lapply(seq_len(nrow(d)), function(i) {
-        .traza_caja(paste0("valor_mercado_", i), ns, d$etiqueta[i], d$icono[i], d$valor[i], d$detalle[i])
-      }), columns = 3L)
-    })
     if (.disponible_api("racafeModulos", "cajaValor_ui") && .disponible_api("racafeModulos", "cajaValor_server")) {
-      for (grupo in c("pedido", "mercado")) local({
-        fuente <- if (grupo == "pedido") indicadores_pedido else indicadores_mercado
-        prefijo <- paste0("valor_", grupo, "_")
-        for (i in seq_len(if (grupo == "pedido") 5L else 6L)) local({
-          fila <- i
-          racafeModulos::cajaValor_server(paste0(prefijo, fila), reactive(fuente()$valor[fila]),
-            formato = NULL, formatear = function(valor) tags$span(valor))
-        })
+      for (i in seq_len(5L)) local({
+        fila <- i
+        racafeModulos::cajaValor_server(paste0("valor_pedido_", fila), reactive(indicadores_pedido()$valor[fila]),
+          formato = NULL, formatear = function(valor) tags$span(valor))
       })
     }
-    output$controles_mercado <- renderUI({
-      req(identical(input$pestana, "mercado"), is.data.frame(historico()), !is.na(ficha()$pedido$fecha_creacion))
-      racafeForms::racafeFormRow(
-        racafeForms::racafeInputSelect(ns("indicador"), "Indicador", setNames(.IND_CLAVES_CANON, .IND_NOMBRES_CORTOS),
-                                      selected = "TRM", uppercase = FALSE),
-        racafeForms::racafeInputSelect(ns("ventana"), "Ventana histórica",
-                                      c("15 días" = "15", "30 días" = "30", "60 días" = "60", "90 días" = "90"),
-                                      selected = "30"), columns = 2L)
+    output$tablero_mercado <- renderUI({
+      if (!nzchar(input$pedido %||% "") || !input$pedido %in% operativo()$pedidos$pedido_id) {
+        return(.nota("Seleccione un pedido para consultar su mercado.", "muted"))
+      }
+      p <- ficha()$pedido
+      clave_ui <- paste(as.character(charToRaw(enc2utf8(p$pedido_id))), collapse = "")
+      tiene_plot <- requireNamespace("plotly", quietly = TRUE)
+      div(class = "crm-mercado-pedido",
+        div(class = "d-flex justify-content-between flex-wrap",
+          tags$h5("Mercado al crear el pedido"),
+          tags$small(paste(.traza_fechas(p$fecha_creacion), "· Pedido", p$PdcCod))),
+        uiOutput(ns("kpis_mercado")), uiOutput(ns("contexto_mercado")),
+        div(class = "crm-mercado-pedido-grid crm-mercado-pedido-dos",
+          racafeForms::racafePanel(title = "Offer List al crear el pedido", padding = "compact",
+            .nota_pie_crm("Conexión con Offer List pendiente.")),
+          racafeForms::racafePanel(title = "Comportamiento histórico", padding = "compact",
+            racafeForms::racafeFormRow(
+              racafeForms::racafeInputSelect(ns("indicador"), "Indicador",
+                setNames(.IND_CLAVES_CANON, .IND_NOMBRES_CORTOS), selected = "TRM", uppercase = FALSE, empty = FALSE),
+              racafeForms::racafeInputSelect(ns("ventana"), "Ventana histórica",
+                setNames(c("7", "15", "30", "60", "90", "180", "365"), paste(c(7, 15, 30, 60, 90, 180, 365), "días")),
+                selected = "30", empty = FALSE), columns = 2L),
+            racafeForms::racafeFormRow(
+              racafeForms::racafeInputSelect(ns("periodo_mercado"), "Período",
+                c("Alrededor de la creación" = "ambos", "Anterior" = "antes", "Posterior" = "despues"),
+                selected = "ambos", uppercase = FALSE, empty = FALSE),
+              racafeForms::racafeInputSwitch(ns("promedio_mercado"), "Mostrar promedio", value = FALSE),
+              racafeForms::racafeInputSwitch(ns("bandas_mercado"), "Mostrar percentiles 25–75", value = FALSE),
+              columns = 3L),
+            uiOutput(ns("estadisticas_mercado")),
+            if (tiene_plot) plotly::plotlyOutput(ns("historico"), height = "275px"))),
+        .traza_mercado_colapsable(ns(paste0("estadisticas_", clave_ui)), "Contexto estadístico del mercado",
+          if (requireNamespace("ggplot2", quietly = TRUE)) plotOutput(ns("cajas_mercado"), height = "290px"),
+          .nota_pie_crm("Las distribuciones y el percentil se calculan con observaciones anteriores al pedido.")),
+        .traza_mercado_colapsable(ns(paste0("indicadores_", clave_ui)), "Detalle completo de indicadores de mercado",
+          if (requireNamespace("writexl", quietly = TRUE)) {
+            div(class = "text-right", racafeForms::racafeButtonDownload(ns("mercado_excel"), "Excel", size = "xs"))
+          },
+          if (.disponible_api("racafeModulos", "TablaVancouverUI")) {
+            racafeModulos::TablaVancouverUI(ns("mercado"), descargable = FALSE)
+          } else .tabla_ui(ns("mercado"))),
+        .traza_mercado_colapsable(ns(paste0("oferta_", clave_ui)), "Detalle completo del Offer List",
+          .nota_pie_crm("Disponible cuando se conecte el histórico de ofertas."))
+      )
+    })
+    ventana_mercado <- reactive(as.integer(input$ventana %||% "30"))
+    estadisticas <- reactive({
+      req(identical(input$pestana, "mercado"))
+      dias <- ventana_mercado()
+      req(dias %in% c(7, 15, 30, 60, 90, 180, 365))
+      serie <- historico()
+      fecha <- ficha()$pedido$fecha_creacion
+      setNames(lapply(.IND_CLAVES_CANON, function(clave) {
+        .traza_estadisticas_mercado(serie, fecha, dias, clave)
+      }), .IND_CLAVES_CANON)
+    })
+    for (clave in names(.traza_mercado_principales)) local({
+      indicador <- clave
+      observeEvent(input[[paste0("elegir_", indicador)]], {
+        shinyWidgets::updatePickerInput(session, "indicador", selected = indicador)
+      })
+      if (requireNamespace("plotly", quietly = TRUE)) {
+        output[[paste0("spark_", indicador)]] <- plotly::renderPlotly({
+          req(identical(input$pestana, "mercado"))
+          d <- historico()
+          fecha <- ficha()$pedido$fecha_creacion
+          filas <- which(d$FechaActualizacion >= fecha - 30 & d$FechaActualizacion <= fecha & is.finite(d[[indicador]]))
+          req(length(filas))
+          p <- plotly::plot_ly(x = d$FechaActualizacion[filas], y = d[[indicador]][filas], type = "scatter",
+                               mode = if (length(filas) == 1L) "markers" else "lines", hoverinfo = "skip",
+                               line = list(color = "#64748B", width = 1))
+          p <- plotly::layout(p, xaxis = list(visible = FALSE), yaxis = list(visible = FALSE),
+                              margin = list(l = 0, r = 0, t = 0, b = 0))
+          plotly::config(p, staticPlot = TRUE, displayModeBar = FALSE)
+        })
+      }
+    })
+    output$kpis_mercado <- renderUI({
+      req(identical(input$pestana, "mercado"))
+      fecha <- ficha()$pedido$fecha_creacion
+      div(class = "crm-mercado-pedido-grid crm-mercado-pedido-kpis", lapply(names(.traza_mercado_principales), function(k) {
+        e <- .traza_estadisticas_mercado(historico(), fecha, 30L, k)
+        div(
+          shiny::tagAppendAttributes(conditionalPanel(sprintf("(input.indicador || 'TRM') === '%s'", k),
+            ns = ns), class = "crm-mercado-pedido-activo"),
+          racafeForms::racafeCard(title = .traza_mercado_principales[[k]], icon = "chart-line",
+            id = ns(paste0("elegir_", k)), clickable = TRUE, padding = "compact",
+            tags$strong(class = "rf-metric-value", .traza_mercado_numero(e$actual)),
+            tags$small(class = "d-block text-muted", .IND_UNIDADES[[k]]),
+            tags$small(title = "Variación frente a la observación anterior",
+                       .traza_mercado_porcentaje(e$diferencia)),
+            if (length(e$previos) || is.finite(e$actual)) {
+              if (requireNamespace("plotly", quietly = TRUE)) plotly::plotlyOutput(ns(paste0("spark_", k)), height = "32px")
+            }))
+      }))
+    })
+    output$contexto_mercado <- renderUI({
+      d <- mercado()
+      valores <- setNames(d$Valor %||% numeric(), if (is.null(d)) character() else .IND_CLAVES_CANON)
+      valor <- function(k) valores[k]
+      grupos <- list("Mercado internacional" = c("TRM", "PrecioNY", "PrecioBolsa", "Diferencial"),
+        "Mercado nacional" = c("PrecioCarga", "PrecioFNC", "UGCRacafe", "UGCFNC"),
+        "Consumos y coproductos" = setdiff(.IND_CLAVES_CANON, names(.traza_mercado_principales)))
+      grupos[[3L]] <- setdiff(grupos[[3L]], c("PrecioBolsa", "PrecioFNC"))
+      comparar <- function(titulo, ks) {
+        x <- unname(valores[ks])
+        limite <- if (any(is.finite(x) & x > 0)) max(x[is.finite(x)]) else 1
+        div(tags$strong(titulo), lapply(seq_along(ks), function(i) {
+          v <- valor(ks[i])
+          tagList(tags$small(paste(c("Racafé", "FNC")[i], .traza_mercado_numero(v), .IND_UNIDADES[[ks[i]]])),
+            if (is.finite(v) && v >= 0) tags$progress(max = limite, value = v,
+              class = if (i == 2L) "crm-mercado-fnc", title = .IND_NOMBRES_CORTOS[[ks[i]]]))
+        }))
+      }
+      tagList(
+        div(class = "crm-mercado-pedido-grid crm-mercado-pedido-contexto",
+          lapply(names(grupos), function(titulo) {
+            racafeForms::racafeDetailSection(titulo, racafeForms::racafeInfoGrid(lapply(grupos[[titulo]], function(k) {
+              racafeForms::racafeInfoItem(.IND_NOMBRES_CORTOS[[k]], .traza_mercado_numero(valor(k)))
+            }), columns = 1L))
+          }),
+          racafeForms::racafePanel(title = "Comparaciones Racafé / FNC", padding = "compact",
+            comparar("Precio por carga", c("PrecioCarga", "PrecioFNC")),
+            comparar("Costo UGQ", c("UGCRacafe", "UGCFNC")),
+            tags$small("Diferencias pendientes de validar metodologías."))),
+        .nota_pie_crm(if (is.null(d)) "Sin registro de mercado para el día de creación." else {
+          "Valores históricos del día de creación. La hora exacta de cada cotización no está disponible."
+        }))
+    })
+    output$estadisticas_mercado <- renderUI({
+      e <- estadisticas()[[input$indicador %||% "TRM"]]
+      req(!is.null(e))
+      valores <- c("Valor al crear" = .traza_mercado_numero(e$actual),
+        "Media previa" = .traza_mercado_numero(e$promedio), "Mínimo" = .traza_mercado_numero(e$rango[1L]),
+        "Máximo" = .traza_mercado_numero(e$rango[5L]), "Percentil" = .traza_mercado_porcentaje(e$percentil),
+        "Variación previa" = .traza_mercado_porcentaje(e$diferencia))
+      racafeForms::racafeInfoGrid(lapply(names(valores), function(k) {
+        racafeForms::racafeInfoItem(k, valores[[k]])
+      }), columns = 3L)
     })
     if (requireNamespace("plotly", quietly = TRUE)) output$historico <- plotly::renderPlotly({
-      req(identical(input$pestana, "mercado"), input$indicador %in% .IND_CLAVES_CANON,
-          input$ventana %in% c("15", "30", "60", "90"))
+      k <- input$indicador %||% "TRM"
+      e <- estadisticas()[[k]]
+      req(!is.null(e))
       d <- historico()
       fecha <- ficha()$pedido$fecha_creacion
-      req(is.data.frame(d), "FechaActualizacion" %in% names(d), !is.na(fecha))
-      dias <- as.Date(d$FechaActualizacion, tz = "America/Bogota")
-      filas <- which(abs(as.numeric(dias - fecha)) <= as.integer(input$ventana))
-      valores <- vapply(filas, function(i) .ValorColumnaIndicador(d[i, , drop = FALSE], input$indicador), numeric(1))
-      serie <- unique(data.frame(Fecha = dias[filas], Valor = valores))
-      serie <- serie[is.finite(serie$Valor) & !duplicated(serie$Fecha) &
-                      !duplicated(serie$Fecha, fromLast = TRUE), , drop = FALSE]
-      serie <- serie[order(serie$Fecha), , drop = FALSE]
-      validate(need(nrow(serie), "Sin observaciones históricas verificables en esta ventana."))
-      nombre <- .IND_NOMBRES_CORTOS[[input$indicador]]
-      p <- plotly::plot_ly(serie, x = ~Fecha, y = ~Valor, type = "scatter", mode = "lines+markers",
-                           hovertemplate = .plotly_hover_crm("%{x|%d/%m/%Y}", nombre, "%{y:,.2f}"))
-      marca <- list(type = "line", x0 = as.character(fecha), x1 = as.character(fecha), y0 = 0, y1 = 1,
-                    xref = "x", yref = "paper", line = list(dash = "dot", color = "#DA291C"))
-      p <- plotly::layout(p, shapes = list(marca), xaxis = list(tickformat = "%d/%m/%Y"),
-                          yaxis = list(title = .IND_UNIDADES[[input$indicador]]))
+      dias <- ventana_mercado()
+      modo <- input$periodo_mercado %||% "ambos"
+      desde <- fecha - if (modo == "despues") 0 else dias
+      hasta <- fecha + if (modo == "antes") 0 else dias
+      filas <- which(d$FechaActualizacion >= desde & d$FechaActualizacion <= hasta & is.finite(d[[k]]))
+      validate(need(length(filas), "Sin observaciones históricas verificables en esta ventana."))
+      p <- plotly::plot_ly(x = d$FechaActualizacion[filas], y = d[[k]][filas], type = "scatter",
+                           mode = if (length(filas) > 1L) "lines" else "markers",
+                           line = list(color = "#25658A"),
+                           hovertemplate = .plotly_hover_crm("%{x|%d/%m/%Y}", .IND_NOMBRES_CORTOS[[k]], "%{y:,.2f}"))
+      if (is.finite(e$actual)) p <- plotly::add_markers(p, x = fecha, y = e$actual, inherit = FALSE,
+        marker = list(color = "#DA291C", size = 8), name = "Valor al crear", showlegend = FALSE,
+        hovertemplate = .plotly_hover_crm("%{x|%d/%m/%Y}", "Valor al crear", "%{y:,.2f}"))
+      zonas <- list(list(type = "line", x0 = fecha, x1 = fecha, y0 = 0, y1 = 1,
+                         xref = "x", yref = "paper", line = list(color = "#DA291C", dash = "dot")))
+      if (hasta > fecha) zonas <- c(zonas, list(list(type = "rect", x0 = fecha, x1 = hasta, y0 = 0, y1 = 1,
+        xref = "x", yref = "paper", layer = "below", fillcolor = "#F4F6F8", line = list(width = 0))))
+      if (isTRUE(input$promedio_mercado) && is.finite(e$promedio)) zonas <- c(zonas, list(list(
+        type = "line", xref = "paper", x0 = 0, x1 = 1, y0 = e$promedio, y1 = e$promedio,
+        line = list(dash = "dash", color = "#64748B"))))
+      if (isTRUE(input$bandas_mercado) && is.finite(e$rango[2L])) zonas <- c(zonas, list(list(
+        type = "rect", xref = "paper", x0 = 0, x1 = 1, y0 = e$rango[2L], y1 = e$rango[4L],
+        layer = "below", fillcolor = "rgba(100,116,139,.16)", line = list(width = 0))))
+      tema <- if (.disponible_api("racafeGraph", "tema_racafe_plotly")) racafeGraph::tema_racafe_plotly() else list()
+      opciones <- list(shapes = zonas, xaxis = list(tickformat = "%d/%m/%Y"), showlegend = FALSE,
+                       yaxis = list(title = .IND_UNIDADES[[k]]), margin = list(l = 50, r = 8, t = 10, b = 42))
+      p <- do.call(plotly::layout, c(list(p = p), utils::modifyList(tema, opciones)))
       plotly::config(p, displayModeBar = FALSE)
     })
+    if (requireNamespace("ggplot2", quietly = TRUE)) output$cajas_mercado <- renderPlot({
+      e <- estadisticas()[names(.traza_mercado_principales)]
+      serie <- do.call(rbind, lapply(names(e), function(k) {
+        v <- e[[k]]
+        if (!length(v$previos)) return(NULL)
+        data.frame(indicador = .traza_mercado_principales[[k]], valor = v$previos,
+          etiqueta = paste(.traza_mercado_principales[[k]], .IND_UNIDADES[[k]],
+                           "· Percentil", .traza_mercado_porcentaje(v$percentil)),
+          actual = v$actual)
+      }))
+      validate(need(nrow(serie %||% data.frame()), "Sin observaciones anteriores para el contexto estadístico."))
+      ggplot2::ggplot(serie, ggplot2::aes(x = valor, y = 0)) +
+        ggplot2::geom_boxplot(orientation = "y", coef = Inf, fill = "#E4E9EF") +
+        ggplot2::geom_point(data = unique(serie[is.finite(serie$actual), c("etiqueta", "actual")]),
+                            ggplot2::aes(x = actual, y = 0), color = "#DA291C", size = 2) +
+        ggplot2::facet_wrap(~etiqueta, scales = "free_x", ncol = 3) +
+        ggplot2::theme_minimal() + ggplot2::theme(axis.text.y = ggplot2::element_blank(),
+          axis.title = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank())
+    })
+    if (requireNamespace("writexl", quietly = TRUE)) output$mercado_excel <- downloadHandler(
+      filename = function() paste0("pedido-", ficha()$pedido$PdcCod, "-mercado.xlsx"),
+      content = function(path) writexl::write_xlsx(mercado() %||% data.frame(), path = path))
   })
 }
