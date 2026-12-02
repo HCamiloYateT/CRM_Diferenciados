@@ -1,7 +1,7 @@
 # Trazabilidad por compañía y pedido ----
 
 .traza_etapas <- list(
-  cierre = list(titulo = "Cierre financiero", tablas = c(margen = "Margen en PyG", cierres_financieros_ref = "Referencias de cierre"),
+  cierre = list(titulo = "Cierre financiero", tablas = c(margen = "PyG por lote y factura", cierres_financieros_ref = "Referencias de cierre"),
                 nota = "La referencia identifica el cierre asociado al lote. La fecha efectiva está pendiente de fuente.")
 )
 
@@ -475,7 +475,18 @@
     })
 
     tablas <- list(
-      margen = pyg,
+      margen = reactive({
+        d <- pyg()
+        nombres <- c(sucursal = "Sucursal", lote = "Lote", factura = "Factura", fecha = "Fecha de factura",
+          kilos_pyg = "Kilos en PyG", tasa_factura = "Tasa factura (COP/USD)", ingresos_cop = "Ingresos (COP)",
+          COSTO_VENTAS_COMER = "Costo de ventas (COP)", gastos_comerciales_cop = "Gastos comerciales (COP)",
+          gastos_financieros_cop = "Gastos financieros y administrativos (COP)", costos_cop = "Costos y gastos (COP)",
+          mnfcc_calculado_cop = "MNFCC calculado (COP)",
+          MNFCC = "MNFCC reportado (COP)", diferencia_mnfcc_cop = "Diferencia (COP)",
+          mcff_centavos_usd_lb = "MCFF (US¢/lb)", observacion_pyg = "Observación del PyG")
+        campos <- intersect(names(nombres), names(d))
+        stats::setNames(d[campos], unname(nombres[campos]))
+      }),
       cuadro_embarques = embarques,
       cierres_financieros_ref = reactive(.traza_columnas(ciclo("cierres_financieros_ref"),
         c("prefijo", "factura", "sucursal", "lote", "numero_cierre", "anio_cierre")))
@@ -518,6 +529,12 @@
     financiera <- reactive({
       d <- pyg()
       if (nrow(d)) .dp_suma(d$MNFCC) else NA_real_
+    })
+    mcff <- reactive({
+      d <- pyg()
+      if (!nrow(d) || !all(c("mnfcc_usd", "libras_pyg") %in% names(d))) return(NA_real_)
+      if (any(!is.finite(d$mnfcc_usd)) || any(!is.finite(d$libras_pyg))) return(NA_real_)
+      100 * sum(d$mnfcc_usd) / sum(d$libras_pyg)
     })
     cierre_con_margen <- reactive(any(is.finite(pyg()$MNFCC %||% numeric())))
     cantidades <- reactive({
@@ -670,6 +687,7 @@
           "Moneda de negociación" = .traza_campo(p, "moneda"),
           "Diferencial" = .traza_campo(p, "diferencial_venta"), "Posición de bolsa" = .traza_campo(p, "PdcLotNyc"),
           "Facturación" = pasos()$description[6L], "Margen en PyG" = margen,
+          "MCFF" = if (is.finite(mcff())) paste(.formato_cantidad(round(mcff(), 2)), "US¢/lb"),
           "Año de cierre referenciado" = .traza_campo(ciclo("cierres_financieros_ref"), "anio_cierre"))
       )
       panel <- racafeForms::racafePanel(padding = "compact",
@@ -713,13 +731,43 @@
     })
     output$margen_total <- renderUI({
       d <- pyg()
-      monto <- if (nrow(d)) .dp_suma(d$MNFCC) else NA_real_
-      if (is.finite(monto)) {
-        return(.nota_pie_crm(paste("Margen financiero en PyG ·", .formato_moneda_crm(monto), "COP")))
-      }
       fuente <- .tabla_fuente(publicaciones(), "margenes")
-      .nota_pie_crm(if (is.null(fuente)) "El corte actual no incluye el PyG por lote." else
-        "Este pedido no tiene un margen financiero verificable en el PyG del corte actual.")
+      if (!nrow(d)) {
+        return(.nota_pie_crm(if (is.null(fuente)) "El corte actual no incluye el PyG por lote." else
+          "El PyG publicado no contiene lotes vinculados a este pedido."))
+      }
+      total <- function(campo) {
+        x <- .dp_col(d, campo)
+        if (is.numeric(x) && length(x) && all(is.finite(x))) sum(x) else NA_real_
+      }
+      pesos <- function(campo) {
+        monto <- total(campo)
+        if (is.finite(monto)) paste(.formato_moneda_crm(round(monto, 2)), "COP")
+      }
+      desglose <- racafeShiny::racafeDetailColumns(list(
+        Ingresos = list("Facturación comercial" = pesos("VR_FACTURA_COMER"),
+                        "Llamados de margen" = pesos("LLAM_MARG_COMER"), "Ingresos netos" = pesos("ingresos_cop")),
+        "Costos y gastos" = list("Costo de ventas" = pesos("COSTO_VENTAS_COMER"),
+          "Gastos comerciales" = pesos("gastos_comerciales_cop"),
+          "Gastos financieros y de administración" = pesos("gastos_financieros_cop"), Total = pesos("costos_cop")),
+        "Resultado del pedido" = list("MNFCC calculado" = pesos("mnfcc_calculado_cop"),
+          "MNFCC reportado" = pesos("MNFCC"), "Diferencia frente al PyG" = pesos("diferencia_mnfcc_cop"),
+          "MCFF" = if (is.finite(mcff())) paste(.formato_cantidad(round(mcff(), 2)), "US¢/lb"))),
+        c("coins", "receipt", "chart-line"))
+      procedencia <- publicaciones()$operacional$manifiesto$procedencia
+      origen <- unname(procedencia$fuentes["PYG"])
+      tagList(desglose, .nota_pie_crm(c(
+        if (length(origen) && !is.na(origen)) {
+          paste("Fuente", origen, if (inherits(procedencia$corte, "Date")) {
+            paste("· Corte", .formato_fecha_crm(procedencia$corte))
+          })
+        },
+        "El MNFCC calculado resta los costos y gastos a los ingresos netos.",
+        "El MCFF convierte el MNFCC reportado de cada lote con su tasa de factura y divide por el peso total en libras.",
+        if (!"ingresos_cop" %in% names(d)) "El corte actual solo contiene el margen reportado. El desglose requiere un nuevo corte.",
+        if (any(grepl("anulad", .dp_col(d, "observacion_pyg"), ignore.case = TRUE))) {
+          "El PyG registra anulaciones posteriores. Consulte las observaciones por lote y el período del corte."
+        })))
     })
     output$cronologia <- renderUI({
       pedido <- ficha()$pedido
