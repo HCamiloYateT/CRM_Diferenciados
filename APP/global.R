@@ -76,7 +76,13 @@ for (.archivo in c("config/vistas.R", "compartido/componentes.R", "datos/publica
   .incluir_recurso("Styles/crm-nacional.css", shiny::includeCSS),
   .incluir_recurso("Styles/crm-diferenciados.css", shiny::includeCSS,
     origen = .url_compartido_pedidos, local = .banderas_locales),
-  .incluir_recurso("Scripts/crm-diferenciados.js", shiny::includeScript)
+  .incluir_recurso("Scripts/crm-diferenciados.js", shiny::includeScript),
+  lapply(c("Styles/composicion-lineas.css", "Scripts/controles-colapsables.js"), function(recurso) {
+    incluir <- if (endsWith(recurso, ".css")) shiny::includeCSS else shiny::includeScript
+    local <- nzchar(.compartido_local) && file.exists(file.path(.compartido_local, recurso))
+    .incluir_recurso(recurso, incluir, origen = paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
+      "ccc7c5fea23522cbfe7593ad6560ed9efcf7c6db"), local = local)
+  })
 ))
 
 # Interfaz ----
