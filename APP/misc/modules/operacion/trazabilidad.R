@@ -26,16 +26,6 @@
   stats::setNames(salida, nombres)
 }
 
-.traza_bloques_compactos <- function(bloques, titulos, iconos, clase) {
-  div(class = paste("crm-pedido-bloques", clase), lapply(seq_along(bloques), function(i) {
-    campos <- bloques[[i]]
-    tags$section(tags$h6(icon(iconos[i]), titulos[i]),
-      racafeForms::racafeInfoGrid(lapply(names(campos), function(etiqueta) {
-        racafeForms::racafeInfoItem(etiqueta, campos[[etiqueta]])
-      }), columns = 1L))
-  }))
-}
-
 .traza_tabla_ui <- function(id) {
   if (.disponible_api("racafeModulos", "TablaVancouverUI")) {
     return(racafeModulos::TablaVancouverUI(id, descargable = requireNamespace("writexl", quietly = TRUE)))
@@ -50,7 +40,7 @@
         .selector_clientes(ns("pedido"), "Pedido", placeholder = "Buscar por pedido o cliente")),
     uiOutput(ns("ficha")),
     do.call(bs4Dash::tabsetPanel, c(list(id = ns("pestana")), list(
-      tabPanel("Líneas de embarque", value = "lineas", div(class = "crm-lineas",
+      tabPanel("Líneas de embarque", value = "lineas", div(
         shiny::tagAppendChildren(uiOutput(ns("composicion_lineas")),
           if (.disponible_api("racafeShiny", "racafePreloader")) {
             racafeShiny::racafePreloader("calculando", "Preparando composición…", show_logo = FALSE)$html
@@ -199,90 +189,43 @@
   list(datos = datos, kg = total_kg, sacos = total_sacos)
 }
 
-.traza_colores_lineas <- function(n) {
-  rep_len(c("#DA291C", "#64748B", "#9E2527", "#38485C", "#8D5354", "#56646B"), n)
-}
-
-.traza_tarjetas_lineas <- function(composicion, ids, ns, colapsable) {
+.traza_tarjetas_lineas <- function(composicion, id, descarga = NULL) {
   d <- composicion$datos
   if (!nrow(d)) return(.nota("El pedido no tiene líneas visibles.", "muted"))
-  colores <- .traza_colores_lineas(nrow(d))
-  etiquetas <- unlist(.traza_atributos_linea, use.names = FALSE)
-  names(etiquetas) <- unlist(lapply(.traza_atributos_linea, names), use.names = FALSE)
-  visibles <- setdiff(intersect(names(etiquetas), names(d)),
-    c("MrcNom", "MCNom", "kg", "sacos_70", "participacion"))
+  visibles <- intersect(unlist(lapply(.traza_atributos_linea, names)), names(d))
   particulares <- vapply(d[visibles], function(x) length(unique(x)) > 1L, logical(1))
-  visibles <- union(c("LinProCod", "LinProNom", "preparacion", "calidad", "cantidad", "unidad_presentacion", "factor_kg"),
-                    visibles[particulares])
-  detalle <- function(i) {
+  visibles <- setdiff(union(c("LinProCod", "LinProNom", "preparacion", "calidad", "cantidad",
+                            "unidad_presentacion", "factor_kg"), visibles[particulares]),
+                     c("MrcNom", "MCNom", "kg", "sacos_70", "participacion"))
+  items <- lapply(seq_len(nrow(d)), function(i) {
     fila <- d[i, , drop = FALSE]
-    campos <- visibles[vapply(visibles, function(campo) {
-      valor <- fila[[campo]]
-      if (campo == "cantidad" && isTRUE(all.equal(valor, fila$sacos_70))) return(FALSE)
-      campo == "preparacion" || (length(valor) && !is.na(valor) && nzchar(trimws(as.character(valor))))
-    }, logical(1))]
-    div(class = "crm-lineas-cuerpo", lapply(campos, function(campo) {
-      valor <- .traza_formato_linea(fila[[campo]], campo)
-      racafeForms::racafeInfoItem(etiquetas[[campo]], if (valor == "—") "No disponible" else valor)
-    }))
-  }
-  cuantificar <- function(sacos, kilos, porcentaje, barra = FALSE) {
-    tagList(
-      div(tags$strong(.traza_formato_linea(sacos, "sacos_70")), tags$small("Sacos")),
-      div(tags$strong(.traza_formato_linea(kilos, "kg")), tags$small("kg netos")),
-      div(tags$strong(.traza_formato_linea(porcentaje, "participacion")),
-          if (barra && is.finite(porcentaje)) tags$progress(max = 1, value = porcentaje, title = "Participación")))
-  }
-  segmentos <- which(is.finite(d$participacion) & d$participacion > 0)
-  tagList(
-    div(class = "crm-lineas-toolbar",
-        div(tags$h5("Composición del pedido"), tags$small(paste(nrow(d), "líneas de embarque"))),
-        div(class = "crm-lineas-resumen",
-            tags$strong(paste(.traza_formato_linea(composicion$sacos, "sacos_70"), "sacos")),
-            tags$small(paste(.traza_formato_linea(composicion$kg, "kg"), "kg netos")))),
-    if (length(segmentos)) div(class = "crm-lineas-barra", lapply(segmentos, function(i) {
-      porcentaje <- .traza_formato_linea(d$participacion[i], "participacion")
-      fila <- d[i, , drop = FALSE]
-      ayuda <- paste("Línea", d$PdcLin[i], "·", .traza_campo(fila, "MrcNom"), "·",
-        .traza_campo(fila, "MCNom"), "·", .traza_formato_linea(d$sacos_70[i], "sacos_70"), "sacos de 70 kg ·",
-        .traza_formato_linea(d$kg[i], "kg"), "kg ·", porcentaje)
-      tags$button(type = "button", class = "crm-lineas-segmento", title = ayuda, `aria-label` = ayuda,
-        `aria-controls` = ns(ids[i]), `aria-expanded` = "false", `data-racafe-colapsable` = ns(ids[i]),
-        `data-racafe-peso` = d$participacion[i], `data-racafe-color` = colores[i],
-        if (d$participacion[i] >= 0.08) porcentaje)
-    })) else .nota_pie_crm("Participación sin información para este pedido."),
-    tags$ul(class = "crm-lineas-leyenda", lapply(seq_len(nrow(d)), function(i) {
-      tags$li(tags$span(class = "crm-lineas-muestra", `data-racafe-color` = colores[i]),
-              .traza_campo(d[i, , drop = FALSE], "MrcNom"))
-    })),
-    div(class = "crm-lineas-toolbar crm-lineas-separador", tags$h6("Líneas de embarque"),
-      div(class = "crm-lineas-acciones",
-        if (requireNamespace("writexl", quietly = TRUE)) {
-          racafeForms::racafeButtonDownload(ns("lineas_completas"), "Excel", size = "xs")
-        },
-        tags$button(type = "button", class = "crm-lineas-toggle", `aria-controls` = ns("tarjetas_lineas"),
-          `aria-expanded` = "false", `data-racafe-colapsables` = ns("tarjetas_lineas"),
-          icon("angles-down"), tags$span(`data-racafe-etiqueta` = "", "Expandir todo")))),
-    div(id = ns("tarjetas_lineas"), class = "crm-lineas", lapply(seq_len(nrow(d)), function(i) {
-      fila <- d[i, , drop = FALSE]
-      p <- d$participacion[i]
-      cabecera <- div(class = "crm-lineas-cabecera",
-        div(tags$strong(.traza_campo(fila, "MrcNom")),
-            tags$small(paste(unique(c(.traza_campo(fila, "MCNom"), .traza_campo(fila, "LinProNom"))), collapse = " · "))),
-        cuantificar(d$sacos_70[i], d$kg[i], p, barra = TRUE))
-      numero <- as.character(d$PdcLin[i])
-      if (grepl("^[0-9]$", numero)) numero <- paste0("0", numero)
-      cuerpo <- detalle(i)
-      tarjeta <- if (colapsable) {
-        racafeShiny::racafeCollapsible(ns(ids[i]), numero, open = FALSE, cuerpo, color = colores[i],
-                                      class = "crm-lineas-tarjeta", header_badge = cabecera)
-      } else tags$details(id = ns(ids[i]), class = "crm-lineas-tarjeta",
-                          tags$summary(tags$span(numero), cabecera), cuerpo)
-      shiny::tagAppendAttributes(tarjeta, `data-racafe-color` = colores[i])
-    })),
-    div(class = "crm-lineas-total", div(tags$strong("Total del pedido"), tags$small(paste(nrow(d), "líneas de embarque"))),
-        cuantificar(composicion$sacos, composicion$kg, if (length(segmentos)) 1 else NA_real_))
-  )
+    secciones <- lapply(.traza_atributos_linea, function(dimension) {
+      campos <- intersect(names(dimension), visibles)
+      if (isTRUE(all.equal(fila$cantidad, fila$sacos_70))) campos <- setdiff(campos, "cantidad")
+      campos <- campos[vapply(campos, function(campo) {
+        valor <- fila[[campo]]
+        campo == "preparacion" || (length(valor) && !is.na(valor) && nzchar(trimws(as.character(valor))))
+      }, logical(1))]
+      stats::setNames(lapply(campos, function(campo) {
+        if (!campo %in% c("valor", "precio_negociado")) return(fila[[campo]])
+        moneda <- .dp_col(fila, "moneda")
+        if (is.na(moneda) || !nzchar(moneda)) moneda <- NULL
+        monto <- suppressWarnings(as.numeric(fila[[campo]]))
+        racafeShiny::racafeDetailValue(monto, "currency", currency = moneda)
+      }), unname(dimension[campos]))
+    })
+    secciones <- Filter(length, secciones)
+    iconos <- stats::setNames(c("coffee", "boxes", "coins", "ship"), names(.traza_atributos_linea))
+    numero <- as.character(fila$PdcLin)
+    racafeShiny::racafeCollapsibleListItem(numero, .traza_campo(fila, "MrcNom"),
+      racafeShiny::racafeDetailColumns(secciones, iconos), marker = numero, color_key = numero,
+      subtitle = paste(unique(c(.traza_campo(fila, "MCNom"), .traza_campo(fila, "LinProNom"))), collapse = " · "),
+      metrics = c("Sacos" = fila$sacos_70, "kg netos" = fila$kg))
+  })
+  racafeShiny::racafeCompositionList(id, items, d$sacos_70, "Líneas de embarque", download = descarga,
+    totals = c("Sacos" = composicion$sacos, "kg netos" = composicion$kg),
+    total_title = "Total del pedido", total_subtitle = paste(nrow(d), "líneas de embarque"),
+    overview_title = "Composición del pedido")
 }
 
 .traza_mercado_principales <- c(TRM = "TRM", PrecioNY = "Precio NYC", PrecioCarga = "Precio por carga",
@@ -462,17 +405,15 @@
       rbind(tabla, total)
     })
     composicion <- reactive(.traza_composicion(lineas(), kg()))
-    ids_lineas <- reactive({
-      clave <- paste(as.character(charToRaw(enc2utf8(ficha()$pedido$pedido_id))), collapse = "")
-      paste0("embarque_", clave, "_", seq_len(nrow(lineas())))[seq_len(nrow(lineas()))]
-    })
-    colapsable <- .disponible_api("racafeShiny", "racafeCollapsible") &&
-      "header_badge" %in% names(formals(racafeShiny::racafeCollapsible))
     output$composicion_lineas <- renderUI({
       if (!nzchar(input$pedido %||% "") || !input$pedido %in% operativo()$pedidos$pedido_id) {
         return(.nota("Seleccione un pedido para consultar su composición.", "muted"))
       }
-      .traza_tarjetas_lineas(composicion(), ids_lineas(), ns, colapsable)
+      clave <- paste(as.character(charToRaw(enc2utf8(ficha()$pedido$pedido_id))), collapse = "")
+      descarga <- if (requireNamespace("writexl", quietly = TRUE)) {
+        racafeForms::racafeButtonDownload(ns("lineas_completas"), "Excel", size = "xs")
+      }
+      .traza_tarjetas_lineas(composicion(), ns(paste0("lineas_", clave)), descarga)
     })
     if (requireNamespace("writexl", quietly = TRUE)) output$lineas_completas <- downloadHandler(
       filename = function() paste0("pedido-", ficha()$pedido$PdcCod, "-lineas.xlsx"),
@@ -722,13 +663,7 @@
           .traza_caja(paste0("valor_pedido_", i), ns, indicadores$etiqueta[i], indicadores$icono[i],
                       indicadores$valor[i], indicadores$detalle[i])
         })),
-        div(class = "crm-pedido-bloques", lapply(seq_along(bloques), function(i) {
-          campos <- bloques[[i]]
-          simbolos <- c("briefcase", "coffee", "ship", "industry", "coins")
-          tags$section(tags$h6(icon(simbolos[i]), names(bloques)[i]), racafeForms::racafeInfoGrid(lapply(names(campos), function(etiqueta) {
-            racafeForms::racafeInfoItem(etiqueta, campos[[etiqueta]])
-          }), columns = 1L))
-        })),
+        racafeShiny::racafeDetailColumns(bloques, c("briefcase", "coffee", "ship", "industry", "coins")),
         tags$section(class = "crm-pedido-seccion", tags$h6("Avance comercial y operativo"), uiOutput(ns("avance"))),
         tags$section(class = "crm-pedido-seccion",
           div(class = "d-flex justify-content-between flex-wrap", tags$h6("Conciliación de cantidades"),
@@ -808,7 +743,6 @@
       r <- resumen_lotes()
       tabla <- r$resumen
       clave <- paste(as.character(charToRaw(enc2utf8(ficha()$pedido$pedido_id))), collapse = "")
-      panel <- ns("tarjetas_lotes")
       suma <- function(n) {
         valores <- tabla[[n]]
         if (any(is.finite(valores))) sum(valores[is.finite(valores)]) else NA_real_
@@ -818,12 +752,8 @@
       fechas <- c("fecha_asignacion", "fecha_produccion", "fecha_despacho")
       titulo <- paste(nrow(tabla), "lotes ·", length(unique(tabla$sucursal)), "sucursales ·",
                       length(unique(d$PdcLin)), "líneas de embarque")
-      cantidades_ui <- function(x) {
-        rotulos <- c("Sacos asignados", "Sacos producidos", "Sacos en registros de despacho")
-        div(class = "crm-lotes-cantidades", lapply(seq_along(x), function(j) {
-          div(tags$strong(mostrar(x[j])), tags$small(class = "d-block text-muted", rotulos[j]))
-        }))
-      }
+      rotulos <- c("Asignados", "Producidos", "Despacho reg.")
+      medidas <- c("asignados", "producidos", "despacho_registrado")
       detalle <- function(filas, resumen, li) {
         dias_entre <- function(inicio, fin) {
           if (!length(inicio) || !length(fin)) return(NA_character_)
@@ -861,7 +791,7 @@
               any(filas$fecha_produccion < filas$fecha_asignacion, na.rm = TRUE) ||
               any(filas$fecha_despacho < filas$fecha_produccion, na.rm = TRUE)) "Revisar secuencia de fechas")
         tagList(
-          .traza_bloques_compactos(atributos, etapas, c("boxes", "industry", "truck"), "crm-lotes-etapas"),
+          racafeShiny::racafeDetailColumns(stats::setNames(atributos, etapas), c("boxes", "industry", "truck")),
           if (length(alertas)) div(class = "d-flex flex-wrap", lapply(alertas, racafeForms::racafeStatusBadge)),
           if (.disponible_api("racafeShiny", "racafeTableVancouver")) {
             registros <- setdiff(names(filas), c("pedido_id", "registro_id", "sucursal"))
@@ -873,65 +803,43 @@
             })
           })
       }
-      div(class = "crm-lineas crm-lotes",
-        div(class = "crm-lineas-toolbar", div(tags$h5("Lotes del pedido"), tags$small(titulo)),
-          if (nrow(tabla)) tags$button(type = "button", class = "crm-lineas-toggle",
-            `aria-controls` = panel, `aria-expanded` = "false", `data-racafe-colapsables` = panel,
-            icon("angles-down"), tags$span(`data-racafe-etiqueta` = "", "Expandir todo"))),
+      items <- lapply(seq_len(nrow(tabla)), function(i) {
+        lote <- tabla[i, , drop = FALSE]
+        filas <- d[r$grupos[[i]], , drop = FALSE]
+        li <- lineas()[lineas()$PdcLin %in% filas$PdcLin, , drop = FALSE]
+        lineas_lote <- unique(stats::na.omit(as.character(filas$PdcLin)))
+        linea <- if (length(lineas_lote)) lineas_lote[1L] else NULL
+        avance <- vapply(fechas, function(f) .traza_fechas(filas[[f]]), character(1))
+        q <- unlist(lote[c("asignados", "producidos", "despacho_pedido")], use.names = FALSE)
+        estados <- ifelse(avance != "Sin información" & is.finite(q), "completed", "pending")
+        parcial <- which(seq_along(q) > 1L & is.finite(q) & is.finite(q[1L]) & q < q[1L])
+        if (length(parcial)) {
+          estados[parcial] <- "pending"
+          estados[parcial[1L]] <- "current"
+          avance[parcial] <- paste("Parcial ·", avance[parcial])
+        }
+        pasos_lote <- data.frame(id = c("asignacion", "produccion", "despacho"), title = etapas,
+          status = estados, description = avance,
+          icon = ifelse(estados == "completed", "✓", ifelse(seq_along(q) %in% parcial, "◐", "?")))
+        id <- paste(as.character(charToRaw(enc2utf8(names(r$grupos)[i]))), collapse = "")
+        racafeShiny::racafeCollapsibleListItem(id, paste("Lote", lote$lote), detalle(filas, lote, li),
+          subtitle = .traza_campo(li, "MrcNom"), description = paste("Línea", lote$lineas, "·", lote$nombre_sucursal),
+          marker = linea, color_key = linea %||% id, steps = pasos_lote,
+          metrics = stats::setNames(unlist(lote[medidas], use.names = FALSE), rotulos))
+      })
+      descarga <- if (requireNamespace("writexl", quietly = TRUE)) {
+        racafeForms::racafeButtonDownload(ns("lotes_excel"), "Excel", size = "xs")
+      }
+      tagList(
+        racafeShiny::racafeProcessList(ns(paste0("lotes_", clave)), items, "Lotes del pedido",
+          subtitle = titulo, download = descarga, total_title = "Total",
+          totals = if (nrow(tabla)) stats::setNames(vapply(medidas, suma, numeric(1)), rotulos)),
         if (!nrow(tabla)) .nota("Sin lotes operativos identificados para el pedido.", "muted"),
-        div(id = panel, class = "crm-lineas", lapply(seq_len(nrow(tabla)), function(i) {
-          lote <- tabla[i, , drop = FALSE]
-          filas <- d[r$grupos[[i]], , drop = FALSE]
-          li <- lineas()[lineas()$PdcLin %in% filas$PdcLin, , drop = FALSE]
-          color <- .traza_colores_lineas(nrow(lineas()))[match(filas$PdcLin[1L], lineas()$PdcLin)]
-          color <- if (length(color) && !is.na(color)) color else "#64748B"
-          paso_id <- ns(paste0("lote_pasos_", clave, "_", i))
-          avance <- vapply(fechas, function(f) .traza_fechas(filas[[f]]), character(1))
-          q <- unlist(lote[c("asignados", "producidos", "despacho_pedido")], use.names = FALSE)
-          estados <- ifelse(avance != "Sin información" & is.finite(q), "completed", "pending")
-          parcial <- which(seq_along(q) > 1L & is.finite(q) & is.finite(q[1L]) & q < q[1L])
-          if (length(parcial)) {
-            estados[parcial] <- "pending"
-            estados[parcial[1L]] <- "current"
-            avance[parcial] <- paste("Parcial ·", avance[parcial])
-          }
-          pasos_lote <- data.frame(id = c("asignacion", "produccion", "despacho"), title = etapas,
-            status = estados, description = avance,
-            icon = ifelse(estados == "completed", "✓", ifelse(seq_along(q) %in% parcial, "◐", "?")))
-          stepper <- if (.disponible_api("racafeShiny", "racafeStepper")) {
-            racafeShiny::racafeStepper(paso_id, pasos_lote, selectable = FALSE, showProgress = FALSE, showPercent = FALSE)
-          } else tags$ol(class = "crm-pedido-pasos crm-lotes-pasos",
-            lapply(seq_along(etapas), function(j) {
-              tags$li(class = paste0("crm-pedido-paso-", estados[j]),
-                tags$span(class = "crm-pedido-paso-marca", pasos_lote$icon[j]),
-                tags$strong(etapas[j]), tags$small(avance[j]))
-            }))
-          cabecera <- div(class = "crm-lotes-cabecera",
-            div(tags$strong(paste("Lote", lote$lote)),
-                tags$small(class = "d-block", paste("Línea", lote$lineas, "· Sucursal",
-                  lote$nombre_sucursal)),
-                tags$strong(.traza_campo(li, "MrcNom")),
-                tags$small(class = "d-block", paste(.traza_campo(li, "MCNom"), .traza_campo(li, "LinProNom"), sep = " · "))),
-            stepper, cantidades_ui(c(lote$asignados, lote$producidos, lote$despacho_registrado)))
-          id <- ns(paste0("lote_", clave, "_", i))
-          cuerpo <- detalle(filas, lote, li)
-          tarjeta <- if (colapsable) {
-            racafeShiny::racafeCollapsible(id, as.character(i), open = FALSE, cuerpo,
-              color = color, class = "crm-lineas-tarjeta", header_badge = cabecera)
-          } else tags$details(id = id, class = "crm-lineas-tarjeta", tags$summary(tags$span(i), cabecera), cuerpo)
-          shiny::tagAppendAttributes(tarjeta, `data-racafe-color` = color)
-        })),
-        if (nrow(tabla)) div(class = "crm-lineas-total crm-lotes-total",
-          tags$strong(paste("Total ·", nrow(tabla), "lotes ·", length(unique(tabla$sucursal)), "sucursales")),
-          cantidades_ui(vapply(c("asignados", "producidos", "despacho_registrado"), suma, numeric(1)))),
         if (sum(lengths(r$grupos)) < nrow(d)) {
           .nota_pie_crm("Los movimientos sin sucursal o lote identificable están disponibles en el detalle completo.")
         },
         .nota_pie_crm("El peso registrado en despacho corresponde al registro del lote. Puede diferir de los sacos atribuidos al pedido."),
         .traza_mercado_colapsable(ns(paste0("detalle_lotes_", clave)), "Detalle completo de trazabilidad operativa",
-          if (requireNamespace("writexl", quietly = TRUE)) {
-            div(class = "text-right", racafeForms::racafeButtonDownload(ns("lotes_excel"), "Excel", size = "xs"))
-          },
           if (.disponible_api("racafeModulos", "TablaVancouverUI")) {
             racafeModulos::TablaVancouverUI(ns("lotes"), descargable = FALSE)
           } else .tabla_ui(ns("lotes"))))
@@ -1073,9 +981,9 @@
           }),
           tags$section(class = "crm-pedido-seccion", tags$h6("Ciclo logístico de la operación"), stepper,
             .nota_pie_crm("Los tiempos de cumplimiento requieren validar las fechas efectivas con CicloNegocio.")),
-          .traza_bloques_compactos(atributos,
-            c("Operación marítima", "Programación", "Ejecución logística", "Fechas documentales"),
-            c("ship", "calendar", "truck", "file"), "crm-logistica-bloques"),
+          racafeShiny::racafeDetailColumns(stats::setNames(atributos,
+            c("Operación marítima", "Programación", "Ejecución logística", "Fechas documentales")),
+            c("ship", "calendar", "truck", "file")),
           .traza_mercado_colapsable(paste0(id, "_vinculos"), "Líneas y lotes vinculados al embarque",
             tags$small(paste(length(unique(d$PdcLin)), "líneas ·", length(operacion$lotes), "lotes registrados ·",
                              nrow(d), "registros de embarque")), tabla))
@@ -1189,12 +1097,10 @@
         "Consumos y coproductos" = setdiff(.IND_CLAVES_CANON, names(.traza_mercado_principales)))
       grupos[[3L]] <- setdiff(grupos[[3L]], c("PrecioBolsa", "PrecioFNC"))
       tagList(
-        div(class = "crm-mercado-pedido-grid crm-pedido-bloques crm-mercado-pedido-contexto",
-          lapply(names(grupos), function(titulo) {
-            tags$section(tags$h6(titulo), racafeForms::racafeInfoGrid(lapply(grupos[[titulo]], function(k) {
-              racafeForms::racafeInfoItem(.IND_NOMBRES_CORTOS[[k]], .traza_moneda_indicador(valor(k), k))
-            }), columns = 1L))
-          })),
+        racafeShiny::racafeDetailColumns(lapply(grupos, function(claves) {
+          stats::setNames(lapply(claves, function(k) .traza_moneda_indicador(valor(k), k)),
+                          .IND_NOMBRES_CORTOS[claves])
+        }), c("globe", "flag", "coffee")),
         .nota_pie_crm(if (is.null(d)) "Sin registro de mercado para el día de creación." else {
           "Valores históricos del día de creación. La hora exacta de cada cotización no está disponible."
         }))
