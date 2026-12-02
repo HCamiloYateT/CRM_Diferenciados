@@ -1264,6 +1264,11 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
                      cartera_pedidos = "TESHCARE", cierres_financieros_ref = "FCTFACC2 (DXNumCie / DxAno)")
   disponibles <- intersect(names(fuentes_ciclo), names(tablas))
   fuentes <- c(fuentes, fuentes_ciclo[disponibles])
+  # Usar el histórico del servidor cuando no se indique otra fuente de PyG.
+  historico_pyg <- "/home/compartido/data/PyGLote/pyglote_historico.rds"
+  if (!nzchar(ruta_pyg) && !nzchar(ruta_pyg_excel) && file.exists(historico_pyg)) {
+    ruta_pyg <- historico_pyg
+  }
   origen_pyg <- if (nzchar(ruta_pyg)) "PyG por lote (RDS)" else if (nzchar(ruta_pyg_excel)) {
     "PyG por lote (Excel)"
   } else "CRMNALMARLOT"
