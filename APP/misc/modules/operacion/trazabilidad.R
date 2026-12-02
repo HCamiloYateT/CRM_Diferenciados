@@ -1,9 +1,6 @@
 # Trazabilidad por compañía y pedido ----
 
 .traza_etapas <- list(
-  cartera = list(titulo = "Cartera y pagos",
-                 tablas = c(cartera_pedidos = "Cartera del pedido",
-                           saldo_exterior = "Saldo registrado en facturas de exterior", pagos = "Pagos en embarque")),
   cierre = list(titulo = "Cierre financiero", tablas = c(margen = "Margen en PyG", cierres_financieros_ref = "Referencias de cierre"),
                 nota = "La referencia identifica el cierre asociado al lote. La fecha efectiva está pendiente de fuente.")
 )
@@ -90,6 +87,12 @@
           if (.disponible_api("racafeShiny", "racafePreloader")) {
             racafeShiny::racafePreloader("calculando", "Preparando facturación…", show_logo = FALSE)$html
           }))),
+      list(tabPanel("Cartera y pagos", value = "cartera",
+        fluidRow(column(6, racafeForms::racafeInputRadio(ns("vista_cartera"), "Vista",
+          c("Por pedido" = "pedido", "Por factura" = "factura"), selected = "pedido")),
+          column(3, dateInput(ns("corte_cartera"), "Fecha de corte", format = "dd/mm/yyyy",
+                              value = as.Date(Sys.time(), tz = "America/Bogota")))),
+        uiOutput(ns("detalle_cartera")))),
       lapply(names(.traza_etapas), function(clave) {
         etapa <- .traza_etapas[[clave]]
         tabPanel(etapa$titulo, value = clave, if (clave == "cierre") uiOutput(ns("margen_total")), lapply(names(etapa$tablas), function(tabla) {
@@ -474,10 +477,6 @@
     tablas <- list(
       margen = pyg,
       cuadro_embarques = embarques,
-      cartera_pedidos = reactive(.traza_columnas(ciclo("cartera_pedidos"),
-        c("tipo", "factura", "fecha_cartera", "fecha_vencimiento", "moneda", "valor", "saldo", "estado"))),
-      pagos = reactive(subconjunto(embarques(), c("fecha_pago_registrada", "referencia_pago"),
-        c("consecutivo", "factura_referenciada", "referencia_pago", "fecha_pago_registrada"))),
       cierres_financieros_ref = reactive(.traza_columnas(ciclo("cierres_financieros_ref"),
         c("prefijo", "factura", "sucursal", "lote", "numero_cierre", "anio_cierre")))
     )
@@ -902,6 +901,46 @@
       content = function(path) {
         writexl::write_xlsx(list(Facturas = exterior(), Lotes = facturas_lotes()),
                            path)
+      })
+    cartera <- reactive({
+      hoy <- as.Date(Sys.time(), tz = "America/Bogota")
+      corte <- as.Date(input$corte_cartera %||% hoy)
+      req(!is.na(corte))
+      .cartera_modelo(exterior(), ciclo("cartera_pedidos"), ficha()$pedido, corte)
+    })
+    resumen_cartera <- reactive(.cartera_resumen(cartera()))
+    output$detalle_cartera <- renderUI({
+      modelo <- cartera()
+      vista <- input$vista_cartera %||% "pedido"
+      req(vista %in% c("pedido", "factura"))
+      clave <- paste(as.character(charToRaw(enc2utf8(ficha()$pedido$pedido_id))), collapse = "")
+      descarga <- if (requireNamespace("writexl", quietly = TRUE)) {
+        div(class = "text-right", racafeForms::racafeButtonDownload(ns("cartera_excel"), "Excel", size = "xs"))
+      }
+      tagList(descarga,
+        .nota_pie_crm(c("Los saldos son observaciones históricas. Sus variaciones no identifican pagos ni ajustes.",
+          "La fecha del Cuadro de embarques es una referencia operativa.",
+          if (any(modelo$facturas$desactualizada)) "Hay facturas con una última observación anterior a la fecha de corte.")),
+        if (vista == "factura") .cartera_por_factura(modelo,
+          ns(paste("cartera", clave, modelo$corte, sep = "_"))) else .cartera_consolidada(modelo, resumen_cartera()))
+    })
+    if (requireNamespace("writexl", quietly = TRUE)) output$cartera_excel <- downloadHandler(
+      filename = function() paste0("pedido-", ficha()$pedido$PdcCod, "-cartera-", cartera()$corte, ".xlsx"),
+      content = function(path) {
+        m <- cartera()
+        f <- m$facturas
+        referencias <- subconjunto(embarques(), c("fecha_pago_registrada", "referencia_pago"),
+          c("consecutivo", "factura_referenciada", "referencia_pago", "fecha_pago_registrada"))
+        referencias <- referencias[which(is.na(referencias$fecha_pago_registrada) |
+          referencias$fecha_pago_registrada <= m$corte), , drop = FALSE]
+        mov <- data.frame(Factura = .dp_col(f, "factura"), Fecha = f$emision, Movimiento = rep("Emisión", nrow(f)))
+        anula <- mov[which(f$anulada), , drop = FALSE]
+        anula$Fecha <- f$anulacion[f$anulada]
+        anula$Movimiento <- rep("Anulación de factura", nrow(anula))
+        writexl::write_xlsx(list(Resumen = resumen_cartera(), Facturas = f, Observaciones = m$observaciones,
+          Saldos_conciliados = m$historial, Movimientos_identificados = rbind(mov, anula),
+          Referencias_embarque = referencias,
+          Validaciones = f[c("clave", "validacion", "desactualizada")]), path)
       })
     operaciones_logisticas <- reactive({
       d <- embarques()

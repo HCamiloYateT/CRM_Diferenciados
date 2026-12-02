@@ -705,7 +705,7 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   llave <- switch(nombre, lotes = c("sucursal", "lote"),
                   embarques = c("anio_embarque", "consecutivo"),
                   facturas_exterior = c("prefijo", "factura"),
-                  cartera_pedidos = c("tipo", "factura", "PerCod"), c("prefijo", "factura", "sucursal", "lote"))
+                  cartera_pedidos = c("tipo", "factura", "PerCod", "fecha_cartera"), c("prefijo", "factura", "sucursal", "lote"))
   campos <- d[c("pedido_id", "PdcLin", llave)]
   d$clave_repetida <- duplicated(campos) | duplicated(campos, fromLast = TRUE)
   d$clave_incompleta <- Reduce(`|`, lapply(campos, function(x) is.na(x) | !nzchar(trimws(x))))
@@ -923,7 +923,8 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
     cartera_pedidos = paste("SELECT c.CiaCod, c.TCEPdcRef AS PdcCod, c.TCEPdcLin AS PdcLin,",
       "c.TCEFctNum AS factura, c.TCETip AS tipo, c.PerCod, c.TCEFch AS fecha_cartera,",
       "c.TCEFchVto AS fecha_vencimiento, c.TCETot AS valor, c.TCESal AS saldo,",
-      "c.TCECupMda AS moneda, c.TCEEst AS estado FROM TESHCARE c WHERE c.LinNegCod = 20000 AND",
+      "c.TCECupMda AS codigo_moneda, c.TCESgl AS moneda, c.TCEEst AS estado",
+      "FROM TESHCARE c WHERE c.LinNegCod = 20000 AND",
       desde_linea("c.CiaCod", "c.TCEPdcRef", "c.TCEPdcLin"),
       "AND EXISTS (SELECT 1 FROM EXPPEDID p WHERE p.CiaCod = c.CiaCod AND p.PdcCod = c.TCEPdcRef",
       "AND p.CliNit = c.PerCod) AND c.TCEFch < CONVERT(date,", paste0("'", fecha_sql, "', 112)")))
