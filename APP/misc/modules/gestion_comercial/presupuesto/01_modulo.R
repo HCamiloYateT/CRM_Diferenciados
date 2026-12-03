@@ -70,12 +70,11 @@
         uiOutput(ns("convenciones")),
         tags$details(class = "mt-2", tags$summary("Metodología"),
           .nota_pie_crm(list(
-            tags$span(tags$strong("Tasa ponderada. "),
-              "Multiplicamos los sacos de cada cierre por su tasa de factura, sumamos los resultados y dividimos",
-              "entre el total de sacos. Así, las operaciones de mayor volumen pesan más en la tasa ($COP/USD)."),
-            tags$span(tags$strong("Margen en centavos de dólar por libra. "),
-              "Dividimos el MNFCC en pesos entre el total de sacos × la tasa ponderada × 1,54322.",
-              "El factor convierte los sacos de 70 kg a libras y expresa el resultado en centavos."),
+            tags$span(tags$strong("Tasa ponderada ($COP/USD). "),
+              "Σ(sacos por cierre × tasa de factura del cierre) ÷ Σ(sacos por cierre)."),
+            tags$span(tags$strong("Margen en centavos de dólar por libra (US¢/lb). "),
+              "MNFCC en $COP ÷ [Σ(sacos por cierre) × tasa ponderada × 1,54322].",
+              "El factor 1,54322 equivale a las libras de un saco de 70 kg divididas entre 100."),
             "Para ambos cálculos se incluyen los cierres con peso y tasa disponibles."
           )))),
       div(class = "mt-2", racafeForms::racafeInputSwitch(ns("acumulado"), "Vista acumulada", value = TRUE)),
