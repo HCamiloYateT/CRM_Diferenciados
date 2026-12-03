@@ -14,7 +14,7 @@ ProductosUI <- function(id) {
   shiny::div(class = "crm-vista", shiny::h1("Productos"),
              shiny::div(class = "crm-indicadores-filtros",
                         shiny::selectInput(ns("dimension"), "Dimensión",
-                                           c("Marca comercial" = "marca", "Nombre comercial" = "nombre")),
+                                           c("Producto (procod)" = "producto", "Marca comercial" = "marca", "Nombre comercial" = "nombre")),
                         shiny::dateRangeInput(ns("periodo"), "Período", start = .HoyProductos() - 365,
                                               end = .HoyProductos(), format = "dd/mm/yyyy", language = "es"),
                         shiny::uiOutput(ns("filtro_comercial")),
@@ -26,6 +26,7 @@ ProductosUI <- function(id) {
                                              "Margen total (COP)" = "MargenCOP", "MNFCC (COP/kg)" = "MNFCC"))),
              shiny::uiOutput(ns("estado")),
              bs4Dash::tabsetPanel(
+               panel("Jerarquía", .tabla_ui(ns("jerarquia"))),
                panel("Tablero de ejecución", shiny::tagList(shiny::uiOutput(ns("kpis")), shiny::h2("Ranking y Pareto"),
                      shiny::plotOutput(ns("pareto"), height = "500px"), .tabla_ui(ns("ranking")),
                      shiny::h2("Evolución mensual"), shiny::plotOutput(ns("serie"), height = "500px"),
@@ -60,7 +61,7 @@ ProductosUI <- function(id) {
                      .tabla_ui(ns("penetracion")))),
                panel("Calidad y homologación futura", shiny::tagList(.tabla_ui(ns("calidad")),
                      shiny::h2("Catálogo por código de origen"), .tabla_ui(ns("catalogo")),
-                     .nota("La relación observada entre marca y nombre comercial no establece una jerarquía.")))
+                     .nota("La jerarquía muestra las combinaciones de producto, marca y nombre observadas en pedidos.")))
              ),
              div(class = "crm-panel", shiny::selectInput(ns("descarga_tipo"), "Resultado para descargar",
                  c("Ranking" = "ranking", "Evolución" = "evolucion", "Países" = "paises",
@@ -110,7 +111,15 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
     hechos <- shiny::reactive({
       pub <- publicaciones()$operacional
       preparado <- pub$tablas$hechos_productos
-      if (is.data.frame(preparado)) return(preparado)
+      if (is.data.frame(preparado)) {
+        if (!"producto" %in% names(preparado)) {
+          lineas <- pub$tablas$lineas_pedido
+          indice <- match(.prod_id(preparado$pedido_id, preparado$PdcLin), .prod_id(lineas$pedido_id, lineas$PdcLin))
+          preparado$producto <- .prod_codigo(lineas)[indice]
+          preparado$producto_nombre <- .prod_nombre_codigo(lineas)[indice]
+        }
+        return(preparado)
+      }
       tryCatch(.prod_hechos(pub), error = identity)
     })
     usar <- function() {
@@ -119,6 +128,7 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
       d
     }
     base <- shiny::reactive({
+      shiny::req(input$dimension)
       d <- usar()
       clientes <- publicaciones()$operacional$tablas$clientes
       d$pais_empresa <- clientes$codigo_pais[match(d$PerCod, clientes$PerCod)]
@@ -139,22 +149,40 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
       p
     })
     pedidos <- shiny::reactive(.prod_filtrar(base(), filtros(), periodo()))
+    .tabla_server("jerarquia", shiny::reactive({
+      d <- pedidos()
+      resumen <- .prod_resumen(d, c("producto", "producto_nombre", "marca", "nombre", "CiaCod"))
+      resumen <- resumen[order(resumen$producto, resumen$CiaCod, resumen$marca, resumen$nombre), , drop = FALSE]
+      names(resumen)[1:5] <- c("procod", "Producto", "Marca", "Nombre comercial", "Compañía")
+      resumen
+    }), output)
+    embarques <- shiny::reactive({
+      shiny::req(input$dimension)
+      seleccion <- filtros()
+      seleccion$embarque <- NULL
+      lineas <- .filtrar_operacional(publicaciones(), seleccion)$lineas_pedido
+      d <- .prod_embarques(usar(), lineas, filtros()$embarque)
+      shiny::req(!is.null(d))
+      if (length(input$comercial)) d <- d[d$comercial %in% input$comercial, , drop = FALSE]
+      d <- .prod_filtrar(d, list(percod = ""), periodo(), "fecha_embarque")
+      .prod_dimension(d, input$dimension)
+    })
     ejecucion <- shiny::reactive({
       usar_movimiento <- input$medida == "Embarcado"
-      d <- if (usar_movimiento) .prod_filtrar(base(), filtros(), periodo(), "fecha_embarque") else pedidos()
+      d <- if (usar_movimiento) embarques() else pedidos()
       d$periodo <- format(if (usar_movimiento) d$fecha_embarque else d$fecha, "%Y-%m")
       d
     })
     catalogo_corte <- shiny::reactive({
       pub <- publicaciones()$operacional
-      nombre <- if (input$dimension == "marca") "dim_marcas" else "dim_nombres_comerciales"
+      nombre <- switch(input$dimension, marca = "dim_marcas", nombre = "dim_nombres_comerciales", "dim_productos")
       preparado <- pub$tablas[[nombre]]
       if (is.data.frame(preparado)) return(preparado)
       .prod_catalogo(.prod_dimension(usar(), input$dimension), pub$manifiesto$procedencia$corte)
     })
     catalogo <- shiny::reactive({
       cat <- catalogo_corte()
-      cat[cat$item %in% pedidos()$item, , drop = FALSE]
+      cat[cat$item %in% unique(c(pedidos()$item, embarques()$item)), , drop = FALSE]
     })
     ranking <- shiny::reactive({
       d <- ejecucion()
@@ -304,7 +332,7 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
     })
     valores_kpi <- shiny::reactive({
       d <- pedidos()
-      e <- .prod_filtrar(base(), filtros(), periodo(), "fecha_embarque")
+      e <- embarques()
       r <- .prod_resumen(d, character())
       sacos_e <- if (nrow(e) && any(!is.na(e$embarcado))) sum(e$embarcado, na.rm = TRUE) else NA_real_
       valores <- c("Marcas" = .prod_contar(.prod_id(d$CiaCod, d$marca)),

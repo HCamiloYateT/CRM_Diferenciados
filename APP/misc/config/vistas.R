@@ -10,8 +10,8 @@
     oportunidades = .vista("Oportunidades", "oportunidades",
       "Adquisición, cross-selling y up-selling. Las sugerencias requieren aceptación autorizada."),
     negociaciones = .vista("Negociaciones y ofertas", "ofertas"),
-    actividades = .vista("Actividades", "tareas"),
-    notas = .vista("Notas y tareas", "tareas")
+    notas = .vista("Notas y tareas", "tareas"),
+    consultas_individuales = .vista("Consultas individuales", "pedidos")
   ),
   "Prospección" = list(
     kanban = .vista("Kanban", "empresas"), contactos = .vista("Contactos", "contactos"),
@@ -27,11 +27,7 @@
       "Cada cliente cuenta en el período de su primer pedido observado. La cobertura histórica limita la cohorte.",
       "cohortes")
   ),
-  "Muestras" = list(
-    muestras = .vista("Directorio de muestras", "muestras"), solicitudes = .vista("Solicitudes", "muestras"),
-    envios = .vista("Envíos de muestras", "remisiones"), evaluaciones = .vista("Evaluaciones", "evaluaciones"),
-    seguimiento = .vista("Aprobadas sin pedido", "muestras"), indicadores = .vista("Indicadores de muestras", "muestras")
-  ),
+  "Muestras" = list(muestras = .vista("Muestras", "muestras")),
   "Clientes" = list(
     directorio = .vista("Directorio comercial", "clientes_comerciales"),
     individual = .vista("Consulta individual", "clientes_comerciales"),
@@ -69,6 +65,8 @@
   )
 )
 .vistas <- do.call(c, unname(.grupos))
+.grupos_navegacion <- setdiff(names(.grupos), c("Pedidos y embarques", "Rentabilidad", "Potencial"))
+.vistas_navegacion <- names(do.call(c, unname(.grupos[.grupos_navegacion])))
 .iconos <- c("clipboard-list", "briefcase", "filter", "chart-gantt", "flask", "users", "ship",
              "chart-line", "calculator", "globe", "gear")
 
@@ -130,8 +128,7 @@
   conversiones = c("Duración desde captación y origen" = "empresas", "Conversión por comercial" = "responsables"),
   muestras = c("Envíos" = "remisiones", "Evaluaciones" = "evaluaciones"),
   seguimiento = c("Historial de envío" = "remisiones", "Resultados" = "evaluaciones"),
-  directorio = c("Responsable" = "responsables", "Tier" = "tiers",
-                 "Potencial" = "potencial", "Presupuesto" = "presupuesto"),
+  directorio = c("Responsable" = "responsables", "Tier" = "tiers", "Presupuesto" = "presupuesto"),
   cohortes = c("Parámetros de retención y reactivación" = "parametros"),
   detalle = c("Trazabilidad por lote" = "lotes"),
   ejecucion = c("Compromisos conciliables" = "referencias_embarque"),

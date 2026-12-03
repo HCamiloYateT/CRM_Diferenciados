@@ -1,9 +1,12 @@
 # Cuerpo de Diferenciados ----
 
 .body_crm <- function() {
-  tabs <- lapply(names(.vistas), function(id) {
+  tabs <- lapply(.vistas_navegacion, function(id) {
     vista <- .vistas[[id]]
     contenido <- if (id == "resumen") .ResumenEjecutivoUI(id) else
+      if (id == "consultas_individuales") .ConsultasComercialesUI(id) else
+      if (id == "segmentacion") .SegmentacionComercialUI(id) else
+      if (id == "muestras") div(class = "crm-vista", h1("Muestras"), .nota("En construcción")) else
       if (id == "notas") TableroTareasUI(id) else
       if (id == "catalogos") tagList(.AsesoresUI(id), VistaUI(id, vista)) else
       if (id %in% names(.operacion_vistas)) OperacionUI(id) else

@@ -75,7 +75,6 @@ server <- function(input, output, session) {
   navegar <- function(tab) updatebs4TabItems(session, "navegacion", selected = tab)
 
   ### Generalidades ----
-  .ResumenEjecutivo("resumen", publicaciones, operativo, filtros, navegar)
   ComparacionIndicadores("comparacion_indicadores",
                          reactive(identical(input$navegacion, "comparacion_indicadores")), vigentes)
 
@@ -85,13 +84,20 @@ server <- function(input, output, session) {
     if (!clave %in% operativo()$pedidos$pedido_id) return(invisible(NULL))
     pedido_trazabilidad(NULL)
     pedido_trazabilidad(clave)
-    navegar("detalle")
+    navegar("consultas_individuales")
   }
-  .PresupuestoCeroServer("presupuesto_cero", publicaciones, filtros, abrir_trazabilidad)
+  presupuesto <- .PresupuestoCeroServer("presupuesto_cero", publicaciones, filtros, abrir_trazabilidad)
+  .ResumenEjecutivo("resumen", publicaciones, operativo, filtros, navegar, presupuesto)
   CrearNotas("CrearNotaModal", publicaciones, .raiz_crm, refrescar_gestion, usuario = usuario,
              abrir = reactive(input[["notas-crear"]]))
   TableroTareas("notas", publicaciones, .raiz_crm, refrescar_gestion, editar_nota)
-  for (id in names(.gestion_vistas)) GestionServer(id, publicaciones, operativo, capturar)
+  segmentos_clientes <- reactive(.comercial_segmentos(publicaciones()))
+  .ConsultasComercialesServer("consultas_individuales", publicaciones, operativo, segmentos_clientes,
+                             pedido_trazabilidad)
+  .SegmentacionComercialServer("segmentacion", operativo, segmentos_clientes)
+  for (id in intersect(.vistas_navegacion, setdiff(names(.gestion_vistas), "muestras"))) {
+    GestionServer(id, publicaciones, operativo, capturar)
+  }
 
   ### Productos ----
   ProductosServer("analisis_productos", publicaciones, filtros, .raiz_crm, function() {
@@ -101,10 +107,11 @@ server <- function(input, output, session) {
 
   ### Operación y consultas ----
   .AsesoresServer("catalogos", publicaciones, .raiz_crm, refrescar_gestion)
-  for (id in names(.operacion_vistas)) {
-    OperacionServer(id, publicaciones, operativo, filtros, pedido_trazabilidad)
+  for (id in intersect(.vistas_navegacion, names(.operacion_vistas))) {
+    OperacionServer(id, publicaciones, operativo, filtros)
   }
-  consultas <- setdiff(names(.vistas), c("resumen", "notas", names(.operacion_vistas), names(.gestion_vistas)))
+  consultas <- setdiff(.vistas_navegacion, c("resumen", "notas", "consultas_individuales", "muestras",
+    "segmentacion", names(.operacion_vistas), names(.gestion_vistas)))
   for (id in consultas) {
     VistaServer(id, .vistas[[id]], publicaciones, operativo, filtros, abrir_accion, cargando, navegar)
   }

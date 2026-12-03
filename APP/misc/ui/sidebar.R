@@ -3,9 +3,9 @@
 .sidebar_crm <- function() {
   iconos_vista <- c(resumen = "gauge-high", kanban = "columns", contactos = "address-book", prospectos = "handshake",
                     leads = "bullseye", prospectos_clientes = "users", descartados = "ban",
-                    conversiones = "funnel-dollar", oportunidades = "bullseye", actividades = "clipboard-list",
+                    conversiones = "funnel-dollar", oportunidades = "bullseye", consultas_individuales = "magnifying-glass",
                     tareas = "list-check", notas = "tasks", cohortes = "people-arrows")
-  grupos <- lapply(seq_along(.grupos), function(i) {
+  grupos <- lapply(match(.grupos_navegacion, names(.grupos)), function(i) {
     grupo <- .grupos[[i]]
     nombre <- names(.grupos)[i]
     hijos <- lapply(names(grupo), function(id) {
