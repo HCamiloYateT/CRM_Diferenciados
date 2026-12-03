@@ -27,6 +27,6 @@ Para homologar el modo oficial faltan la publicación de metas por cliente, la T
 
 ### Calendario global de Presupuesto
 
-El análisis usa el año vigente y permite elegir los mismos meses para el comparativo del año anterior. El calendario de embarque usa el mes pactado de EXPPEDID y el volumen contratado. El calendario de factura usa la fecha de factura del PyG y el volumen de los cierres vinculados a pedidos y líneas. Los cierres sin vínculo verificable quedan fuera de las cifras atribuibles. Los controles del tablero gobiernan el calendario y los meses en lugar de los filtros globales de creación y mes de embarque. Se conservan los demás filtros.
+El análisis abre por fecha de factura y muestra de enero a diciembre del año vigente y del año anterior. El calendario de embarque usa el mes pactado de EXPPEDID y el volumen contratado. El calendario de factura usa la fecha de factura del PyG y el volumen de los cierres vinculados a pedidos y líneas. Los cierres sin vínculo verificable quedan fuera de las cifras atribuibles. El selector del tablero gobierna el calendario. Los filtros globales de creación y mes de embarque quedan fuera de este análisis. Se conservan los demás filtros.
 
-El presupuesto del período suma las cuotas mensuales seleccionadas de la base anual. Al cambiar la selección, el acumulado suma solo esos meses. El margen unitario se recalcula con el volumen y la tasa de los cierres seleccionados.
+El presupuesto anual se distribuye en doce cuotas. El margen unitario se recalcula con el volumen y la tasa de los cierres del período.
