@@ -6,7 +6,12 @@
                 font = list(color = "#212529", size = 12L))
   opciones <- utils::modifyList(tema %||% list(), list(hovermode = "x unified", hoverlabel = hover,
     margin = list(l = 54, r = 10, t = 8, b = 36), legend = list(borderwidth = 0L)))
-  p <- do.call(plotly::layout, c(list(p = p), utils::modifyList(opciones, ejes)))
+  opciones <- utils::modifyList(opciones, ejes)
+  for (eje in c("xaxis", "yaxis")) {
+    opciones[[eje]] <- utils::modifyList(opciones[[eje]] %||% list(),
+      list(showgrid = FALSE, zeroline = FALSE, showline = FALSE))
+  }
+  p <- do.call(plotly::layout, c(list(p = p), opciones))
   plotly::config(p, displayModeBar = FALSE)
 }
 
@@ -26,9 +31,11 @@
   list(tickmode = "array", tickvals = marcas, ticktext = texto, automargin = TRUE)
 }
 
-.presupuesto_grafica <- function(d, prefijo, medida, acumulado, finanzas) {
+.presupuesto_grafica <- function(d, prefijo, medida, acumulado, finanzas, leyenda_ritmo = FALSE) {
   meta <- d[[paste0(prefijo, "_meta")]]
   real <- d[[paste0(prefijo, "_real")]]
+  ritmo <- if (acumulado) .presupuesto_ritmo_pendiente(d, medida) else rep(NA_real_, nrow(d))
+  color_ritmo <- "#97702E"
   porcentaje <- d[[paste0(prefijo, "_pct")]]
   validate(need(any(is.finite(c(meta, real))), "Sin registros disponibles para esta medida."))
   color_real <- "#DA291C"
@@ -48,6 +55,9 @@
     }
     if (medida == "unitario") {
       campos <- c(campos, `MNFCC cerrado del mes` = .presupuesto_formato(finanzas$cop[i], "currency"))
+    }
+    if (is.finite(ritmo[i])) {
+      campos <- c(campos, `Ritmo requerido acumulado` = .presupuesto_formato(ritmo[i], tipo))
     }
     paste0("<b>", htmltools::htmlEscape(d$Mes[i]), "</b><br>",
       convencion(simbolo_meta, color_meta), presupuesto, "<br>",
@@ -70,39 +80,29 @@
   }
   p <- agregar(p, meta, "Presupuesto", color_meta, acumulado || medida == "unitario", discontinua = TRUE)
   p <- agregar(p, real, "Real", color_real, acumulado)
-  disponibles <- which(is.finite(real) | is.finite(meta))
+  proyectados <- which(is.finite(ritmo))
+  if (length(proyectados)) {
+    p <- plotly::add_trace(p, x = meses[proyectados], y = ritmo[proyectados], type = "scatter",
+      mode = "lines+markers", name = "Ritmo requerido", hoverinfo = "skip",
+      line = list(color = color_ritmo, dash = "dot"), marker = list(size = 5, color = color_ritmo))
+  }
+  if (leyenda_ritmo && !length(proyectados)) {
+    p <- plotly::add_lines(p, x = NA_real_, y = NA_real_, name = "Ritmo requerido",
+      hoverinfo = "skip", line = list(color = color_ritmo, dash = "dot"))
+  }
+  disponibles <- which(is.finite(real) | is.finite(meta) | is.finite(ritmo))
   ancla <- ifelse(is.finite(real[disponibles]), real[disponibles], meta[disponibles])
+  ancla <- ifelse(is.finite(ritmo[disponibles]), ritmo[disponibles], ancla)
   p <- plotly::add_markers(p, x = meses[disponibles], y = ancla, marker = list(color = "rgba(0,0,0,0)"),
     showlegend = FALSE, hovertext = tooltip[disponibles], hovertemplate = "%{hovertext}<extra></extra>")
   moneda <- medida == "cop"
-  eje <- c(list(title = if (moneda) "$COP" else if (medida == "unitario") "US¢/lb" else "Sacos de 70 kg",
-                zeroline = TRUE), .presupuesto_marcas_eje(c(meta, real), moneda))
+  eje <- c(list(title = if (moneda) "$COP" else if (medida == "unitario") "US¢/lb" else "Sacos de 70 kg"),
+           .presupuesto_marcas_eje(c(meta, real, ritmo), moneda))
   .presupuesto_plot(p, list(barmode = "group", showlegend = moneda, hovermode = "x", hoverdistance = -1L,
-    margin = list(l = 76L, b = 56L, autoexpand = FALSE),
+    margin = list(l = 48L, b = 44L, autoexpand = FALSE),
     legend = list(orientation = "h", x = 0.5, xanchor = "center", y = -0.12, yanchor = "top"),
-    xaxis = list(title = "", type = "linear", tickmode = "array", tickvals = meses, ticktext = d$Mes,
+    xaxis = list(title = "", type = "linear", tickfont = list(size = 10L), tickmode = "array", tickvals = meses, ticktext = d$Mes,
                  range = c(0.5, length(meses) + 0.5)), yaxis = eje))
-}
-
-.presupuesto_grafica_ritmo <- function(d, medida) {
-  validate(need(any(is.finite(d$requerido)), "Sin presupuesto mensual para calcular el ritmo necesario."))
-  moneda <- medida == "cop"
-  tipo <- if (moneda) "currency" else "entero"
-  tooltip <- vapply(seq_len(nrow(d)), function(i) .presupuesto_hover(c(Mes = d$Mes[i],
-    `Presupuesto mensual` = .presupuesto_formato(d$presupuesto[i], tipo),
-    `Ritmo necesario` = .presupuesto_formato(d$requerido[i], tipo))), character(1))
-  meses <- seq_len(nrow(d))
-  p <- plotly::plot_ly(x = meses)
-  p <- plotly::add_lines(p, y = d$presupuesto, name = "Presupuesto mensual", hoverinfo = "skip",
-                           line = list(color = "#48515A", dash = "dash"))
-  p <- plotly::add_lines(p, y = d$requerido, name = "Ritmo necesario",
-                           line = list(color = "#DA291C"), hovertext = tooltip,
-                           hovertemplate = "%{hovertext}<extra></extra>")
-  .presupuesto_plot(p, list(hovermode = "x", margin = list(l = 76L, b = 52L, autoexpand = FALSE),
-    legend = list(orientation = "h", x = 0.5, xanchor = "center", y = -0.15),
-    xaxis = list(title = "", tickmode = "array", tickvals = meses, ticktext = d$Mes),
-    yaxis = c(list(title = if (moneda) "$COP/mes" else "Sacos/mes"),
-              .presupuesto_marcas_eje(c(d$presupuesto, d$requerido), moneda))))
 }
 
 .presupuesto_cuadrantes <- function(filas, medida) {
