@@ -375,7 +375,7 @@
           paste("Sacos faltantes para alcanzar el presupuesto, divididos entre los meses restantes.",
                 restantes(), "meses restantes."),
           paste("Mínimo mensual", .presupuesto_formato(a$m_meta / 12, "currency"), "$COP"),
-          paste("Ctvs/dlr lib · Meta", .presupuesto_formato(a$u_meta, "unit"))))
+          paste("US¢/lb · Meta", .presupuesto_formato(a$u_meta, "unit"))))
     })
     output$kpis <- renderUI({
       d <- indicadores()
