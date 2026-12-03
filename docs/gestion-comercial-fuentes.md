@@ -23,3 +23,10 @@ Para publicar embarques efectivos en Productos, `CRM_LOTES_PRODUCTOS_CSV` apunta
 El tablero conserva en COP el MNFCC de registros que no tienen peso positivo o tasa válida, y excluye esos registros del cálculo unitario. Una cobertura contractual solo se publica si todas las asignaciones de lotes cerrados en la agrupación tienen vínculo y cantidades verificables. La cobertura de conversión divide el peso financiero convertible entre el peso financiero positivo conocido. En Cierre financiero se mantiene el método de conversión por registro y se conserva la presentación original.
 
 Para homologar el modo oficial faltan la publicación de metas por cliente, la TRM y la validación del mes de imputación financiera. El tablero muestra el desfase entre contratos y cierres disponibles. Los porcentajes contra metas cero, negativas o ausentes se omiten. El MNFCC mensual queda vacío si el mes no tiene cierres. El acumulado conserva los cierres ya reconocidos, incluso en meses siguientes sin nuevos cierres.
+
+
+### Calendario global de Presupuesto
+
+El análisis usa el año vigente y permite elegir los mismos meses para el comparativo del año anterior. El calendario de embarque usa el mes pactado de EXPPEDID y el volumen contratado. El calendario de factura usa la fecha de factura del PyG y el volumen de los cierres vinculados a pedidos y líneas. Los cierres sin vínculo verificable quedan fuera de las cifras atribuibles. Los controles del tablero gobiernan el calendario y los meses en lugar de los filtros globales de creación y mes de embarque. Se conservan los demás filtros.
+
+El presupuesto del período suma las cuotas mensuales seleccionadas de la base anual. Al cambiar la selección, el acumulado suma solo esos meses. El margen unitario se recalcula con el volumen y la tasa de los cierres seleccionados.
