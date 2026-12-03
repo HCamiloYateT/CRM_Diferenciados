@@ -1,7 +1,7 @@
 # Tablero, relaciones, calidad y Market Basket ----
 
 .prod_kpis <- c("Marcas", "Nombres comerciales", "Clientes", "Pedidos", "Sacos pedidos", "Sin atribución",
-                "Sacos embarcados", "MNFCC COP/kg", "Peso FCC (kg)", "Lotes con FCC", "Concentración top")
+                "Sacos embarcados", "MNFCC $COP/kg", "Peso FCC (kg)", "Lotes con FCC", "Concentración top")
 
 .prod_colores <- function(n) {
   if (.disponible_api("racafeGraph", "ColoresRacafe")) return(racafeGraph::ColoresRacafe(n))
@@ -14,7 +14,7 @@ ProductosUI <- function(id) {
   shiny::div(class = "crm-vista", shiny::h1("Productos"),
              shiny::div(class = "crm-indicadores-filtros",
                         shiny::selectInput(ns("dimension"), "Dimensión",
-                                           c("Producto (procod)" = "producto", "Marca comercial" = "marca", "Nombre comercial" = "nombre")),
+                                           c("Código de producto (procod)" = "producto", "Marca comercial" = "marca", "Nombre comercial" = "nombre")),
                         shiny::dateRangeInput(ns("periodo"), "Período", start = .HoyProductos() - 365,
                                               end = .HoyProductos(), format = "dd/mm/yyyy", language = "es"),
                         shiny::uiOutput(ns("filtro_comercial")),
@@ -23,10 +23,9 @@ ProductosUI <- function(id) {
                                            c("Sacos pedidos" = "Sacos", "Sacos embarcados" = "Embarcado",
                                              "Clientes" = "Clientes", "Pedidos" = "Pedidos",
                                              "Frecuencia" = "Frecuencia", "Lotes" = "Lotes",
-                                             "Margen total (COP)" = "MargenCOP", "MNFCC (COP/kg)" = "MNFCC"))),
+                                             "Margen total ($COP)" = "MargenCOP", "MNFCC ($COP/kg)" = "MNFCC"))),
              shiny::uiOutput(ns("estado")),
              bs4Dash::tabsetPanel(
-               panel("Jerarquía", .tabla_ui(ns("jerarquia"))),
                panel("Tablero de ejecución", shiny::tagList(shiny::uiOutput(ns("kpis")), shiny::h2("Ranking y Pareto"),
                      shiny::plotOutput(ns("pareto"), height = "500px"), .tabla_ui(ns("ranking")),
                      shiny::h2("Evolución mensual"), shiny::plotOutput(ns("serie"), height = "500px"),
@@ -61,7 +60,7 @@ ProductosUI <- function(id) {
                      .tabla_ui(ns("penetracion")))),
                panel("Calidad y homologación futura", shiny::tagList(.tabla_ui(ns("calidad")),
                      shiny::h2("Catálogo por código de origen"), .tabla_ui(ns("catalogo")),
-                     .nota("La jerarquía muestra las combinaciones de producto, marca y nombre observadas en pedidos.")))
+                     .nota("Las dimensiones se pueden consultar por código de producto, marca o nombre comercial.")))
              ),
              div(class = "crm-panel", shiny::selectInput(ns("descarga_tipo"), "Resultado para descargar",
                  c("Ranking" = "ranking", "Evolución" = "evolucion", "Países" = "paises",
@@ -149,13 +148,6 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
       p
     })
     pedidos <- shiny::reactive(.prod_filtrar(base(), filtros(), periodo()))
-    .tabla_server("jerarquia", shiny::reactive({
-      d <- pedidos()
-      resumen <- .prod_resumen(d, c("producto", "producto_nombre", "marca", "nombre", "CiaCod"))
-      resumen <- resumen[order(resumen$producto, resumen$CiaCod, resumen$marca, resumen$nombre), , drop = FALSE]
-      names(resumen)[1:5] <- c("procod", "Producto", "Marca", "Nombre comercial", "Compañía")
-      resumen
-    }), output)
     embarques <- shiny::reactive({
       shiny::req(input$dimension)
       seleccion <- filtros()
@@ -339,7 +331,7 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
                    "Nombres comerciales" = .prod_contar(.prod_id(d$CiaCod, d$nombre)),
                    "Clientes" = r$Clientes, "Pedidos" = r$Pedidos, "Sacos pedidos" = r$Sacos,
                    "Sin atribución" = .dp_suma(d$sacos[is.na(d$item)]),
-                   "Sacos embarcados" = sacos_e, "MNFCC COP/kg" = r$MNFCC, "Peso FCC (kg)" = r$PesoFCC,
+                   "Sacos embarcados" = sacos_e, "MNFCC $COP/kg" = r$MNFCC, "Peso FCC (kg)" = r$PesoFCC,
                    "Lotes con FCC" = if (all(is.na(d$lote))) NA_real_ else .prod_contar(d$lote[is.finite(d$fcc)]),
                    "Concentración top" = if (any(is.finite(ranking()$Participacion))) {
                      .dp_suma(ranking()$Participacion)
@@ -357,7 +349,7 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
         valor <- valores_kpi()[posicion]
         if (.prod_kpis[posicion] == "Concentración top" && is.finite(valor)) {
           paste0(.formato_cantidad(100 * valor), "%")
-        } else if (.prod_kpis[posicion] == "MNFCC COP/kg" && is.finite(valor)) {
+        } else if (.prod_kpis[posicion] == "MNFCC $COP/kg" && is.finite(valor)) {
           .formato_moneda_crm(valor)
         } else .formato_cantidad(valor)
       }), output)

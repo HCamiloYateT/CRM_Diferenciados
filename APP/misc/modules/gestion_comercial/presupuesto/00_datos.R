@@ -68,7 +68,7 @@
   segmento <- if ("Segmento" %in% names(clientes)) clientes$Segmento[pos] else rep(NA_character_, length(per))
   salida <- data.frame(llave = .prod_id(d$pedido_id, d$PdcLin), pedido_id = d$pedido_id, linea = d$PdcLin,
     compania = p$CiaCod[i], pedido = p$PdcCod[i], PerCod = per, Cliente = .cliente_etiqueta(per, nombre),
-    Producto = .prod_coalesce(.presupuesto_texto(d, "producto_homologado"), .prod_nombre_codigo(d)),
+    Producto = .prod_coalesce(.prod_codigo(d), .prod_nombre_codigo(d)),
     Asesor = .presupuesto_texto(p, "Asesor")[i], Segmento = segmento,
     País = .presupuesto_texto(d, "PaisDtn"), Puerto = .presupuesto_texto(d, "PuertoDtn"),
     Marca = .presupuesto_texto(d, "MrcNom"), `Nombre comercial` = .presupuesto_texto(d, "MCNom"),
