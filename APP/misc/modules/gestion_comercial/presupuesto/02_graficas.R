@@ -27,25 +27,26 @@
     }
     texto
   }, character(1))
+  meses <- seq_len(nrow(d))
   p <- plotly::plot_ly()
-  if (acumulado || medida == "unitario") {
-    p <- plotly::add_lines(p, x = d$Mes, y = meta / base, name = "Presupuesto", line = list(color = color_meta, dash = "dash"),
-                           hoverinfo = "text", text = tooltip, connectgaps = FALSE)
-  } else if (any(is.finite(meta))) {
-    i <- which(is.finite(meta))
-    p <- plotly::add_bars(p, x = d$Mes[i], y = meta[i] / base, name = "Presupuesto",
-                          marker = list(color = color_meta), hoverinfo = "text", text = tooltip[i])
+  agregar <- function(p, y, nombre, color, linea, discontinua = FALSE) {
+    if (!any(is.finite(y))) return(p)
+    ids <- if (linea) meses else which(is.finite(y))
+    valores <- y[ids] / base
+    if (linea) {
+      plotly::add_trace(p, x = meses[ids], y = valores, type = "scatter", mode = "lines",
+        name = nombre, hovertext = tooltip[ids], hovertemplate = "%{hovertext}<extra></extra>",
+        line = list(color = color, dash = if (discontinua) "dash" else "solid"), connectgaps = FALSE)
+    } else {
+      plotly::add_bars(p, x = meses[ids], y = valores, name = nombre, marker = list(color = color),
+        hovertext = tooltip[ids], hovertemplate = "%{hovertext}<extra></extra>", textposition = "none")
+    }
   }
-  if (acumulado) {
-    p <- plotly::add_lines(p, x = d$Mes, y = real / base, name = "Ejecución", line = list(color = color_real),
-                           hoverinfo = "text", text = tooltip, connectgaps = FALSE)
-  } else if (any(is.finite(real))) {
-    i <- which(is.finite(real))
-    p <- plotly::add_bars(p, x = d$Mes[i], y = real[i] / base, name = "Ejecución",
-                          marker = list(color = color_real), hoverinfo = "text", text = tooltip[i])
-  }
+  p <- agregar(p, meta, "Presupuesto", color_meta, acumulado || medida == "unitario", discontinua = TRUE)
+  p <- agregar(p, real, "Ejecución", color_real, acumulado)
   .presupuesto_plot(p, list(barmode = "group", legend = list(orientation = "h", y = -0.2),
-    xaxis = list(title = "", type = "category", categoryorder = "array", categoryarray = d$Mes),
+    xaxis = list(title = "", type = "linear", tickmode = "array", tickvals = meses, ticktext = d$Mes,
+                 range = c(0.5, length(meses) + 0.5)),
     yaxis = list(title = if (medida == "cop") "Millones de COP" else .presupuesto_medidas[[medida]],
                  zeroline = TRUE)))
 }
@@ -97,33 +98,41 @@
   requerido <- vapply(rr, `[[`, numeric(1), 3L)
   meta <- vapply(rr, `[[`, numeric(1), 2L)
   eje <- names(filas)
-  logrado <- which(is.finite(requerido) & requerido == 0 & is.finite(meta))
   incluir <- which(is.finite(actual) | is.finite(requerido))
   validate(need(length(incluir) > 0L, "No disponible · Sin base para calcular el ritmo."))
-  if (all(incluir %in% logrado)) {
-    validate(need(FALSE, paste("META ALCANZADA ·", paste(eje[logrado], collapse = ", "))))
-  }
-  incompletos <- setdiff(seq_along(eje), incluir)
-  etiqueta <- htmltools::htmlEscape(eje)
-  etiqueta[logrado] <- paste(etiqueta[logrado], "· META ALCANZADA")
-  etiqueta[incompletos] <- paste(etiqueta[incompletos], "· NO DISPONIBLE")
   base <- if (medida == "cop") 1e6 else 1
+  etiqueta <- htmltools::htmlEscape(eje[incluir])
+  actual <- actual[incluir]
+  requerido <- requerido[incluir]
+  meta <- meta[incluir]
+  # El fondo usa la meta mensual si el ritmo adicional requerido es cero.
+  referencia <- ifelse(is.finite(requerido) & requerido > 0, requerido, meta / 12)
+  mostrar <- which(is.finite(referencia) & referencia > 0)
   p <- plotly::plot_ly()
-  objetivo <- which(is.finite(requerido) & requerido > 0)
-  if (length(objetivo)) {
-    limites <- c(0.70, 1, 1.25)
-    rangos <- c("#F8E7E6", "#FAF0D6", "#E1F0E6")
-    for (i in rev(seq_along(rangos))) {
-      p <- plotly::add_bars(p, x = limites[i] * requerido[objetivo] / base, y = etiqueta[objetivo],
-        orientation = "h", width = 0.7, marker = list(color = rangos[i]), showlegend = FALSE, hoverinfo = "skip")
-    }
+  limites <- c(0.70, 1, 1.25)
+  rangos <- c("#F8E7E6", "#FAF0D6", "#E1F0E6")
+  if (length(mostrar)) for (i in rev(seq_along(rangos))) {
+    p <- plotly::add_bars(p, x = limites[i] * referencia[mostrar] / base, y = etiqueta[mostrar],
+      orientation = "h", width = 0.7, marker = list(color = rangos[i]), showlegend = FALSE, hoverinfo = "skip")
   }
-  p <- plotly::add_bars(p, y = etiqueta, x = actual / base, orientation = "h", width = 0.34,
-    marker = list(color = "#48515A"), name = "Ritmo actual")
+  detalle <- vapply(seq_along(etiqueta), function(i) {
+    paste0(etiqueta[i], "<br>Ritmo actual: ", .presupuesto_formato(actual[i]),
+      "<br>Ritmo adicional requerido: ", .presupuesto_formato(requerido[i]),
+      if (is.finite(requerido[i]) && requerido[i] == 0) "<br>Meta alcanzada")
+  }, character(1))
+  medido <- which(is.finite(actual))
+  if (length(medido)) {
+    p <- plotly::add_bars(p, y = etiqueta[medido], x = actual[medido] / base, orientation = "h", width = 0.34,
+      marker = list(color = "#48515A"), name = "Ritmo actual", textposition = "none",
+      hovertext = detalle[medido], hovertemplate = "%{hovertext}<extra></extra>")
+  }
+  objetivo <- which(is.finite(requerido))
   if (length(objetivo)) {
     p <- plotly::add_markers(p, x = requerido[objetivo] / base, y = etiqueta[objetivo],
-      name = "Ritmo requerido", marker = list(symbol = "line-ns-open", size = 16, color = "#A27015"))
+      name = "Ritmo requerido", marker = list(symbol = "line-ns-open", size = 16, color = "#A27015"),
+      hovertext = detalle[objetivo], hovertemplate = "%{hovertext}<extra></extra>")
   }
-  .presupuesto_plot(p, list(barmode = "overlay", legend = list(orientation = "h", y = -0.2), yaxis = list(title = "", automargin = TRUE),
-                            xaxis = list(title = if (medida == "cop") "Millones COP/mes" else "Sacos/mes")))
+  .presupuesto_plot(p, list(barmode = "overlay", legend = list(orientation = "h", y = -0.2),
+    yaxis = list(title = "", automargin = TRUE, categoryorder = "array", categoryarray = rev(etiqueta)),
+    xaxis = list(title = if (medida == "cop") "Millones COP/mes" else "Sacos/mes")))
 }

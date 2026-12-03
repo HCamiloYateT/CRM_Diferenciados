@@ -1089,6 +1089,8 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   fact_pedidos <- data.frame(pedido_id, CiaCod = cab$CiaCod, PdcCod = cab$PdcCod, PerCod = cab$CliNit,
                             fecha_creacion = fecha, fecha_creacion_original = cab$PdcFecCre,
                             estado_original = .dp_col(cab, "PdcEst"), periodo_cabecera = periodo)
+  fact_pedidos$cantidad_cabecera <- .dp_numero(.dp_col(cab, "PdcCanTot"))
+  fact_pedidos$unidad_cabecera <- .dp_col(cab, "UMeCod")
   unidad <- .dp_col(lineas, "UMeCod")
   falta_unidad <- is.na(unidad)
   unidad[falta_unidad] <- .dp_col(cab, "UMeCod")[match(linea_id[falta_unidad], pedido_id)]
