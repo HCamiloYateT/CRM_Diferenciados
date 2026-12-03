@@ -142,10 +142,14 @@
   d
 }
 
+.presupuesto_convertible <- function(d) {
+  is.finite(d$sacos_cierre) & d$sacos_cierre > 0 & is.finite(d$tasa_factura) &
+    d$tasa_factura > 0 & is.finite(d$MNFCC)
+}
+
 .presupuesto_finanzas <- function(d) {
   if (is.null(d)) d <- data.frame(MNFCC = numeric(), sacos_cierre = numeric(), tasa_factura = numeric())
-  valido <- is.finite(d$sacos_cierre) & d$sacos_cierre > 0 & is.finite(d$tasa_factura) &
-    d$tasa_factura > 0 & is.finite(d$MNFCC)
+  valido <- .presupuesto_convertible(d)
   sacos <- .presupuesto_suma(d$sacos_cierre)
   convertibles <- if (is.finite(sacos)) sum(d$sacos_cierre[valido]) else NA_real_
   base <- sum(d$sacos_cierre[valido] * d$tasa_factura[valido])
@@ -193,7 +197,6 @@
     .presupuesto_cobertura(mes(c, m), mes(f, m), lotes)
   }, numeric(1))
   por_mes$cop_acum <- .presupuesto_acumulado(por_mes$cop)
-  por_mes$cop_acum[seq_along(periodos) > max(c(0L, which(is.finite(por_mes$cop))))] <- NA_real_
   anual <- c(sacos = if (length(c$sacos)) .dp_suma(c$sacos) else NA_real_, .presupuesto_finanzas(f))
   list(mes = por_mes, meta = meta, anual = anual)
 }
@@ -217,11 +220,12 @@
   data.frame(Mes = c(.presupuesto_meses, "TOTAL ANUAL"),
     ant_s = total(b$sacos, previo["sacos"]), ant_sa = total(b$sacos_acum, previo["sacos"]),
     ant_m = total(b$cop, previo["cop"]), ant_ma = total(b$cop_acum, previo["cop"]),
+    ant_u = total(b$unitario, previo["unitario"]),
     s_meta = metas("sacos"), s_real = es, s_pct = .presupuesto_razon(es, metas("sacos")),
     sa_meta = acumulado("sacos"), sa_real = esa, sa_pct = .presupuesto_razon(esa, acumulado("sacos")),
     m_meta = metas("cop"), m_real = em, m_pct = .presupuesto_razon(em, metas("cop")),
     ma_meta = acumulado("cop"), ma_real = ema, ma_pct = .presupuesto_razon(ema, acumulado("cop")),
-    u_sacos = total(a$convertibles, real["convertibles"]), u_trm = total(a$tasa, real["tasa"]),
+    u_trm = total(a$tasa, real["tasa"]),
     u_meta = unidad, u_real = u, u_pct = .presupuesto_razon(u, unidad))
 }
 
@@ -263,28 +267,23 @@
   stats::weighted.mean(valores[presentes], presentes)
 }
 
-.presupuesto_fila_dimension <- function(c, f, mes, corte, restantes, lotes, meta_oficial = NULL) {
-  a <- .presupuesto_serie(c, f, meta_oficial)
-  tabla <- .presupuesto_tablero(a, a)
-  m <- tabla[mes, ]
-  y <- tabla[13L, ]
-  cierre_mes <- substr(f$mes %||% character(), 6L, 7L) == sprintf("%02d", mes)
-  f_mes <- f[which(cierre_mes), , drop = FALSE]
-  c_mes <- c[which(substr(c$mes, 6L, 7L) == sprintf("%02d", mes)), , drop = FALSE]
-  fin <- .presupuesto_finanzas(f_mes)
-  acumulado <- function(prefijo, anual) {
-    campos <- function(x) unname(unlist(x[paste0(prefijo, c("_real", "_meta", "_pct"))]))
-    acum <- unname(unlist(m[paste0(prefijo, "a", c("_real", "_meta", "_pct"))]))
-    c(campos(m), acum, acum[1L] - acum[2L], rev(campos(y)[1:2]), campos(y)[3],
-      anual - campos(y)[2], .presupuesto_ritmo(anual, campos(y)[2], restantes))
+.presupuesto_fila_dimension <- function(c, f, corte, restantes, lotes, meta_oficial = NULL) {
+  meta <- .presupuesto_meta(c, f, meta_oficial)
+  fin <- .presupuesto_finanzas(f)
+  sacos <- if (length(c$sacos)) .dp_suma(c$sacos) else NA_real_
+  mes_corte <- as.integer(format(corte, "%m"))
+  al_corte <- substr(c$mes, 6L, 7L) <= sprintf("%02d", mes_corte)
+  sacos_acum <- if (length(c$sacos)) .dp_suma(c$sacos[which(al_corte)]) else NA_real_
+  cop_acum <- .presupuesto_suma(f$MNFCC[which(substr(f$mes, 6L, 7L) <= sprintf("%02d", mes_corte))])
+  resumen <- function(real, presupuesto, acumulado) {
+    c(ejecucion = unname(real), presupuesto = unname(presupuesto),
+      cumplimiento = unname(.presupuesto_razon(real, presupuesto)), brecha = unname(real - presupuesto),
+      requerido = unname(.presupuesto_ritmo(real, presupuesto, restantes)),
+      cumplimiento_acum = unname(.presupuesto_razon(acumulado, presupuesto * mes_corte / 12)))
   }
-  sacos <- acumulado("s", a$anual["sacos"])
-  cop <- acumulado("m", a$anual["cop"])
-  list(sacos = sacos, cop = cop[c(1:10, 12)],
-    unitario = unname(c(m$s_real, fin["sacos_cierre"], .presupuesto_cobertura(c_mes, f_mes, lotes),
-      fin["tasa"], fin["cop_valido"], m$u_meta, m$u_real, m$u_pct, m$u_real - m$u_meta)),
+  list(sacos = resumen(sacos, meta["sacos"], sacos_acum), cop = resumen(fin["cop"], meta["cop"], cop_acum),
+    unitario = unname(c(fin["convertibles"], fin["tasa"], meta["unitario"], fin["unitario"])),
     cobertura = .presupuesto_cobertura(c, f, lotes),
-    conversion = unname(fin["cobertura_conversion"]),
     ritmo_s = .presupuesto_ritmo_actual(c, c$creacion, "sacos", corte),
     ritmo_m = if (nrow(f %||% data.frame())) .presupuesto_ritmo_actual(f, f$periodo_financiero, "MNFCC", corte))
 }
