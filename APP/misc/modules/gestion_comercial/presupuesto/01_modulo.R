@@ -10,7 +10,7 @@
 .presupuesto_columnas_dimension <- list(
   sacos = c("Sacos contratados", "Presupuesto anual", "Cumplimiento anual", "Brecha anual", "Sacos requeridos al mes"),
   cop = c("MNFCC cerrado acumulado", "Presupuesto anual", "Cumplimiento anual", "Brecha anual",
-          "MNFCC requerido al mes", "Cobertura financiera"),
+          "MNFCC requerido al mes"),
   unitario = c("Sacos cerrados", "Tasa ponderada (COP/USD)", "Presupuesto (US¢/lb)", "Margen cerrado (US¢/lb)"))
 
 .presupuesto_vancouver <- function() {
@@ -64,7 +64,7 @@
       })),
       div(class = "d-flex justify-content-center mb-3",
         tags$span(class = "text-secondary mr-3", tags$strong("┄"), " Presupuesto"),
-        tags$span(class = "text-danger", tags$strong("━"), " Ejecución")),
+        tags$span(class = "text-danger", tags$strong("━"), " Real")),
       racafeForms::racafeDetailSection(tagList(icon("chart-column", class = "text-danger"),
                                              "Cumplimiento presupuestal por dimensión"),
         racafeForms::racafeInputSelect(ns("dimension"), "Dimensión", .presupuesto_dimensiones,
@@ -86,7 +86,7 @@
           "El tablero muestra de enero a diciembre, incluido el comparativo del año anterior.",
           "Los importes y sacos de la base anual se dividen entre doce. El margen unitario y la TRM se mantienen anuales.",
           "El ritmo pondera hasta tres meses completos anteriores al corte, con más peso en el más reciente.",
-          "La cobertura contractual se calcula con asignaciones verificables. La cobertura de conversión usa peso del PyG."
+          "Los sacos requeridos al mes reparten el saldo faltante frente al presupuesto entre los meses restantes."
         )))))
 }
 
@@ -150,7 +150,7 @@
   tabla <- racafeShiny::racafeTableVancouver(d, header_color = "#6B7280", decimals = NULL,
                                             total_columns = FALSE, ...)
   grupos <- switch(medida, sacos = list("Período seleccionado" = 2:6),
-    cop = list("Cierres acumulados" = 2L, "Presupuesto y cumplimiento del período" = 3:6, "Cobertura" = 7L),
+    cop = list("Cierres acumulados" = 2L, "Presupuesto y cumplimiento del período" = 3:6),
     unitario = list("Base de conversión" = 2:3, "Margen unitario del período" = 4:5))
   colores <- c("#FAF2EA", "#E9EFF8", "#F3F4F5")
   for (i in seq_along(grupos)) {
@@ -190,7 +190,6 @@
       tags$p(class = "text-muted", if (por_factura()) "Mes de factura · Sacos y margen de cierres del PyG" else
         "Mes de embarque pactado · Sacos pactados y margen cerrado imputado al embarque"))
     lotes <- reactive(.tabla_fuente(publicaciones(), "lotes"))
-    lotes_analisis <- reactive(if (!por_factura()) lotes())
     base <- reactive({
       pub <- publicaciones()
       seleccion <- filtros()
@@ -253,7 +252,7 @@
     }
     series <- reactive({
       d <- anual()
-      list(actual = .presupuesto_serie(d$c, d$f, metas(), lotes_analisis(), meses, por_factura()),
+      list(actual = .presupuesto_serie(d$c, d$f, metas(), meses, por_factura()),
            anterior = .presupuesto_serie(d$c_anterior, d$f_anterior, meses = meses, por_factura = por_factura()))
     })
     seguimiento <- reactive(.presupuesto_tablero(series()$actual, series()$anterior))
@@ -277,14 +276,14 @@
         c <- d$c[grupos[[i]], , drop = FALSE]
         f <- d$f[which(d$f$llave %in% c$llave), , drop = FALSE]
         meta <- if (i == length(grupos)) metas() else metas(campo, names(grupos)[i])
-        .presupuesto_fila_dimension(c, f, corte(), restantes(), lotes_analisis(), meta, meses, por_factura())
+        .presupuesto_fila_dimension(c, f, corte(), restantes(), meta, meses, por_factura())
       })
       list(filas = stats::setNames(filas, names(grupos)), grupos = grupos)
     })
     tabla_dimension <- function(clave) {
       filas <- datos_dimension()$filas
       datos <- lapply(filas, function(fila) switch(clave, sacos = fila$sacos[1:5],
-        cop = c(fila$cop[1:5], fila$cobertura), unitario = fila$unitario))
+        cop = fila$cop[1:5], unitario = fila$unitario))
       d <- as.data.frame(do.call(rbind, datos))
       nombres <- sub("anual", "del período", .presupuesto_columnas_dimension[[clave]])
       if (clave == "sacos" && por_factura()) nombres[1L] <- "Sacos facturados con cierre"
@@ -333,9 +332,6 @@
         if (is.finite(real) && is.finite(meta) && real < meta && restantes() == 0) return("NO APLICA")
         .presupuesto_formato(valor, tipo)
       }
-      fin <- series()$actual$anual
-      d_anual <- anual()
-      cobertura <- .presupuesto_cobertura(d_anual$c, d_anual$f, lotes_analisis())
       list(valores = c(.presupuesto_formato(a$sa_pct, "percent"), .presupuesto_formato(a$ma_pct, "percent"),
         ritmo(a$s_real, a$s_meta, "number"), ritmo(a$m_real, a$m_meta, "currency"),
         .presupuesto_formato(a$u_real, "unit")),
@@ -343,16 +339,15 @@
           paste(ratio(a$ma_real, a$ma_meta, "currency"), "COP ·",
                 if (ultimo) .presupuesto_meses[ultimo] else "Sin meses cerrados",
                 "· Corte PyG", fecha_financiera()),
-          paste("Brecha", .presupuesto_formato(a$s_real - a$s_meta), "sacos ·", restantes(), "meses"),
+          paste("Sacos faltantes para alcanzar el presupuesto, divididos entre los meses restantes.",
+                restantes(), "meses restantes."),
           paste("Brecha", .presupuesto_formato(a$m_real - a$m_meta, "currency"), "COP ·", restantes(), "meses"),
-          paste("US¢/lb · Meta", .presupuesto_formato(a$u_meta, "unit"),
-                if (!por_factura()) paste("· Cierre", .presupuesto_formato(cobertura, "percent")),
-                "· Conversión", .presupuesto_formato(fin[["cobertura_conversion"]], "percent"))))
+          paste("Ctvs/dlr lib · Meta", .presupuesto_formato(a$u_meta, "unit"))))
     })
     output$kpis <- renderUI({
       d <- indicadores()
       titulos <- c("Cumplimiento sacos acumulado", "Cumplimiento MNFCC acumulado",
-                   "Sacos/mes requeridos", "MNFCC/mes requerido", "Margen unitario")
+                   "Sacos requeridos al mes", "MNFCC/mes requerido", "Margen unitario")
       iconos <- c("boxes-stacked", "coins", "bullseye", "chart-line", "scale-balanced")
       div(class = "crm-pedido-kpis mb-2", lapply(seq_along(titulos), function(i) {
         nota <- if (i <= 2L && is.null(oficial())) paste("Provisional ·", d$notas[i]) else d$notas[i]
@@ -441,7 +436,7 @@
         especificacion <- reactive({
           etiquetas <- names(datos())[-1L]
           stats::setNames(lapply(etiquetas, function(campo) {
-            tipo <- if (grepl("^%|Cobertura|^Cumplimiento", campo)) "percent" else
+            tipo <- if (grepl("^%|^Cumplimiento", campo)) "percent" else
               if (id_tabla == "cop" || campo == "MNFCC COP válido") "currency" else
                 if (id_tabla == "unitario" && grepl("US¢|COP/USD", campo)) "moneda_unitaria" else "entero"
             list(cell = function(valor) .presupuesto_formato(valor, tipo))
