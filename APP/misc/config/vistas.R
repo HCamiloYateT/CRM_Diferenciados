@@ -51,7 +51,7 @@
     margen_cliente = .vista("Rentabilidad por cliente", "margenes"),
     margen_pais = .vista("Rentabilidad por país", "margenes"),
     atributos = .vista("Atributos comerciales", "lineas_pedido",
-      "Se conservan los códigos de origen. Categorías y productos homologados siguen pendientes.")
+      "Productos identificados por código, marca y nombre comercial.")
   ),
   "Potencial" = list(potencial = .vista("Potencial y penetración", "potencial")),
   "Mercados internacionales" = list(
@@ -141,7 +141,7 @@
   ejecucion = c("Compromisos conciliables" = "referencias_embarque"),
   margen_cliente = c("Identidad comercial" = "clientes"),
   margen_pais = c("Homologación ISO" = "paises"),
-  atributos = c("Producto y categoría homologados" = "productos"),
+  atributos = c("Homologación de productos" = "productos"),
   cumplimiento = c("Embarques efectivos" = "embarques"),
   potencial = c("Producto homologado" = "productos"),
   panorama = c("Clientes por país" = "clientes", "Destinos operacionales" = "lineas_pedido",

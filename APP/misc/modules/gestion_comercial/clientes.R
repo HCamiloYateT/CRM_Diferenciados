@@ -43,7 +43,7 @@
     }, character(1))
     d$Tier <- unname(tier[d$PerCod])
   }
-  d$`CLV de margen (COP)` <- rep(NA_real_, nrow(d))
+  d$`CLV de margen ($COP)` <- rep(NA_real_, nrow(d))
   margenes <- .tabla_fuente(publicaciones, "margenes")
   corte <- .dp_fecha(as.character(publicaciones$operacional$manifiesto$procedencia$corte))
   campos <- c("PerCod", "fecha", "sacos_cierre_70", "MNFCC")
@@ -73,7 +73,7 @@
   if (inherits(pred, "error")) {
     return(list(tabla = d, estado = paste("CLV no disponible.", conditionMessage(pred))))
   }
-  d$`CLV de margen (COP)` <- pred[i]
+  d$`CLV de margen ($COP)` <- pred[i]
   list(tabla = d, estado = estado)
 }
 

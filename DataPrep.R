@@ -1140,7 +1140,6 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
                            MrcCod = .dp_col(lineas, "MrcCod"), PaiCodDtn = .dp_col(lineas, "PaiCodDtn"),
                            PaiCodOri = .dp_col(lineas, "PaiCodOri"), PueCodDtn = .dp_col(lineas, "PueCodDtn"),
                            PueCodOri = .dp_col(lineas, "PueCodOri"),
-                           categoria_homologada = rep(NA_character_, nrow(lineas)),
                            producto_homologado = rep(NA_character_, nrow(lineas)))
   for (campo in c("ProCod", "ProNom")) {
     origen <- match(tolower(campo), tolower(names(lineas)))

@@ -192,8 +192,8 @@
 }
 
 .traza_atributos_linea <- list(
-  "Características del producto" = c(LinProCod = "Código de producto", LinProNom = "Tipo de producto",
-    MrcNom = "Marca", MCNom = "Nombre comercial", categoria_homologada = "Categoría",
+  "Características del producto" = c(procod = "Código de producto", LinProNom = "Producto de origen",
+    MrcNom = "Marca", MCNom = "Nombre comercial",
     producto_homologado = "Producto", preparacion = "Preparación", calidad = "Calidad",
     certificaciones = "Certificaciones"),
   "Cantidades y presentación" = c(cantidad = "Cantidad registrada", unidad_presentacion = "Unidad original",
@@ -228,9 +228,10 @@
 .traza_tarjetas_lineas <- function(composicion, id, descarga = NULL) {
   d <- composicion$datos
   if (!nrow(d)) return(.nota("El pedido no tiene líneas visibles.", "muted"))
+  d$procod <- .prod_codigo(d)
   visibles <- intersect(unlist(lapply(.traza_atributos_linea, names)), names(d))
   particulares <- vapply(d[visibles], function(x) length(unique(x)) > 1L, logical(1))
-  visibles <- setdiff(union(c("LinProCod", "LinProNom", "preparacion", "calidad", "cantidad",
+  visibles <- setdiff(union(c("procod", "LinProNom", "preparacion", "calidad", "cantidad",
                             "unidad_presentacion", "factor_kg"), visibles[particulares]),
                      c("MrcNom", "MCNom", "kg", "sacos_70", "participacion"))
   items <- lapply(seq_len(nrow(d)), function(i) {
@@ -433,8 +434,9 @@
       d <- lineas()
       d$kg <- kg()
       d$sacos <- d$kg / 70
+      d$procod <- .prod_codigo(d)
       nombres <- c(PdcLin = "Línea",
-        preparacion = "Preparación", categoria_homologada = "Categoría", producto_homologado = "Producto", LinProCod = "Código de producto",
+        preparacion = "Preparación", producto_homologado = "Producto", procod = "Código de producto",
         LinProNom = "Producto de origen", MrcNom = "Marca", MCNom = "Nombre comercial", PaisDtn = "Destino",
         PuertoDtn = "Puerto de destino", PaisOri = "Origen", PuertoOri = "Puerto de origen",
         cantidad_original = "Cantidad registrada", unidad_presentacion = "Unidad original", factor_kg = "Kg por unidad",
@@ -642,7 +644,7 @@
       referencia <- .traza_referencia(p)
       estado <- toupper(trimws(.traza_campo(p, "estado_original")))
       estado <- switch(estado, A = "Activo", I = "Inactivo", estado)
-      margen <- if (is.finite(financiera())) paste(.formato_moneda_crm(financiera()), "COP")
+      margen <- if (is.finite(financiera())) paste(.formato_moneda_crm(financiera()), "$COP")
       cantidad <- function(x) if (is.finite(x)) .formato_cantidad(round(x, 2)) else "Sin información"
       paises <- unique(d[intersect(c("ISO2Dtn", "PaisDtn"), names(d))])
       destinos <- lapply(seq_len(nrow(paises)), function(i) {
@@ -669,13 +671,14 @@
       }
       posiciones <- .dp_col(p, "PcLotNyc")
       if (is.na(posiciones) || !nzchar(trimws(posiciones))) posiciones <- .dp_col(p, "PdcLotNyc")
+      d$procod <- .prod_codigo(d)
       bloques <- list(
         "Gestión comercial" = list("Asesor" = .traza_campo(p, "Asesor"), "Creado por" = .traza_campo(p, "UsuarioCreacion"),
           "Segmento" = .traza_campo(cliente, "Segmento"),
           "Creación" = .traza_fechas(p$fecha_creacion),
           "Cierre comercial" = if (cierre_con_margen()) "Cerrado · Margen registrado" else "Sin margen registrado"),
-        "Producto" = list("Productos" = .traza_campo(d, "LinProNom"),
-          "Categorías" = .traza_campo(d, "categoria_homologada"), "Marcas" = .traza_campo(d, "MrcNom", por_linea = TRUE),
+        "Producto" = list("Código de producto" = .traza_campo(d, "procod", por_linea = TRUE),
+          "Marcas" = .traza_campo(d, "MrcNom", por_linea = TRUE),
           "Nombres comerciales" = .traza_campo(d, "MCNom", por_linea = TRUE),
           "Origen" = .traza_campo(d, "PaisOri"),
           "Unidades originales" = .traza_campo(d, "unidad_presentacion")),
@@ -744,10 +747,10 @@
         icono = c("coins", "receipt", "chart-line", "scale-balanced", "money-bill-transfer"),
         valor = c(.cierre_formato(m[["ingresos"]], "currency", 0L), .cierre_formato(m[["costos"]], "currency", 0L),
           .cierre_formato(m[["reportado"]], "currency", 0L), .cierre_formato(mcff()), .cierre_formato(tasa)),
-        detalle = c("COP", "COP",
-          paste(c("COP", if (is.finite(usd)) paste(.cierre_formato(usd), "USD"),
+        detalle = c("$COP", "$COP",
+          paste(c("$COP", if (is.finite(usd)) paste(.cierre_formato(usd), "USD"),
             if (is.finite(ratio)) paste(.cierre_formato(ratio, "percent"), "de ingresos netos")), collapse = " · "),
-          "US¢/lb · MNFCC unitario", "COP/USD · Tasa de factura ponderada por peso"))
+          "US¢/lb · MNFCC unitario", "$COP/USD · Tasa de factura ponderada por peso"))
     })
     if (.disponible_api("racafeModulos", "cajaValor_ui") && .disponible_api("racafeModulos", "cajaValor_server")) {
       for (i in seq_len(5L)) local({

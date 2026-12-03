@@ -288,7 +288,7 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
     })
     if (id %in% c("productos", "tier_admin")) output$administrar <- renderUI({
       campos <- switch(id,
-                       productos = c("Código original", "Descripción", "Marca", "Categoría", "Producto", "Vigencia"),
+                       productos = c("Código original", "Descripción", "Marca", "Nombre comercial", "Producto", "Vigencia"),
                        tier_admin = c("Código de cliente", "Versión de método", "Tier propuesto", "Vigencia"))
       div(class = "crm-panel", h2("Propuesta y aprobación"),
           tags$fieldset(class = "crm-form-grid", disabled = NA, lapply(seq_along(campos), function(i) {

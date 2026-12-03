@@ -114,6 +114,7 @@
   if (seleccion_pedido && !is.null(clientes) && !is.null(pedidos)) {
     clientes <- clientes[clientes$PerCod %in% pedidos$PerCod, , drop = FALSE]
   }
+  if (!is.null(lineas)) lineas$categoria_homologada <- NULL
   list(clientes = clientes, pedidos = pedidos, lineas_pedido = lineas)
 }
 

@@ -57,8 +57,8 @@
   igual = "▶"
 )
 
-.IND_UNIDADES <- stats::setNames(rep("COP/kg", length(.IND_CLAVES_CANON)), .IND_CLAVES_CANON)
+.IND_UNIDADES <- stats::setNames(rep("$COP/kg", length(.IND_CLAVES_CANON)), .IND_CLAVES_CANON)
 .IND_UNIDADES[c("TRM", "PrecioNY", "PrecioCarga", "Diferencial", "PrecioBolsa", "PrecioFNC")] <-
-  c("COP/USD", "¢USD/lb", "COP/carga", "USD/lb", "¢USD/lb", "COP/carga")
+  c("$COP/USD", "¢USD/lb", "$COP/carga", "USD/lb", "¢USD/lb", "$COP/carga")
 .IND_DECIMALES <- stats::setNames(rep(2L, length(.IND_CLAVES_CANON)), .IND_CLAVES_CANON)
 .IND_DECIMALES[c("PrecioCarga", "PrecioFNC", "Diferencial")] <- c(0L, 0L, 4L)

@@ -36,7 +36,7 @@
   etiquetas <- c("Facturación comercial", "Llamados de margen", "Ingresos netos", "Costo de ventas",
     "Margen bruto", "Gastos comerciales", "Gastos financieros y de administración", "MNFCC calculado",
     "MNFCC reportado en PyG", "Diferencia frente al cálculo")
-  data.frame(Concepto = etiquetas, `Valor (COP)` = unname(m[campos]), check.names = FALSE)
+  data.frame(Concepto = etiquetas, `Valor ($COP)` = unname(m[campos]), check.names = FALSE)
 }
 
 .cierre_tabla_estado <- function(m) {
@@ -73,7 +73,7 @@
   medidas <- c(medidas, "relative")
   valores <- c(valores, 0)
   if (unidad == "COP") valores <- valores / 1e6
-  eje <- if (unidad == "COP") "Millones de COP" else unidad
+  eje <- if (unidad == "COP") "$COP (MM)" else unidad
   if (.disponible_api("racafeGraph", "racafeWaterfallChart")) {
     p <- racafeGraph::racafeWaterfallChart(conceptos, valores, medidas, eje)
     p <- plotly::style(p, totals = list(marker = list(color = "#881F24")))
@@ -108,9 +108,9 @@
       description = paste(.traza_campo(data.frame(sucursal = .dp_nombre_sucursal(x$sucursal)), "sucursal"),
                           "· Factura", .traza_campo(x, "factura")),
       marker = linea, color_key = linea %||% as.character(i),
-      metrics = list("Ingresos · M COP" = .cierre_formato(m[["ingresos"]] / 1e6),
-        "Margen bruto · M COP" = .cierre_formato(m[["bruto"]] / 1e6),
-        "MNFCC · M COP" = .cierre_formato(m[["reportado"]] / 1e6), "MCFF · US¢/lb" = .cierre_formato(mcff)))
+      metrics = list("Ingresos · $COP MM" = .cierre_formato(m[["ingresos"]] / 1e6),
+        "Margen bruto · $COP MM" = .cierre_formato(m[["bruto"]] / 1e6),
+        "MNFCC · $COP MM" = .cierre_formato(m[["reportado"]] / 1e6), "MCFF · US¢/lb" = .cierre_formato(mcff)))
   })
   racafeShiny::racafeItemList(id, items, "Rentabilidad por lote", subtitle = paste(length(items), "lotes en PyG"),
     download = descarga)
