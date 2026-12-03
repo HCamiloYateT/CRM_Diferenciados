@@ -1,22 +1,23 @@
 # Consultas individuales sobre el universo filtrado ----
 
-.ConsultasComercialesUI <- function(id) {
+.ConsultasComercialesUI <- function(id, vista) {
   ns <- NS(id)
-  div(class = "crm-vista", h1("Consultas individuales"),
-    bs4Dash::tabsetPanel(id = ns("tipo"),
-      tabPanel("Pedido", .TrazabilidadUI(ns("pedido"))),
-      tabPanel("Cliente", .selector_clientes(ns("cliente"), "Cliente"),
-               uiOutput(ns("ficha_cliente")), .tabla_ui(ns("pedidos_cliente"))),
-      tabPanel("Producto", .selector_clientes(ns("producto"), "Producto", placeholder = "Buscar por procod o nombre"),
-               uiOutput(ns("ficha_producto")), .tabla_ui(ns("lineas_producto")))))
+  contenido <- switch(vista,
+    consulta_pedido = .TrazabilidadUI(ns("pedido")),
+    consulta_cliente = tagList(.selector_clientes(ns("cliente"), "Cliente"),
+                               uiOutput(ns("ficha_cliente")), .tabla_ui(ns("pedidos_cliente"))),
+    consulta_producto = tagList(.selector_clientes(ns("producto"), "Producto",
+                                                  placeholder = "Buscar por procod o nombre"),
+                                uiOutput(ns("ficha_producto")), .tabla_ui(ns("lineas_producto"))),
+    consulta_pais = tagList(.selector_clientes(ns("pais"), "País de destino",
+                                              placeholder = "Buscar por código o nombre del país"),
+                            uiOutput(ns("ficha_pais")), .tabla_ui(ns("lineas_pais"))))
+  div(class = "crm-vista", h1(.vistas[[vista]]$titulo), contenido)
 }
 
 .ConsultasComercialesServer <- function(id, publicaciones, operativo, segmentos, pedido_solicitado = NULL) {
   moduleServer(id, function(input, output, session) {
     .TrazabilidadServer("pedido", publicaciones, operativo, pedido_solicitado)
-    if (is.function(pedido_solicitado)) observeEvent(pedido_solicitado(), {
-      shiny::updateTabsetPanel(session, "tipo", selected = "Pedido")
-    })
     observeEvent(operativo()$clientes, {
       .actualizar_selector_clientes(session, "cliente", operativo()$clientes, input$cliente)
     }, ignoreNULL = FALSE)
@@ -83,6 +84,45 @@
       d <- lineas_producto()
       d$pedido <- operativo()$pedidos$PdcCod[match(d$pedido_id, operativo()$pedidos$pedido_id)]
       d[intersect(c("pedido", "PdcLin", "MrcNom", "MCNom", "PaisDtn", "sacos"), names(d))]
+    }), output)
+    paises <- reactive({
+      d <- operativo()$lineas_pedido
+      if (is.null(d)) return(character())
+      codigos <- .prod_texto(d, "PaiCodDtn")
+      nombres <- .prod_texto(d, "PaisDtn")
+      opciones <- vapply(split(nombres, codigos), function(x) {
+        paste(sort(unique(stats::na.omit(x))), collapse = " / ")
+      }, character(1))
+      stats::setNames(names(opciones), .cliente_etiqueta(names(opciones), opciones))
+    })
+    observeEvent(paises(), {
+      opciones <- paises()
+      updateSelectizeInput(session, "pais", choices = opciones, selected = intersect(input$pais, opciones),
+                           server = TRUE)
+    }, ignoreNULL = FALSE)
+    lineas_pais <- reactive({
+      req(nzchar(input$pais %||% ""))
+      d <- operativo()$lineas_pedido
+      if (is.null(d)) return(NULL)
+      d[which(d$PaiCodDtn == input$pais), , drop = FALSE]
+    })
+    output$ficha_pais <- renderUI({
+      d <- lineas_pais()
+      req(nrow(d))
+      p <- operativo()$pedidos
+      clientes <- p$PerCod[match(d$pedido_id, p$pedido_id)]
+      tagList(tags$h5(names(paises())[match(input$pais, paises())]),
+        .traza_vancouver_completa(data.frame(Pedidos = .prod_contar(d$pedido_id),
+          Clientes = .prod_contar(clientes), Líneas = nrow(d), `Sacos pedidos` = .dp_suma(d$sacos))))
+    })
+    .tabla_server("lineas_pais", reactive({
+      d <- lineas_pais()
+      if (is.null(d)) return(NULL)
+      p <- operativo()$pedidos
+      i <- match(d$pedido_id, p$pedido_id)
+      d$Pedido <- p$PdcCod[i]
+      d$Compañía <- p$CiaCod[i]
+      d[intersect(c("Compañía", "Pedido", "PdcLin", "MrcNom", "MCNom", "sacos"), names(d))]
     }), output)
   })
 }

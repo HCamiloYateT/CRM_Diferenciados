@@ -84,7 +84,7 @@ server <- function(input, output, session) {
     if (!clave %in% operativo()$pedidos$pedido_id) return(invisible(NULL))
     pedido_trazabilidad(NULL)
     pedido_trazabilidad(clave)
-    navegar("consultas_individuales")
+    navegar("consulta_pedido")
   }
   presupuesto <- .PresupuestoCeroServer("presupuesto_cero", publicaciones, filtros, abrir_trazabilidad)
   .ResumenEjecutivo("resumen", publicaciones, operativo, filtros, navegar, presupuesto)
@@ -110,7 +110,7 @@ server <- function(input, output, session) {
   for (id in intersect(.vistas_navegacion, names(.operacion_vistas))) {
     OperacionServer(id, publicaciones, operativo, filtros)
   }
-  consultas <- setdiff(.vistas_navegacion, c("resumen", "notas", "consultas_individuales", "muestras",
+  consultas <- setdiff(.vistas_navegacion, c("resumen", "notas", .consultas_comerciales, "muestras",
     "segmentacion", names(.operacion_vistas), names(.gestion_vistas)))
   for (id in consultas) {
     VistaServer(id, .vistas[[id]], publicaciones, operativo, filtros, abrir_accion, cargando, navegar)

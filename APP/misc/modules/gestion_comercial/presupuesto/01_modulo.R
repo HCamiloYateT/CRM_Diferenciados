@@ -48,7 +48,10 @@
 .presupuesto_programacion <- function(lineas, meses) {
   if (is.null(lineas)) return(rep(NA_real_, length(meses)))
   grupo <- split(lineas[["Sacos registrados"]], lineas[["Mes programado"]])
-  vapply(meses, function(mes) sum(grupo[[mes]]), numeric(1), USE.NAMES = FALSE)
+  vapply(meses, function(mes) {
+    volumen <- grupo[[mes]]
+    if (length(volumen)) .dp_suma(volumen) else NA_real_
+  }, numeric(1), USE.NAMES = FALSE)
 }
 
 .presupuesto_tabla <- function(ejecucion, presupuesto, anterior = rep(NA_real_, 12L)) {
@@ -78,7 +81,7 @@
   variacion = "Variación en sacos", variacion_pct = "Variación %")
 
 .presupuesto_kpis <- c(
-  "Presupuesto anual" = "Meta provisional basada en los embarques efectivos del año.",
+  "Presupuesto anual" = "Meta provisional basada en la ejecución conciliada o en la programación disponible.",
   "Sacos embarcados acumulados" = "Volumen efectivamente embarcado hasta el corte.",
   "Cumplimiento presupuestal acumulado" = "Embarques efectivos frente al presupuesto acumulado.",
   "Brecha frente al presupuesto anual" = "Sacos faltantes para llegar a la meta anual.",
@@ -142,16 +145,16 @@
       if (tiene_gt) gt::gt_output(ns("seguimiento")) else uiOutput(ns("seguimiento")),
       uiOutput(ns("convenciones")),
       .nota_pie_crm(c(
-        "Los subtotales provisionales suman únicamente los meses con ejecución verificada.",
+        "Los subtotales suman los meses con datos de la fuente indicada para el presupuesto.",
         "El calendario muestra el volumen registrado con fecha programada. El saldo pendiente requiere conciliación."
       ))),
     .presupuesto_seccion(ns("panel_auditoria"), "Auditoría de presupuesto",
       uiOutput(ns("auditoria")), .presupuesto_tabla_ui("incidencias", ns), icono = "clipboard-check"),
     fluidRow(class = "mb-2",
-      column(6, racafeForms::racafePanel(title = "Ejecución mensual de embarques", padding = "compact",
+      column(6, racafeForms::racafePanel(title = "Presupuesto provisional mensual", padding = "compact",
         uiOutput(ns("estado_ejecucion")),
         if (grafica) plotly::plotlyOutput(ns("ejecutados"), height = "260px"))),
-      column(6, racafeForms::racafePanel(title = "Ejecución acumulada", padding = "compact",
+      column(6, racafeForms::racafePanel(title = "Presupuesto provisional acumulado", padding = "compact",
         if (grafica) plotly::plotlyOutput(ns("acumulados"), height = "260px")))),
     .presupuesto_seccion(ns("panel_proyeccion"), "Cumplimiento y proyección por dimensión",
       .nota("La proyección de cierre y el ritmo requerido dependen de los embarques verificados y sus saldos."),
@@ -169,7 +172,7 @@
       "Cada línea se expresa en sacos equivalentes de 70 kg dividiendo su peso neto en kilogramos entre 70.",
       "La programación usa la fecha de la línea. Si falta, se utiliza el mes consignado en la cabecera.",
       "Las líneas sin mes se conservan en auditoría y quedan fuera del calendario.",
-      "La ejecución usa la fecha efectiva de embarque. El presupuesto provisional se calcula sobre esa ejecución.",
+      "La ejecución usa la fecha efectiva de embarque. Si falta en toda la selección, la meta usa los sacos programados.",
       "La proyección suma la ejecución y el saldo vigente de pedidos. Los porcentajes requieren un presupuesto positivo.",
       "Las celdas vacías representan datos faltantes o indicadores que aún no pueden calcularse."
     )), icono = "book-open")
@@ -239,7 +242,8 @@
     seleccionados <- reactive(meses() %in% (filtros()$embarque %||% meses()))
     ejecucion <- reactive(volumen_mensual(meses(), seleccionados()))
     anterior <- reactive(volumen_mensual(sprintf("%04d-%02d", anio() - 1L, 1:12), seleccionados()))
-    presupuesto <- reactive(.presupuesto_provisional(ejecucion()))
+    hay_ejecucion <- reactive(any(is.finite(ejecucion())))
+    presupuesto <- reactive(.presupuesto_provisional(if (hay_ejecucion()) ejecucion() else programacion()))
     seguimiento <- reactive(.presupuesto_tabla(ejecucion(), presupuesto(), anterior()))
     cumplimiento <- reactive(tail(seguimiento()$real_pct, 1L))
     programacion <- reactive({
@@ -268,7 +272,7 @@
       d
     })
     matriz <- function(etiqueta, valores) {
-      total <- sum(valores[meses() %in% (filtros()$embarque %||% meses())])
+      total <- .presupuesto_provisional(valores)$anual
       setNames(data.frame(etiqueta, as.list(valores), total, check.names = FALSE),
                c("Programación", .presupuesto_meses, "Total"))
     }
@@ -293,7 +297,8 @@
       tags$h5(sprintf("Seguimiento de presupuesto %s", anio())),
       tags$p(sprintf("Fecha de corte · %s  |  Unidad · sacos equivalentes de 70 kg",
                      if (is.na(corte())) "Sin información" else .formato_fecha_crm(corte()))),
-      .nota("Presupuesto provisional igual a la ejecución")
+      .nota(if (hay_ejecucion()) "Presupuesto provisional igual a la ejecución" else
+        "Presupuesto provisional basado en sacos programados. El corte no tiene ejecución conciliada para los filtros.")
     ))
     output$estado_ejecucion <- renderUI({
       if (!any(is.finite(ejecucion()))) .nota("Sin embarques efectivos conciliados para el período y los filtros.")
@@ -302,9 +307,13 @@
       clave <- i
       valor <- reactive({
         total <- presupuesto()$anual
-        if (clave %in% c(1L, 2L) && is.finite(total)) return(.formato_cantidad(round(total, 2)))
+        if (clave == 1L && is.finite(total)) return(.formato_cantidad(round(total, 2)))
+        ejecutado <- tail(seguimiento()$real, 1L)
+        if (clave == 2L && is.finite(ejecutado)) return(.formato_cantidad(round(ejecutado, 2)))
         if (clave == 3L && is.finite(cumplimiento())) return(paste0(100 * cumplimiento(), " %"))
-        if (clave == 4L && is.finite(total)) return("0")
+        if (clave == 4L && is.finite(ejecutado) && is.finite(total)) {
+          return(.formato_cantidad(round(max(0, total - ejecutado), 2)))
+        }
         "Pendiente"
       })
       .kpi_server(paste0("kpi", clave), valor, output)
@@ -368,7 +377,8 @@
       if (is.null(d)) return(.nota("La publicación de pedidos no está disponible."))
       total <- sum(d[["Sacos registrados"]])
       .nota_pie_crm(c(
-        "Fuente del presupuesto · Sacos de embarques efectivos conciliados por lote.",
+        if (hay_ejecucion()) "Fuente del presupuesto · Embarques efectivos conciliados por lote." else
+          "Fuente del presupuesto · Sacos programados en las líneas de pedido.",
         sprintf("%s pedidos y %s líneas en el año o sin mes programado.", length(unique(d$Pedido)), nrow(d)),
         sprintf("Sacos registrados · %s", if (is.na(total)) "Pendiente por pesos faltantes" else format(round(total, 2))),
         sprintf("Líneas sin mes · %s. Líneas sin peso válido · %s.",
@@ -417,7 +427,7 @@
     }
     if (requireNamespace("plotly", quietly = TRUE)) {
       grafico <- function(volumen, etiqueta) {
-        validate(need(any(is.finite(volumen)), "Sin ejecución verificada para graficar."))
+        validate(need(any(is.finite(volumen)), "Sin sacos disponibles para graficar."))
         visibles <- is.finite(volumen)
         color <- .presupuesto_colores("#DA291C")
         p <- plotly::plot_ly(x = .presupuesto_meses[visibles], y = volumen[visibles], type = "bar",
@@ -431,11 +441,12 @@
         p <- do.call(plotly::layout, c(list(p = p), utils::modifyList(tema %||% list(), ejes)))
         plotly::config(p, displayModeBar = FALSE)
       }
-      output$ejecutados <- plotly::renderPlotly(grafico(ejecucion(), "Sacos ejecutados"))
+      etiqueta <- reactive(if (hay_ejecucion()) "Sacos ejecutados" else "Sacos programados")
+      output$ejecutados <- plotly::renderPlotly(grafico(presupuesto()$mensual, etiqueta()))
       output$acumulados <- plotly::renderPlotly({
         valores <- presupuesto()$acumulado
-        valores[!is.finite(ejecucion())] <- NA_real_
-        grafico(valores, "Sacos ejecutados acumulados")
+        valores[!is.finite(presupuesto()$mensual)] <- NA_real_
+        grafico(valores, paste(etiqueta(), "acumulados"))
       })
     }
     cumplimiento
