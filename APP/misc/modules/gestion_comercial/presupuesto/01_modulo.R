@@ -4,8 +4,10 @@
                               "Nombre comercial", "Preparación", "Sucursal")
 .presupuesto_medidas <- c(sacos = "Sacos de 70 kg", cop = "$MNFCC ($COP)", unitario = "$MN en US¢/lb")
 .presupuesto_etiquetas <- c("Mes", "Sacos de 70 kg", "Sacos acumulados", "MNFCC cerrado", "MNFCC acumulado",
-  "Margen cerrado (US¢/lb)", rep(c("Presupuesto", "Contratado", "Cumplimiento"), 2),
-  rep(c("Presupuesto", "MNFCC cerrado", "Cumplimiento"), 2),
+  "Margen cerrado (US¢/lb)", "Presupuesto", "Contratado", "Cumplimiento",
+  "Presupuesto acum.", "Contratado acum.", "Cumplimiento acum.",
+  "Presupuesto", "MNFCC cerrado", "Cumplimiento",
+  "Presupuesto acum.", "MNFCC cerrado acum.", "Cumplimiento acum.",
   "Tasa ponderada ($COP/USD)", "Presupuesto", "Margen cerrado", "Cumplimiento")
 .presupuesto_columnas_dimension <- list(
   sacos = c("Sacos contratados", "Presupuesto anual", "Cumplimiento anual", "Brecha anual", "Sacos requeridos al mes"),
@@ -43,20 +45,23 @@
   }
   tabla <- function(clave) if (.presupuesto_vancouver()) {
     racafeModulos::TablaVancouverUI(ns(clave), descargable = requireNamespace("writexl", quietly = TRUE))
-  } else .tabla_ui(ns(clave))
+  } else div(style = "max-height:400px;overflow:auto;", .tabla_ui(ns(clave)))
   descarga <- function(clave) {
     if (requireNamespace("writexl", quietly = TRUE)) {
       racafeForms::racafeButtonDownload(ns(clave), "Excel", size = "xs")
     }
   }
+  medidas <- c(.presupuesto_medidas[1:2], margen = "Margen US¢/lb del período")
   tagList(
     div(class = "crm-vista",
+      tags$section(class = "mb-4",
       div(class = "d-flex flex-wrap align-items-center justify-content-between mb-2",
         uiOutput(ns("titulo")),
         div(class = "ml-auto", racafeForms::racafeInputSwitch(ns("fecha_factura"), "Usar mes de factura",
                                                               value = TRUE))),
       uiOutput(ns("base_calendario")),
-      uiOutput(ns("estado")), uiOutput(ns("kpis")),
+      uiOutput(ns("estado")), uiOutput(ns("kpis"))),
+      tags$section(class = "mb-4", tags$h2("Seguimiento presupuestal"),
       racafeForms::racafePanel(title = "Seguimiento mensual", padding = "compact",
         racafeForms::racafeInputSwitch(ns("tabla_acumulados"), "Mostrar acumulados", value = FALSE),
         if (.disponible_api("racafeShiny", "racafeTableVancouver") && requireNamespace("gt", quietly = TRUE)) {
@@ -73,23 +78,30 @@
           )))),
       div(class = "mt-2", racafeForms::racafeInputSwitch(ns("acumulado"), "Vista acumulada", value = TRUE)),
       fluidRow(class = "mb-3", lapply(names(.presupuesto_medidas), function(clave) {
-        column(4, tags$h6(.presupuesto_medidas[[clave]]), grafica(clave, "340px"))
+        column(4, tags$h6(.presupuesto_medidas[[clave]]), grafica(clave, "260px"))
       })),
-      racafeForms::racafeDetailSection(tagList(icon("chart-column", class = "text-danger"),
-                                             "Cumplimiento presupuestal por dimensión"),
+      tags$h3("Ritmo necesario"),
+      fluidRow(
+        column(6, tags$h6("Sacos de 70 kg al mes"), grafica("ritmo_necesario_sacos", "225px")),
+        column(6, tags$h6("MNFCC en $COP al mes"), grafica("ritmo_necesario_cop", "225px")))),
+      tags$section(class = "mb-4", tags$h2("Cumplimiento presupuestal por dimensión"),
         racafeForms::racafeInputSelect(ns("dimension"), "Dimensión",
           .presupuesto_dimensiones,
                                        selected = "Producto", uppercase = FALSE, empty = FALSE),
         lapply(names(.presupuesto_medidas), function(clave) {
           tags$section(class = "mb-4 pb-2", div(class = "d-flex justify-content-between",
             tags$h6(.presupuesto_medidas[[clave]]), if (!.presupuesto_vancouver()) descarga(paste0("excel_", clave))),
-            tabla(clave), if (!.presupuesto_vancouver()) uiOutput(ns(paste0("detalle_", clave))))
+            tabla(clave),
+            .nota_pie_crm(names(.presupuesto_grupos_dimension(clave)), title = "Colores de las columnas",
+              swatches = .presupuesto_colores_dimension[seq_along(.presupuesto_grupos_dimension(clave))],
+              variant = "footnote", inline = TRUE),
+            if (!.presupuesto_vancouver()) uiOutput(ns(paste0("detalle_", clave))))
         }),
         racafeForms::racafeInputSelect(ns("medida_dimension"), "Medida",
-          setNames(names(.presupuesto_medidas)[1:2], .presupuesto_medidas[1:2]), uppercase = FALSE, empty = FALSE),
+          setNames(names(medidas), medidas), uppercase = FALSE, empty = FALSE),
         fluidRow(
-          column(6, tags$h6("Cumplimiento por dimensión"), grafica("cuadrantes", "420px")),
-          column(6, tags$h6("Ritmo de ejecución"), grafica("ritmo", "420px")))),
+          column(6, tags$h6("Cumplimiento por dimensión"), grafica("cuadrantes", "290px")),
+          column(6, tags$h6("Ritmo de ejecución"), grafica("ritmo", "290px")))),
       tags$details(class = "mt-2", tags$summary("Metodología"),
         .nota_pie_crm(c(
           "Se usa el último estado y mes publicado en SysCafe. Los cambios contractuales anteriores no están historizados.",
@@ -97,13 +109,14 @@
           "El tablero muestra de enero a diciembre, incluido el comparativo del año anterior.",
           "Los importes y sacos de la base anual se dividen entre doce. El margen unitario y la TRM se mantienen anuales.",
           "El ritmo pondera hasta tres meses completos anteriores al corte, con más peso en el más reciente.",
-          "Los sacos requeridos al mes reparten el saldo faltante frente al presupuesto entre los meses restantes."
+          "Los sacos requeridos al mes reparten el saldo faltante frente al presupuesto entre los meses restantes.",
+          "El MNFCC requerido al mes y el gráfico de ritmo necesario toman como mínimo el presupuesto mensual."
         )))))
 }
 
 .presupuesto_tabla_principal <- function(d, anio, acumulados = FALSE, por_factura = FALSE) {
   etiquetas <- setNames(.presupuesto_etiquetas, names(d))
-  if (por_factura) etiquetas[c("s_real", "sa_real")] <- "Facturado"
+  if (por_factura) etiquetas[c("s_real", "sa_real")] <- c("Facturado", "Facturado acum.")
   grupos <- list(anterior = names(d)[2:6], sacos_mes = names(d)[7:9], sacos_acum = names(d)[10:12],
                  margen_mes = names(d)[13:15], margen_acum = names(d)[16:18], unitario = names(d)[19:22])
   if (!acumulados) {
@@ -156,17 +169,21 @@
                                          .presupuesto_formato(d[[j]][i], tipos[j]))))))))
 }
 
+.presupuesto_grupos_dimension <- function(medida) {
+  switch(medida, sacos = list("Sacos realizados" = 2L, "Presupuesto y cumplimiento" = 3:5, "Ritmo requerido" = 6L),
+    cop = list("MNFCC cerrado" = 2L, "Presupuesto y cumplimiento" = 3:5, "Ritmo requerido" = 6L),
+    unitario = list("Sacos y tasa" = 2:3, "Presupuesto y margen cerrado" = 4:5))
+}
+.presupuesto_colores_dimension <- c("#FAF2EA", "#E9EFF8", "#E8F3EF")
+
 .presupuesto_tabla_dimension <- function(d, medida, ...) {
   tabla <- racafeShiny::racafeTableVancouver(d, header_color = "#6B7280", decimals = NULL,
-                                            total_columns = FALSE, ...)
-  grupos <- switch(medida, sacos = list("Período seleccionado" = 2:6),
-    cop = list("Cierres acumulados" = 2L, "Presupuesto y cumplimiento del período" = 3:6),
-    unitario = list("Base de conversión" = 2:3, "Margen US¢/lb del período" = 4:5))
-  colores <- c("#FAF2EA", "#E9EFF8", "#F3F4F5")
+                                            max_height = "400px", total_columns = FALSE, ...)
+  grupos <- .presupuesto_grupos_dimension(medida)
   for (i in seq_along(grupos)) {
     columnas <- names(d)[grupos[[i]]]
     tabla <- gt::tab_spanner(tabla, names(grupos)[i], columns = tidyselect::all_of(columnas))
-    tabla <- gt::tab_style(tabla, gt::cell_fill(color = colores[i]),
+    tabla <- gt::tab_style(tabla, gt::cell_fill(color = .presupuesto_colores_dimension[i]),
                           gt::cells_body(columns = tidyselect::all_of(columnas)))
   }
   tabla
@@ -271,6 +288,7 @@
       campo <- input$dimension %||% "Producto"
       req(campo %in% .presupuesto_dimensiones)
       claves <- as.character(d$c[[campo]])
+      if (campo == "Producto") claves <- .presupuesto_grupos_producto(d$c)
       claves[is.na(claves) | !nzchar(claves)] <- if (campo == "Sucursal") "SIN ASIGNACIÓN" else "SIN CLASIFICAR"
       grupos <- split(seq_len(nrow(d$c)), claves)
       if (campo %in% c("Cliente", "Segmento", "Asesor") && nrow(metas() %||% data.frame())) {
@@ -298,7 +316,10 @@
       nombres <- sub("anual", "del período", .presupuesto_columnas_dimension[[clave]])
       if (clave == "sacos" && por_factura()) nombres[1L] <- "Sacos facturados con cierre"
       names(d) <- nombres
-      data.frame(Dimensión = names(filas), d, row.names = NULL, check.names = FALSE)
+      d <- data.frame(Dimensión = names(filas), d, row.names = NULL, check.names = FALSE)
+      valor <- if (clave == "unitario") d[[5L]] else d[[2L]]
+      filas <- seq_len(nrow(d) - 1L)
+      d[c(filas[order(valor[filas], decreasing = TRUE, na.last = TRUE)], nrow(d)), , drop = FALSE]
     }
 
     fecha_financiera <- reactive({
@@ -343,7 +364,8 @@
         .presupuesto_formato(valor, tipo)
       }
       list(valores = c(.presupuesto_formato(a$sa_pct, "percent"), .presupuesto_formato(a$ma_pct, "percent"),
-        ritmo(a$s_real, a$s_meta, "number"), ritmo(a$m_real, a$m_meta, "currency"),
+        ritmo(a$s_real, a$s_meta, "number"),
+        .presupuesto_formato(.presupuesto_ritmo_minimo(a$m_real, a$m_meta, restantes()), "currency"),
         .presupuesto_formato(a$u_real, "unit")),
         notas = c(paste(ratio(a$sa_real, a$sa_meta, "entero"), "sacos · Año completo"),
           paste(ratio(a$ma_real, a$ma_meta, "currency"), "$COP ·",
@@ -351,7 +373,7 @@
                 "· Corte PyG", fecha_financiera()),
           paste("Sacos faltantes para alcanzar el presupuesto, divididos entre los meses restantes.",
                 restantes(), "meses restantes."),
-          paste("Brecha", .presupuesto_formato(a$m_real - a$m_meta, "currency"), "$COP ·", restantes(), "meses"),
+          paste("Mínimo mensual", .presupuesto_formato(a$m_meta / 12, "currency"), "$COP"),
           paste("Ctvs/dlr lib · Meta", .presupuesto_formato(a$u_meta, "unit"))))
     })
     output$kpis <- renderUI({
@@ -461,7 +483,7 @@
           }), etiquetas)
         })
         modulo <- racafeModulos::TablaVancouverServer(id_tabla, datos, id_col = "Dimensión",
-          modo_seleccion = "fila", col_specs = especificacion, descargable = requireNamespace("writexl", quietly = TRUE),
+          modo_seleccion = "fila", page_size = .Machine$integer.max, col_specs = especificacion, descargable = requireNamespace("writexl", quietly = TRUE),
           nombre_archivo = reactive(paste("presupuesto", id_tabla, if (por_factura()) "factura" else "embarque",
             anio(), sep = "-")),
           tabla_fn = function(d, ...) .presupuesto_tabla_dimension(d, id_tabla, ...))
@@ -490,6 +512,11 @@
                             unitario = "u")
           .presupuesto_grafica(d, prefijo, medida, acum, series()$actual$mes)
         })
+      })
+      for (clave in c("sacos", "cop")) local({
+        medida <- clave
+        output[[paste0("ritmo_necesario_", medida)]] <- plotly::renderPlotly(
+          .presupuesto_grafica_ritmo(.presupuesto_serie_ritmo(head(seguimiento(), -1L), medida), medida))
       })
       output$cuadrantes <- plotly::renderPlotly(.presupuesto_cuadrantes(datos_dimension()$filas,
                                                                         input$medida_dimension %||% "sacos"))
