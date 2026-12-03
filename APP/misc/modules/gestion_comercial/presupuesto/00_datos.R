@@ -14,16 +14,53 @@
   real / replace(meta, !is.finite(meta) | meta <= 0, NA_real_)
 }
 
-.presupuesto_contratos <- function(operativo, corte) {
+.presupuesto_cabeceras <- function(pedidos, tablas) {
+  raw <- tablas$raw_pedidos$datos[[1L]]
+  indice <- match(pedidos$pedido_id, .prod_id(raw$CiaCod, raw$PdcCod))
+  cantidad <- .presupuesto_numero(pedidos, "cantidad_cabecera")
+  unidad <- .presupuesto_texto(pedidos, "unidad_cabecera")
+  if (!is.null(raw)) {
+    cantidad <- .prod_coalesce(cantidad, .presupuesto_numero(raw, "PdcCanTot")[indice])
+    unidad <- .prod_coalesce(unidad, .presupuesto_texto(raw, "UMeCod")[indice])
+  }
+  catalogo <- tablas$unidades
+  factor <- if (is.null(catalogo)) rep(NA_real_, nrow(pedidos)) else
+    .presupuesto_numero(catalogo, "factor_kg")[match(unidad, catalogo$UMeCod)]
+  sacos <- cantidad * factor / 70
+  sacos[!is.finite(sacos) | !is.finite(factor) | factor <= 0 | cantidad < 0] <- NA_real_
+  data.frame(pedido_id = pedidos$pedido_id, cantidad, unidad, factor, sacos)
+}
+
+.presupuesto_contratos <- function(operativo, corte, tablas) {
   p <- operativo$pedidos
   d <- operativo$lineas_pedido
   if (is.null(p) || is.null(d)) return(NULL)
   i <- match(d$pedido_id, p$pedido_id)
   fecha <- .dp_fecha(as.character(.dp_col(d, "fecha_embarque_linea")))
-  mes <- .prod_coalesce(format(fecha, "%Y-%m"), .presupuesto_texto(p, "periodo_cabecera")[i])
+  mes <- .presupuesto_texto(p, "periodo_cabecera")[i]
   mes[!grepl("^[0-9]{4}-(0[1-9]|1[0-2])$", mes)] <- NA_character_
-  sacos <- .presupuesto_numero(d, "sacos")
-  sacos[!is.finite(sacos) | sacos < 0] <- NA_real_
+  cab <- .presupuesto_cabeceras(p, tablas)
+  original <- tablas$lineas_pedido
+  llave <- .prod_id(d$pedido_id, d$PdcLin)
+  llave_original <- .prod_id(original$pedido_id, original$PdcLin)
+  kilos <- .presupuesto_numero(original, "kg")
+  kilos[!is.finite(kilos) | kilos < 0] <- NA_real_
+  o <- match(original$pedido_id, cab$pedido_id)
+  unidades <- .presupuesto_texto(original, "UMeCod")
+  cantidades <- .presupuesto_numero(original, "cantidad")
+  mismo <- which(is.na(kilos) & unidades == cab$unidad[o] & is.finite(cantidades) & cantidades >= 0)
+  kilos[mismo] <- cantidades[mismo] * cab$factor[o[mismo]]
+  total_kg <- .dp_agregar(original$pedido_id, kilos, p$pedido_id)
+  lineas_pedido <- as.integer(table(original$pedido_id)[p$pedido_id])
+  peso <- kilos[match(llave, llave_original)]
+  repartir <- is.finite(total_kg) & total_kg > 0
+  sacos <- rep(0, nrow(d))
+  filas <- which(repartir[i])
+  sacos[filas] <- cab$sacos[i[filas]] * peso[filas] / total_kg[i[filas]]
+  unicas <- which(lineas_pedido[i] == 1L)
+  sacos[unicas] <- cab$sacos[i[unicas]]
+  sin_peso <- which(!repartir[i] & lineas_pedido[i] > 1L & !duplicated(d$pedido_id) & is.finite(cab$sacos[i]))
+  sacos[is.na(cab$sacos[i])] <- NA_real_
   clientes <- operativo$clientes
   per <- p$PerCod[i]
   pos <- match(per, clientes$PerCod)
@@ -40,6 +77,19 @@
     peso_pactado = .presupuesto_numero(d, "kg"), cantidad = .presupuesto_numero(d, "cantidad"),
     unidad = .presupuesto_texto(d, "unidad_presentacion"), factor = .presupuesto_numero(d, "factor_kg"),
     check.names = FALSE)
+  # El saldo sin reparto conserva la cabecera y evita atribuir volumen a una línea arbitraria.
+  if (length(sin_peso) && !isTRUE(operativo$destino_filtrado)) {
+    saldo <- salida[sin_peso, , drop = FALSE]
+    for (campo in c("linea", "Producto", "País", "Puerto", "Marca", "Nombre comercial", "Preparación")) {
+      saldo[[campo]] <- NA_character_
+    }
+    saldo$llave <- .prod_id(saldo$pedido_id, "sin_reparto")
+    saldo$sacos <- cab$sacos[i[sin_peso]]
+    saldo$cantidad <- cab$cantidad[i[sin_peso]]
+    saldo$unidad <- cab$unidad[i[sin_peso]]
+    saldo$peso_pactado <- saldo$sacos * 70
+    salida <- rbind(salida, saldo)
+  }
   salida[salida$estado %in% "A" & !is.na(salida$creacion) & salida$creacion <= corte, , drop = FALSE]
 }
 
