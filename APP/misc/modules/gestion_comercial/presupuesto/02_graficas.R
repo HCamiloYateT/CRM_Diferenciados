@@ -81,11 +81,11 @@
   color <- c("#DA291C", "#D8A145", "#627284", "#198754")[clase + 1L]
   tipo <- if (medida == "cop") "currency" else "entero"
   texto <- vapply(indices, function(i) {
-    .presupuesto_hover(c(Dimensión = names(filas)[i], `Meta anual` = .presupuesto_formato(meta[i], tipo),
-      `Ejecución anual` = .presupuesto_formato(ejecucion[i], tipo),
-      `Brecha anual` = .presupuesto_formato(brecha[i], tipo),
+    .presupuesto_hover(c(Dimensión = names(filas)[i], `Meta del período` = .presupuesto_formato(meta[i], tipo),
+      `Ejecución del período` = .presupuesto_formato(ejecucion[i], tipo),
+      `Brecha del período` = .presupuesto_formato(brecha[i], tipo),
       `Cumplimiento acumulado` = .presupuesto_formato(x[i] / 100, "percent"),
-      `Cumplimiento anual` = .presupuesto_formato(y[i] / 100, "percent")))
+      `Cumplimiento del período` = .presupuesto_formato(y[i] / 100, "percent")))
   }, character(1))
   p <- plotly::plot_ly(x = x[indices], y = y[indices], hovertext = texto, type = "scatter", mode = "markers",
     hovertemplate = "%{hovertext}<extra></extra>",
@@ -107,7 +107,7 @@
   })
   .presupuesto_plot(p, list(shapes = c(fondos, formas), showlegend = FALSE,
     xaxis = list(title = "Cumplimiento acumulado (%)", range = limites_x),
-    yaxis = list(title = "Cumplimiento anual (%)", range = limites_y)))
+    yaxis = list(title = "Cumplimiento del período (%)", range = limites_y)))
 }
 
 .presupuesto_bullet <- function(filas, medida) {

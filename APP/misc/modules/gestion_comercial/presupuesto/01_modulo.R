@@ -49,6 +49,11 @@
   tagList(
     div(class = "crm-vista",
       h1("Ejecución presupuestal"),
+      div(class = "crm-indicadores-filtros",
+        racafeForms::racafeInputSwitch(ns("fecha_factura"), "Usar mes de factura", value = FALSE),
+        racafeForms::racafeInputSelect(ns("meses"), "Meses del análisis",
+          stats::setNames(1:12, .presupuesto_meses), selected = 1:12, multiple = TRUE, uppercase = FALSE)),
+      uiOutput(ns("base_calendario")),
       uiOutput(ns("estado")), uiOutput(ns("kpis")),
       racafeForms::racafePanel(title = "Seguimiento mensual", padding = "compact",
         racafeForms::racafeInputSwitch(ns("tabla_acumulados"), "Mostrar acumulados", value = FALSE),
@@ -80,15 +85,17 @@
       tags$details(class = "mt-2", tags$summary("Metodología"),
         .nota_pie_crm(c(
           "Se usa el último estado y mes publicado en SysCafe. Los cambios contractuales anteriores no están historizados.",
-          "Los sacos se calculan con el total y la unidad de cabecera del pedido activo, por el mes de EXPPEDID.",
+          "Por embarque se usan los sacos pactados; por factura, los sacos registrados en los cierres del PyG.",
+          "El período usa las cuotas presupuestadas de los meses elegidos y conserva el margen unitario anual.",
           "Los importes y sacos de la base anual se dividen entre doce. El margen unitario y la TRM se mantienen anuales.",
           "El ritmo pondera hasta tres meses completos anteriores al corte, con más peso en el más reciente.",
           "La cobertura contractual se calcula con asignaciones verificables. La cobertura de conversión usa peso del PyG."
         )))))
 }
 
-.presupuesto_tabla_principal <- function(d, anio, acumulados = FALSE) {
+.presupuesto_tabla_principal <- function(d, anio, acumulados = FALSE, por_factura = FALSE) {
   etiquetas <- setNames(.presupuesto_etiquetas, names(d))
+  if (por_factura) etiquetas[c("s_real", "sa_real")] <- "Facturado"
   grupos <- list(anterior = names(d)[2:6], sacos_mes = names(d)[7:9], sacos_acum = names(d)[10:12],
                  margen_mes = names(d)[13:15], margen_acum = names(d)[16:18], unitario = names(d)[19:22])
   if (!acumulados) {
@@ -110,7 +117,7 @@
   if (.disponible_api("racafeShiny", "racafeTableVancouver") && requireNamespace("gt", quietly = TRUE)) {
     tabla <- racafeShiny::racafeTableVancouver(d, header_color = "#6B7280", font_size = 11, row_padding = 4,
       align = c("left", rep("right", length(columnas))), min_width = if (acumulados) "1550px" else "1050px",
-      total_columns = FALSE, total_label = "TOTAL ANUAL")
+      total_columns = FALSE, total_label = tail(d$Mes, 1L))
     tabla <- gt::cols_label(tabla, .list = as.list(etiquetas[names(d)]))
     for (grupo in names(grupos)) {
       nivel <- if (grupo == "anterior") 2L else 1L
@@ -137,7 +144,7 @@
       tags$tr(lapply(names(grupos)[-1L], function(g) tags$th(colspan = length(grupos[[g]]), titulos[[g]]))),
       tags$tr(lapply(etiquetas[columnas], tags$th))),
     tags$tbody(lapply(seq_len(nrow(d)), function(i) tags$tr(
-      class = if (d$Mes[i] == "TOTAL ANUAL") "font-weight-bold", tags$th(d$Mes[i]),
+      class = if (i == nrow(d)) "font-weight-bold", tags$th(d$Mes[i]),
       lapply(columnas, function(j) tags$td(class = "text-right", style = paste0("background-color:", fondos[j]),
                                          .presupuesto_formato(d[[j]][i], tipos[j]))))))))
 }
@@ -145,9 +152,9 @@
 .presupuesto_tabla_dimension <- function(d, medida, ...) {
   tabla <- racafeShiny::racafeTableVancouver(d, header_color = "#6B7280", decimals = NULL,
                                             total_columns = FALSE, ...)
-  grupos <- switch(medida, sacos = list("Año completo" = 2:6),
-    cop = list("Cierres acumulados" = 2L, "Presupuesto y cumplimiento anual" = 3:6, "Cobertura" = 7L),
-    unitario = list("Base de conversión" = 2:3, "Margen unitario anual" = 4:5))
+  grupos <- switch(medida, sacos = list("Período seleccionado" = 2:6),
+    cop = list("Cierres acumulados" = 2L, "Presupuesto y cumplimiento del período" = 3:6, "Cobertura" = 7L),
+    unitario = list("Base de conversión" = 2:3, "Margen unitario del período" = 4:5))
   colores <- c("#FAF2EA", "#E9EFF8", "#F3F4F5")
   for (i in seq_along(grupos)) {
     columnas <- names(d)[grupos[[i]]]
@@ -173,13 +180,28 @@
       estados <- vapply(fuentes, function(fuente) .estado_fuente(publicaciones(), fuente), character(1))
       if (any(!estados %in% c("Disponible", "Sin información"))) {
         .nota("La publicación de pedidos y líneas no está disponible para el tablero.", "muted")
-      } else if (!nrow(anual()$c)) .nota("Sin contratos vigentes para el año y los filtros activos.", "muted")
+      } else if (!nrow(filtrar_meses(anual()$c))) {
+        .nota(if (por_factura()) "Sin facturas con cierre para los meses seleccionados." else
+          "Sin contratos vigentes para los meses seleccionados.", "muted")
+      }
     })
+    por_factura <- reactive(isTRUE(input$fecha_factura))
+    meses <- reactive({
+      valor <- input$meses %||% 1:12
+      elegidos <- which(as.character(1:12) %in% valor)
+      if (length(elegidos)) elegidos else 1:12
+    })
+    filtrar_meses <- function(d) d[which(substr(d$mes, 6L, 7L) %in% sprintf("%02d", meses())), , drop = FALSE]
+    output$base_calendario <- renderUI(
+      tags$p(class = "text-muted", if (por_factura()) "Mes de factura · Sacos y margen de cierres del PyG" else
+        "Mes de embarque pactado · Sacos pactados y margen cerrado imputado al embarque"))
     lotes <- reactive(.tabla_fuente(publicaciones(), "lotes"))
+    lotes_analisis <- reactive(if (!por_factura()) lotes())
     base <- reactive({
       pub <- publicaciones()
       seleccion <- filtros()
       seleccion$embarque <- NULL
+      seleccion$periodo <- NULL
       operativo <- .filtrar_operacional(pub, seleccion)
       operativo$destino_filtrado <- length(seleccion$destino) > 0L
       contratos <- .presupuesto_contratos(operativo, corte(), pub$operacional$tablas)
@@ -199,10 +221,9 @@
       list(contratos = contratos, financiero = financiero)
     })
     anio <- reactive(as.integer(format(.HoyProductos(), "%Y")))
-    restantes <- reactive(max(0L, (anio() - as.integer(format(corte(), "%Y"))) * 12L +
-                                12L - as.integer(format(corte(), "%m"))))
+    restantes <- reactive(sum(sprintf("%04d-%02d", anio(), meses()) > format(corte(), "%Y-%m")))
     anual <- reactive({
-      d <- base()
+      d <- if (por_factura()) .presupuesto_por_factura(base()) else base()
       recortar <- function(x, a) x[which(substr(x$mes, 1L, 4L) == as.character(a)), , drop = FALSE]
       list(c = recortar(d$contratos, anio()), f = recortar(d$financiero, anio()),
            c_anterior = recortar(d$contratos, anio() - 1L), f_anterior = recortar(d$financiero, anio() - 1L))
@@ -223,7 +244,7 @@
       d <- oficial()
       if (is.null(d)) return(NULL)
       sel <- filtros()
-      restringido <- any(lengths(sel[c("periodo", "estado", "destino", "creador")]))
+      restringido <- any(lengths(sel[c("estado", "destino", "creador")]))
       if (restringido || (!is.null(dimension) && !dimension %in% c("Cliente", "Segmento", "Asesor"))) {
         return(d[FALSE, , drop = FALSE])
       }
@@ -238,8 +259,8 @@
     }
     series <- reactive({
       d <- anual()
-      list(actual = .presupuesto_serie(d$c, d$f, metas(), lotes()),
-           anterior = .presupuesto_serie(d$c_anterior, d$f_anterior))
+      list(actual = .presupuesto_serie(d$c, d$f, metas(), lotes_analisis(), meses(), por_factura()),
+           anterior = .presupuesto_serie(d$c_anterior, d$f_anterior, meses = meses(), por_factura = por_factura()))
     })
     seguimiento <- reactive(.presupuesto_tablero(series()$actual, series()$anterior))
     datos_dimension <- reactive({
@@ -262,7 +283,7 @@
         c <- d$c[grupos[[i]], , drop = FALSE]
         f <- d$f[which(d$f$llave %in% c$llave), , drop = FALSE]
         meta <- if (i == length(grupos)) metas() else metas(campo, names(grupos)[i])
-        .presupuesto_fila_dimension(c, f, corte(), restantes(), lotes(), meta)
+        .presupuesto_fila_dimension(c, f, corte(), restantes(), lotes_analisis(), meta, meses(), por_factura())
       })
       list(filas = stats::setNames(filas, names(grupos)), grupos = grupos)
     })
@@ -271,7 +292,9 @@
       datos <- lapply(filas, function(fila) switch(clave, sacos = fila$sacos[1:5],
         cop = c(fila$cop[1:5], fila$cobertura), unitario = fila$unitario))
       d <- as.data.frame(do.call(rbind, datos))
-      names(d) <- .presupuesto_columnas_dimension[[clave]]
+      nombres <- sub("anual", "del período", .presupuesto_columnas_dimension[[clave]])
+      if (clave == "sacos" && por_factura()) nombres[1L] <- "Sacos facturados con cierre"
+      names(d) <- nombres
       data.frame(Dimensión = names(filas), d, row.names = NULL, check.names = FALSE)
     }
 
@@ -288,20 +311,28 @@
       tipo <- if (is.null(oficial())) "PRESUPUESTO PROVISIONAL · BASE EJECUCIÓN" else "PRESUPUESTO OFICIAL"
       ctx <- c(Fuente = tipo, `Corte comercial y base` = .formato_fecha_crm(corte()),
                `Corte financiero` = fecha_financiera(),
+               Calendario = if (por_factura()) "Factura" else "Embarque",
+               Meses = paste(.presupuesto_meses[meses()], collapse = ", "),
                `TRM presupuestada (COP/USD)` = .presupuesto_formato(meta["trm"]))
       filas <- base()$financiero
       sin_fecha <- sum(is.na(base()$contratos$mes))
-      sin_peso <- sum(!is.finite(d$c$sacos))
-      sin_vinculo <- sum(is.na(filas$mes))
-      c(ctx, `Líneas sin mes contractual` = sin_fecha, `Líneas del año sin peso pactado` = sin_peso,
-        `Registros PyG sin mes atribuible en la selección` = sin_vinculo,
-        `MNFCC sin mes atribuible (COP)` = .presupuesto_formato(.presupuesto_suma(filas$MNFCC[is.na(filas$mes)]),
+      sin_peso <- sum(!is.finite(filtrar_meses(d$c)$sacos))
+      sin_atribuir <- is.na(filas$mes)
+      if (por_factura() && !is.null(filas)) {
+        meses_factura <- format(.dp_fecha(as.character(filas$fecha)), "%Y-%m")
+        sin_atribuir <- meses_factura %in% sprintf("%04d-%02d", anio(), meses()) &
+          !filas$llave %in% base()$contratos$llave
+      }
+      c(ctx, `Líneas sin mes contractual` = sin_fecha, `Registros del período sin peso` = sin_peso,
+        `Registros PyG sin atribuir` = sum(sin_atribuir),
+        `MNFCC sin atribuir (COP)` = .presupuesto_formato(.presupuesto_suma(filas$MNFCC[sin_atribuir]),
                                                                "currency"))
     })
     indicadores <- reactive({
       d <- seguimiento()
-      a <- d[13L, ]
-      ultimo <- max(c(0L, which(is.finite(head(d$m_real, 12L)))))
+      a <- tail(d, 1L)
+      cierres <- which(is.finite(head(d$m_real, -1L)))
+      ultimo <- if (length(cierres)) meses()[tail(cierres, 1L)] else 0L
       ratio <- function(x, y, tipo) paste(.presupuesto_formato(x, tipo), "/", .presupuesto_formato(y, tipo))
       ritmo <- function(real, meta, tipo) {
         valor <- .presupuesto_ritmo(real, meta, restantes())
@@ -310,17 +341,19 @@
       }
       fin <- series()$actual$anual
       d_anual <- anual()
-      cobertura <- .presupuesto_cobertura(d_anual$c, d_anual$f, lotes())
+      cobertura <- .presupuesto_cobertura(filtrar_meses(d_anual$c), filtrar_meses(d_anual$f), lotes_analisis())
+      periodo <- if (length(meses()) == 12L) "Año completo" else paste(.presupuesto_meses[meses()], collapse = ", ")
       list(valores = c(.presupuesto_formato(a$sa_pct, "percent"), .presupuesto_formato(a$ma_pct, "percent"),
         ritmo(a$s_real, a$s_meta, "number"), ritmo(a$m_real, a$m_meta, "currency"),
         .presupuesto_formato(a$u_real, "unit")),
-        notas = c(paste(ratio(a$sa_real, a$sa_meta, "entero"), "sacos · Año completo"),
+        notas = c(paste(ratio(a$sa_real, a$sa_meta, "entero"), "sacos ·", periodo),
           paste(ratio(a$ma_real, a$ma_meta, "currency"), "COP ·",
                 if (ultimo) .presupuesto_meses[ultimo] else "Sin meses cerrados",
                 "· Corte PyG", fecha_financiera()),
           paste("Brecha", .presupuesto_formato(a$s_real - a$s_meta), "sacos ·", restantes(), "meses"),
           paste("Brecha", .presupuesto_formato(a$m_real - a$m_meta, "currency"), "COP ·", restantes(), "meses"),
-          paste("US¢/lb · Meta", .presupuesto_formato(a$u_meta, "unit"), "· Cierre", .presupuesto_formato(cobertura, "percent"),
+          paste("US¢/lb · Meta", .presupuesto_formato(a$u_meta, "unit"),
+                if (!por_factura()) paste("· Cierre", .presupuesto_formato(cobertura, "percent")),
                 "· Conversión", .presupuesto_formato(fin[["cobertura_conversion"]], "percent"))))
     })
     output$kpis <- renderUI({
@@ -340,7 +373,9 @@
           formato = NULL, formatear = function(valor) tags$span(valor))
       })
     }
-    tabla_visible <- reactive(.presupuesto_tabla_principal(seguimiento(), anio(), isTRUE(input$tabla_acumulados)))
+    tabla_visible <- reactive({
+      .presupuesto_tabla_principal(seguimiento(), anio(), isTRUE(input$tabla_acumulados), por_factura())
+    })
     if (.disponible_api("racafeShiny", "racafeTableVancouver") && requireNamespace("gt", quietly = TRUE)) {
       output$seguimiento <- gt::render_gt(tabla_visible())
     } else output$seguimiento <- renderUI(tabla_visible())
@@ -357,12 +392,14 @@
     detalle <- function(clave, dimension) {
       d <- anual()
       indices <- datos_dimension()$grupos[[dimension]]
-      c <- d$c[indices, , drop = FALSE]
-      f <- d$f[which(d$f$llave %in% c$llave), , drop = FALSE]
+      c <- filtrar_meses(d$c[indices, , drop = FALSE])
+      f <- filtrar_meses(d$f[which(d$f$llave %in% c$llave), , drop = FALSE])
       if (clave == "sacos") {
         cols <- c("compania", "pedido", "linea", "PerCod", "Cliente", "mes", "creacion", "fecha_pactada", "sacos",
                   "peso_pactado", "cantidad", "unidad")
-        return(c[cols])
+        if (por_factura()) cols <- c("compania", "pedido", "linea", "PerCod", "Cliente", "factura",
+                                    "fecha_factura", "mes", "sacos")
+        return(c[intersect(cols, names(c))])
       }
       if (is.null(f)) return(data.frame())
       if (clave == "unitario") f <- f[.presupuesto_convertible(f), , drop = FALSE]
@@ -382,7 +419,7 @@
       opciones <- NULL
       if (clave == "sacos" && is.function(abrir_pedido)) {
         a <- anual()$c
-        a <- a[datos_dimension()$grupos[[grupo]], , drop = FALSE]
+        a <- filtrar_meses(a[datos_dimension()$grupos[[grupo]], , drop = FALSE])
         a <- a[!duplicated(a$pedido_id), , drop = FALSE]
         opciones <- setNames(a$pedido_id, paste(a$compania, a$pedido, sep = " · "))
       }
@@ -408,16 +445,19 @@
         escribir(paste0("excel_", id_tabla), function() list(Cumplimiento = datos()))
       }
       if (.presupuesto_vancouver()) {
-        especificacion <- lapply(.presupuesto_columnas_dimension[[id_tabla]], function(campo) {
-          tipo <- if (grepl("^%|Cobertura|^Cumplimiento$", campo)) "percent" else
-            if (id_tabla == "cop" || campo == "MNFCC COP válido") "currency" else
-              if (id_tabla == "unitario" && grepl("US¢|COP/USD", campo)) "moneda_unitaria" else "entero"
-          list(cell = function(valor) .presupuesto_formato(valor, tipo))
+        especificacion <- reactive({
+          etiquetas <- names(datos())[-1L]
+          stats::setNames(lapply(etiquetas, function(campo) {
+            tipo <- if (grepl("^%|Cobertura|^Cumplimiento", campo)) "percent" else
+              if (id_tabla == "cop" || campo == "MNFCC COP válido") "currency" else
+                if (id_tabla == "unitario" && grepl("US¢|COP/USD", campo)) "moneda_unitaria" else "entero"
+            list(cell = function(valor) .presupuesto_formato(valor, tipo))
+          }), etiquetas)
         })
-        names(especificacion) <- .presupuesto_columnas_dimension[[id_tabla]]
         modulo <- racafeModulos::TablaVancouverServer(id_tabla, datos, id_col = "Dimensión",
           modo_seleccion = "fila", col_specs = especificacion, descargable = requireNamespace("writexl", quietly = TRUE),
-          nombre_archivo = paste0("presupuesto-", id_tabla),
+          nombre_archivo = reactive(paste("presupuesto", id_tabla, if (por_factura()) "factura" else "embarque",
+            anio(), paste(sprintf("%02d", meses()), collapse = "-"), sep = "-")),
           tabla_fn = function(d, ...) .presupuesto_tabla_dimension(d, id_tabla, ...))
         observeEvent(modulo$seleccion(), {
           abrir_detalle(id_tabla, modulo$seleccion()$fila[["Dimensión"]])
@@ -438,7 +478,7 @@
       for (clave in names(.presupuesto_medidas)) local({
         medida <- clave
         output[[medida]] <- plotly::renderPlotly({
-          d <- seguimiento()[1:12, ]
+          d <- head(seguimiento(), -1L)
           acum <- isTRUE(input$acumulado %||% TRUE) && medida != "unitario"
           prefijo <- switch(medida, sacos = if (acum) "sa" else "s", cop = if (acum) "ma" else "m",
                             unitario = "u")
