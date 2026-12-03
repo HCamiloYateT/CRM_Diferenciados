@@ -3,12 +3,12 @@
 .sidebar_crm <- function() {
   iconos_vista <- c(resumen = "gauge-high", kanban = "columns", contactos = "address-book", prospectos = "handshake",
                     leads = "bullseye", prospectos_clientes = "users", descartados = "ban",
-                    conversiones = "funnel-dollar", oportunidades = "bullseye", consultas_individuales = "magnifying-glass",
+                    conversiones = "funnel-dollar", oportunidades = "bullseye",
                     tareas = "list-check", notas = "tasks", cohortes = "people-arrows")
   grupos <- lapply(match(.grupos_navegacion, names(.grupos)), function(i) {
     grupo <- .grupos[[i]]
     nombre <- names(.grupos)[i]
-    hijos <- lapply(names(grupo), function(id) {
+    hijos <- lapply(intersect(names(grupo), .vistas_navegacion), function(id) {
       simbolo <- unname(iconos_vista[id])
       bs4SidebarMenuSubItem(grupo[[id]]$titulo, tabName = id, icon = if (!is.na(simbolo)) icon(simbolo))
     })
@@ -23,7 +23,7 @@
     do.call(bs4SidebarMenuItem, c(list(text = nombre, icon = icon(.iconos[i]), selected = FALSE), hijos))
   })
   productos <- bs4SidebarMenuItem("Productos", icon = icon("boxes-stacked"), tabName = "analisis_productos")
-  grupos <- append(grupos, list(productos), after = 4L)
+  grupos <- append(grupos, list(productos), after = match("Cohortes de clientes", .grupos_navegacion))
   inicio <- bs4SidebarMenuItem("Inicio", tabName = "inicio", icon = icon("house"), selected = TRUE)
   bs4DashSidebar(status = "danger", expandOnHover = FALSE,
                  do.call(bs4SidebarMenu, c(list(id = "navegacion"), list(inicio), grupos)))

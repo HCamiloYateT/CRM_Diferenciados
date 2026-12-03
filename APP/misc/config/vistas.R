@@ -10,8 +10,13 @@
     oportunidades = .vista("Oportunidades", "oportunidades",
       "Adquisición, cross-selling y up-selling. Las sugerencias requieren aceptación autorizada."),
     negociaciones = .vista("Negociaciones y ofertas", "ofertas"),
-    notas = .vista("Notas y tareas", "tareas"),
-    consultas_individuales = .vista("Consultas individuales", "pedidos")
+    notas = .vista("Notas y tareas", "tareas")
+  ),
+  "Consultas individuales" = list(
+    consulta_cliente = .vista("Clientes", "clientes"),
+    consulta_pedido = .vista("Pedido", "pedidos"),
+    consulta_producto = .vista("Producto", "lineas_pedido"),
+    consulta_pais = .vista("País", "lineas_pedido")
   ),
   "Prospección" = list(
     kanban = .vista("Kanban", "empresas"), contactos = .vista("Contactos", "contactos"),
@@ -65,9 +70,11 @@
   )
 )
 .vistas <- do.call(c, unname(.grupos))
-.grupos_navegacion <- setdiff(names(.grupos), c("Pedidos y embarques", "Rentabilidad", "Potencial"))
-.vistas_navegacion <- names(do.call(c, unname(.grupos[.grupos_navegacion])))
-.iconos <- c("clipboard-list", "briefcase", "filter", "chart-gantt", "flask", "users", "ship",
+.grupos_navegacion <- setdiff(names(.grupos), c("Rentabilidad", "Potencial"))
+.consultas_comerciales <- names(.grupos[["Consultas individuales"]])
+.vistas_navegacion <- setdiff(names(do.call(c, unname(.grupos[.grupos_navegacion]))),
+                            c("detalle", "compromisos", "ejecucion"))
+.iconos <- c("clipboard-list", "briefcase", "magnifying-glass", "filter", "chart-gantt", "flask", "users", "ship",
              "chart-line", "calculator", "globe", "gear")
 
 .fuente <- function(dominio, clave, campos = clave, pendiente = "Pendiente de fuente") {
