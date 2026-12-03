@@ -101,8 +101,8 @@
   eje <- c(list(title = list(text = titulo_eje, standoff = 14L), ticklabelposition = "outside"),
            .presupuesto_marcas_eje(c(meta, real, ritmo), moneda, unitario = medida == "unitario"))
   .presupuesto_plot(p, list(barmode = "group", showlegend = moneda,
-    hovermode = "x", hoverdistance = -1L, margin = list(l = 88L, b = 58L, autoexpand = TRUE),
-    legend = list(orientation = "h", x = 0.5, xanchor = "center", y = -0.12, yanchor = "top"),
+    hovermode = "x", hoverdistance = -1L, margin = list(l = 88L, t = 8L, b = 43L, autoexpand = FALSE),
+    legend = list(orientation = "h", x = 0.5, xanchor = "center", y = -0.075, yanchor = "top"),
     xaxis = list(title = "", type = "linear", tickfont = list(size = 10L), tickmode = "array", tickvals = meses, ticktext = d$Mes,
                  range = c(0.5, length(meses) + 0.5)), yaxis = eje))
 }
