@@ -2,6 +2,7 @@
 
 .presupuesto_dimensiones <- c("Producto", "Cliente", "Asesor", "Segmento", "País", "Marca",
                               "Nombre comercial", "Preparación", "Sucursal")
+.presupuesto_altura_grafica <- 400L
 .presupuesto_medidas <- c(sacos = "Sacos de 70 kg", cop = "$MNFCC ($COP)", unitario = "$MN en US¢/lb")
 .presupuesto_etiquetas <- c("Mes", "Sacos de 70 kg", "Sacos acumulados", "MNFCC cerrado", "MNFCC acumulado",
   "Margen cerrado (US¢/lb)", "Presupuesto", "Contratado", "Cumplimiento",
@@ -60,8 +61,8 @@
         div(class = "ml-auto", racafeForms::racafeInputSwitch(ns("fecha_factura"), "Usar mes de factura",
                                                               value = TRUE))),
       uiOutput(ns("estado")), uiOutput(ns("kpis"))),
-      tags$section(class = "mb-4", tags$h2("Seguimiento presupuestal"),
-      racafeForms::racafePanel(title = "Seguimiento mensual", padding = "compact",
+      tags$section(class = "mb-4", tags$h2("Seguimiento presupuestal", style = "font-size:1.25rem;"),
+      racafeForms::racafePanel(padding = "compact",
         racafeForms::racafeInputSwitch(ns("tabla_acumulados"), "Mostrar acumulados", value = FALSE),
         if (.disponible_api("racafeShiny", "racafeTableVancouver") && requireNamespace("gt", quietly = TRUE)) {
           gt::gt_output(ns("seguimiento"))
@@ -70,16 +71,19 @@
         tags$details(class = "mt-2", tags$summary("Metodología"),
           .nota_pie_crm(list(
             tags$span(tags$strong("Tasa ponderada. "),
-              "Σ (sacos cerrados válidos × tasa de factura) ÷ Σ sacos cerrados válidos. Resultado en $COP/USD."),
-            tags$span(tags$strong("Centavos de dólar por libra. "),
-              "MNFCC convertible en $COP ÷ (sacos cerrados válidos × tasa ponderada × 1,54322)."),
-            "Ambas fórmulas usan los mismos cierres con peso y tasa válidos."
+              "Multiplicamos los sacos de cada cierre por su tasa de factura, sumamos los resultados y dividimos",
+              "entre el total de sacos. Así, las operaciones de mayor volumen pesan más en la tasa ($COP/USD)."),
+            tags$span(tags$strong("Margen en centavos de dólar por libra. "),
+              "Dividimos el MNFCC en pesos entre el total de sacos × la tasa ponderada × 1,54322.",
+              "El factor convierte los sacos de 70 kg a libras y expresa el resultado en centavos."),
+            "Para ambos cálculos se incluyen los cierres con peso y tasa disponibles."
           )))),
       div(class = "mt-2", racafeForms::racafeInputSwitch(ns("acumulado"), "Vista acumulada", value = TRUE)),
       fluidRow(class = "mb-3", lapply(names(.presupuesto_medidas), function(clave) {
-        div(class = "col-12 col-md-4", tags$h6(.presupuesto_medidas[[clave]]), grafica(clave, "210px"))
+        div(class = "col-12 col-md-4", tags$h6(.presupuesto_medidas[[clave]]), grafica(clave, paste0(.presupuesto_altura_grafica, "px")))
       }))),
-      tags$section(class = "mb-4", tags$h2("Cumplimiento presupuestal por dimensión"),
+      tags$section(class = "mb-4",
+        tags$h2("Cumplimiento presupuestal por dimensión", style = "font-size:1.25rem;"),
         racafeForms::racafeInputSelect(ns("dimension"), "Dimensión",
           .presupuesto_dimensiones,
                                        selected = "Producto", uppercase = FALSE, empty = FALSE),
@@ -99,13 +103,15 @@
           column(6, tags$h6("Ritmo de ejecución"), grafica("ritmo", "290px")))),
       tags$details(class = "mt-2", tags$summary("Metodología"),
         .nota_pie_crm(c(
-          "Se usa el último estado y mes publicado en SysCafe. Los cambios contractuales anteriores no están historizados.",
-          "Por embarque se usan los sacos pactados; por factura, los sacos registrados en los cierres del PyG.",
-          "El tablero muestra de enero a diciembre, incluido el comparativo del año anterior.",
-          "Los importes y sacos de la base anual se dividen entre doce. El margen unitario y la TRM se mantienen anuales.",
-          "El ritmo pondera hasta tres meses completos anteriores al corte, con más peso en el más reciente.",
-          "Los sacos requeridos al mes reparten el saldo faltante frente al presupuesto entre los meses restantes.",
-          "El MNFCC requerido al mes y el gráfico de ritmo necesario toman como mínimo el presupuesto mensual."
+          paste("Por embarque, los sacos se cuentan en el último mes pactado.",
+                "Por factura, se cuentan los sacos con cierre financiero en el mes de facturación."),
+          "El margen corresponde a operaciones con cierre financiero.",
+          "Se muestran los doce meses del año y se comparan con los mismos meses del año anterior.",
+          paste("La meta anual de sacos y pesos se reparte en doce partes iguales.",
+                "Las metas de margen por libra y tasa de cambio se mantienen durante el año."),
+          "El ritmo de ejecución da más peso a los meses más recientes, hasta un máximo de tres meses completos.",
+          "Los sacos requeridos al mes reparten lo que falta para cumplir la meta entre los meses restantes.",
+          "El MNFCC requerido al mes tiene como mínimo la meta mensual."
         )))))
 }
 
@@ -197,7 +203,7 @@
       fuentes <- c("pedidos", "lineas_pedido")
       estados <- vapply(fuentes, function(fuente) .estado_fuente(publicaciones(), fuente), character(1))
       if (any(!estados %in% c("Disponible", "Sin información"))) {
-        .nota("La publicación de pedidos y líneas no está disponible para el tablero.", "muted")
+        .nota("Los datos de pedidos todavía no están disponibles.", "muted")
       } else if (!nrow(anual()$c)) {
         .nota(if (por_factura()) "Sin facturas con cierre para el año vigente." else
           "Sin contratos vigentes para el año vigente.", "muted")
@@ -205,8 +211,10 @@
     })
     por_factura <- reactive(isTRUE(input$fecha_factura %||% TRUE))
     meses <- seq_along(.presupuesto_meses)
-    output$titulo <- renderUI(h1(class = "mb-0", paste("Ejecución presupuestal · por fecha de",
-                                     if (por_factura()) "factura" else "embarque pactado")))
+    output$titulo <- renderUI({
+      fecha <- if (por_factura()) "factura" else "embarque pactado"
+      h1(class = "mb-0", style = "font-size:1.75rem;", paste("Ejecución presupuestal · por fecha de", fecha))
+    })
     lotes <- reactive(.tabla_fuente(publicaciones(), "lotes"))
     base <- reactive({
       pub <- publicaciones()
@@ -317,7 +325,7 @@
       d <- base()$financiero
       fechas <- d$corte_archivo
       if (any(!is.na(fechas))) return(.formato_fecha_crm(max(fechas, na.rm = TRUE)))
-      if (nrow(d %||% data.frame())) return(paste(.formato_fecha_crm(corte()), "(corte de publicación)"))
+      if (nrow(d %||% data.frame())) return(paste(.formato_fecha_crm(corte()), "(fecha de actualización)"))
       "Sin cierre disponible"
     })
     contexto <- reactive({
@@ -361,7 +369,7 @@
         notas = c(paste(ratio(a$sa_real, a$sa_meta, "entero"), "sacos · Año completo"),
           paste(ratio(a$ma_real, a$ma_meta, "currency"), "$COP ·",
                 if (ultimo) .presupuesto_meses[ultimo] else "Sin meses cerrados",
-                "· Corte PyG", fecha_financiera()),
+                "· Actualizado al", fecha_financiera()),
           paste("Sacos faltantes para alcanzar el presupuesto, divididos entre los meses restantes.",
                 restantes(), "meses restantes."),
           paste("Mínimo mensual", .presupuesto_formato(a$m_meta / 12, "currency"), "$COP"),
