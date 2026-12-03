@@ -164,19 +164,24 @@
       }
       list(contratos = contratos, financiero = financiero)
     })
+    anio <- reactive({
+      valor <- input$anio
+      if (length(valor) == 1L && !is.na(valor) && grepl("^[1-9][0-9]{3}$", valor)) {
+        as.integer(valor)
+      } else as.integer(format(.HoyProductos(), "%Y"))
+    })
     observeEvent(base(), {
       actual <- as.integer(format(.HoyProductos(), "%Y"))
       disponibles <- unique(as.integer(substr(stats::na.omit(base()$contratos$mes), 1L, 4L)))
       anios <- sort(unique(c(actual, disponibles)), decreasing = TRUE)
-      seleccionado <- isolate(input$anio)
+      seleccionado <- isolate(anio())
       updateSelectInput(session, "anio", choices = anios,
-                        selected = if (!is.null(seleccionado) && seleccionado %in% anios) seleccionado else actual)
+                        selected = if (seleccionado %in% anios) seleccionado else actual)
     })
-    anio <- reactive(as.integer(input$anio %||% format(.HoyProductos(), "%Y")))
     observeEvent(anio(), {
       hoy <- .HoyProductos()
-      mes <- if (anio() == as.integer(format(hoy, "%Y"))) as.integer(format(hoy, "%m")) else 12L
-      updateSelectInput(session, "mes", selected = mes)
+      referencia <- if (anio() == as.integer(format(hoy, "%Y"))) as.integer(format(hoy, "%m")) else 12L
+      updateSelectInput(session, "mes", selected = referencia)
     })
     mes <- reactive({
       valor <- as.integer(input$mes %||% format(.HoyProductos(), "%m"))
