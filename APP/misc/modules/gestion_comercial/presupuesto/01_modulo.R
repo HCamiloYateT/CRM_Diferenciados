@@ -55,14 +55,14 @@
   medidas <- c(.presupuesto_medidas[1:2], margen = "Margen US¢/lb del período")
   tagList(
     div(class = "crm-vista",
-      tags$section(class = "mb-4",
+      tags$section(class = "mb-2",
       div(class = "d-flex flex-wrap align-items-center justify-content-between mb-2",
         uiOutput(ns("titulo")),
         div(class = "ml-auto", racafeForms::racafeInputSwitch(ns("fecha_factura"), "Usar mes de factura",
                                                               value = TRUE))),
       uiOutput(ns("estado")), uiOutput(ns("kpis"))),
-      tags$section(class = "mb-4", tags$h2("Seguimiento presupuestal", style = "font-size:1.25rem;"),
-      racafeForms::racafePanel(padding = "compact",
+      tags$section(class = "mb-2", tags$h2("Seguimiento presupuestal", style = "font-size:1.25rem;"),
+      racafeForms::racafePanel(title = NULL, padding = "compact",
         racafeForms::racafeInputSwitch(ns("tabla_acumulados"), "Mostrar acumulados", value = FALSE),
         if (.disponible_api("racafeShiny", "racafeTableVancouver") && requireNamespace("gt", quietly = TRUE)) {
           gt::gt_output(ns("seguimiento"))
@@ -79,16 +79,16 @@
             "Para ambos cálculos se incluyen los cierres con peso y tasa disponibles."
           )))),
       div(class = "mt-2", racafeForms::racafeInputSwitch(ns("acumulado"), "Vista acumulada", value = TRUE)),
-      fluidRow(class = "mb-3", lapply(names(.presupuesto_medidas), function(clave) {
+      fluidRow(lapply(names(.presupuesto_medidas), function(clave) {
         div(class = "col-12 col-md-4", tags$h6(.presupuesto_medidas[[clave]]), grafica(clave, paste0(.presupuesto_altura_grafica, "px")))
       }))),
-      tags$section(class = "mb-4",
+      tags$section(class = "mb-2",
         tags$h2("Cumplimiento presupuestal por dimensión", style = "font-size:1.25rem;"),
         racafeForms::racafeInputSelect(ns("dimension"), "Dimensión",
           .presupuesto_dimensiones,
                                        selected = "Producto", uppercase = FALSE, empty = FALSE),
         lapply(names(.presupuesto_medidas), function(clave) {
-          tags$section(class = "mb-4 pb-2", div(class = "d-flex justify-content-between",
+          tags$section(class = "mb-2", div(class = "d-flex justify-content-between",
             tags$h6(.presupuesto_medidas[[clave]]), if (!.presupuesto_vancouver()) descarga(paste0("excel_", clave))),
             tabla(clave),
             .nota_pie_crm(names(.presupuesto_grupos_dimension(clave)), title = "Colores de las columnas",
