@@ -80,7 +80,10 @@
           )))),
       div(class = "mt-2", racafeForms::racafeInputSwitch(ns("acumulado"), "Vista acumulada", value = TRUE)),
       fluidRow(lapply(names(.presupuesto_medidas), function(clave) {
-        div(class = "col-12 col-md-4", tags$h6(.presupuesto_medidas[[clave]]), grafica(clave, paste0(.presupuesto_altura_grafica, "px")))
+        altura <- paste0(.presupuesto_altura_grafica, "px")
+        div(class = "col-12 col-md-4", tags$h6(.presupuesto_medidas[[clave]]),
+          div(style = paste0("height:", altura, ";overflow:hidden;"), grafica(clave, altura)),
+          if (clave == "cop") uiOutput(ns("leyenda_graficas")))
       }))),
       tags$section(class = "mb-2",
         tags$h2("Cumplimiento presupuestal por dimensión", style = "font-size:1.25rem;"),
@@ -497,6 +500,21 @@
     })
 
     if (requireNamespace("plotly", quietly = TRUE)) {
+      output$leyenda_graficas <- renderUI({
+        acum <- isTRUE(input$acumulado %||% TRUE)
+        d <- head(seguimiento(), -1L)
+        con_ritmo <- acum && (any(is.finite(.presupuesto_ritmo_pendiente(d, "sacos"))) ||
+                              any(is.finite(.presupuesto_ritmo_pendiente(d, "cop"))))
+        item <- function(clave, texto, tipo) {
+          color <- .presupuesto_colores_grafica[[clave]]
+          tags$span(class = "mx-1 text-nowrap",
+            tags$span(class = "d-inline-block align-middle mr-1", `aria-hidden` = "true",
+              style = paste("width:22px;border-top:", tipo, color, ";")), texto)
+        }
+        div(class = "text-center small",
+          item("meta", "Presupuesto", "2px dashed"), item("real", "Real", "2px solid"),
+          if (con_ritmo) item("ritmo", "Ritmo requerido", "2px dotted"))
+      })
       for (clave in names(.presupuesto_medidas)) local({
         medida <- clave
         output[[medida]] <- plotly::renderPlotly({
@@ -504,8 +522,7 @@
           acum <- isTRUE(input$acumulado %||% TRUE) && medida != "unitario"
           prefijo <- switch(medida, sacos = if (acum) "sa" else "s", cop = if (acum) "ma" else "m",
                             unitario = "u")
-          leyenda_ritmo <- acum && medida == "cop" && any(is.finite(.presupuesto_ritmo_pendiente(d, "sacos")))
-          .presupuesto_grafica(d, prefijo, medida, acum, series()$actual$mes, leyenda_ritmo)
+          .presupuesto_grafica(d, prefijo, medida, acum, series()$actual$mes)
         })
       })
       output$cuadrantes <- plotly::renderPlotly(.presupuesto_cuadrantes(datos_dimension()$filas,
