@@ -68,9 +68,9 @@
   segmento <- if ("Segmento" %in% names(clientes)) clientes$Segmento[pos] else rep(NA_character_, length(per))
   salida <- data.frame(llave = .prod_id(d$pedido_id, d$PdcLin), pedido_id = d$pedido_id, linea = d$PdcLin,
     compania = p$CiaCod[i], pedido = p$PdcCod[i], PerCod = per, Cliente = .cliente_etiqueta(per, nombre),
-    Producto = .prod_coalesce(.prod_codigo(d), .prod_nombre_codigo(d)),
+    Producto = .prod_coalesce(.prod_nombre_codigo(d), .prod_codigo(d)),
     Asesor = .presupuesto_texto(p, "Asesor")[i], Segmento = segmento,
-    País = .presupuesto_texto(d, "PaisDtn"), Puerto = .presupuesto_texto(d, "PuertoDtn"),
+    País = .presupuesto_texto(d, "PaisDtn"),
     Marca = .presupuesto_texto(d, "MrcNom"), `Nombre comercial` = .presupuesto_texto(d, "MCNom"),
     Preparación = .presupuesto_texto(d, "preparacion"), mes, creacion = p$fecha_creacion[i],
     fecha_pactada = fecha, estado = toupper(trimws(p$estado_original[i])), sacos,
@@ -80,7 +80,7 @@
   # El saldo sin reparto conserva la cabecera y evita atribuir volumen a una línea arbitraria.
   if (length(sin_peso) && !isTRUE(operativo$destino_filtrado)) {
     saldo <- salida[sin_peso, , drop = FALSE]
-    for (campo in c("linea", "Producto", "País", "Puerto", "Marca", "Nombre comercial", "Preparación")) {
+    for (campo in c("linea", "Producto", "País", "Marca", "Nombre comercial", "Preparación")) {
       saldo[[campo]] <- NA_character_
     }
     saldo$llave <- .prod_id(saldo$pedido_id, "sin_reparto")

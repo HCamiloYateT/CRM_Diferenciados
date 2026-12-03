@@ -5,7 +5,7 @@
   hover <- list(align = "left", bgcolor = "#FFFFFF", bordercolor = "#CBD2D9", namelength = 0L,
                 font = list(color = "#212529", size = 12L))
   opciones <- utils::modifyList(tema %||% list(), list(hovermode = "x unified", hoverlabel = hover,
-    margin = list(l = 54, r = 10, t = 8, b = 36)))
+    margin = list(l = 54, r = 10, t = 8, b = 36), legend = list(borderwidth = 0L)))
   p <- do.call(plotly::layout, c(list(p = p), utils::modifyList(opciones, ejes)))
   plotly::config(p, displayModeBar = FALSE)
 }
@@ -78,8 +78,8 @@
   eje <- c(list(title = if (moneda) "$COP" else if (medida == "unitario") "US¢/lb" else "Sacos de 70 kg",
                 zeroline = TRUE), .presupuesto_marcas_eje(c(meta, real), moneda))
   .presupuesto_plot(p, list(barmode = "group", showlegend = moneda, hovermode = "x", hoverdistance = -1L,
-    margin = list(b = if (moneda) 52L else 36L),
-    legend = list(orientation = "h", x = 0.5, xanchor = "center", y = -0.18),
+    margin = list(l = 76L, b = 56L, autoexpand = FALSE),
+    legend = list(orientation = "h", x = 0.5, xanchor = "center", y = -0.12, yanchor = "top"),
     xaxis = list(title = "", type = "linear", tickmode = "array", tickvals = meses, ticktext = d$Mes,
                  range = c(0.5, length(meses) + 0.5)), yaxis = eje))
 }

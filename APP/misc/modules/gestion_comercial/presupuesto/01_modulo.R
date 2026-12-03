@@ -1,6 +1,6 @@
 # Tablero de ejecución presupuestal ----
 
-.presupuesto_dimensiones <- c("Producto", "Cliente", "Asesor", "Segmento", "País", "Puerto", "Marca",
+.presupuesto_dimensiones <- c("Producto", "Cliente", "Asesor", "Segmento", "País", "Marca",
                               "Nombre comercial", "Preparación", "Sucursal")
 .presupuesto_medidas <- c(sacos = "Sacos de 70 kg", cop = "$MNFCC ($COP)", unitario = "$MN en US¢/lb")
 .presupuesto_etiquetas <- c("Mes", "Sacos de 70 kg", "Sacos acumulados", "MNFCC cerrado", "MNFCC acumulado",
@@ -51,8 +51,10 @@
   }
   tagList(
     div(class = "crm-vista",
-      uiOutput(ns("titulo")),
-      racafeForms::racafeInputSwitch(ns("fecha_factura"), "Usar mes de factura", value = TRUE),
+      div(class = "d-flex flex-wrap align-items-center justify-content-between mb-2",
+        uiOutput(ns("titulo")),
+        div(class = "ml-auto", racafeForms::racafeInputSwitch(ns("fecha_factura"), "Usar mes de factura",
+                                                              value = TRUE))),
       uiOutput(ns("base_calendario")),
       uiOutput(ns("estado")), uiOutput(ns("kpis")),
       racafeForms::racafePanel(title = "Seguimiento mensual", padding = "compact",
@@ -61,13 +63,14 @@
           gt::gt_output(ns("seguimiento"))
         } else uiOutput(ns("seguimiento")),
         uiOutput(ns("convenciones")),
-        .nota_pie_crm(list(
-          tags$span(tags$strong("Tasa ponderada. "),
-            "Σ (sacos cerrados válidos × tasa de factura) ÷ Σ sacos cerrados válidos. Resultado en $COP/USD."),
-          tags$span(tags$strong("Centavos de dólar por libra. "),
-            "MNFCC convertible en $COP ÷ (sacos cerrados válidos × tasa ponderada × 1,54322)."),
-          "Ambas fórmulas usan los mismos cierres con peso y tasa válidos."
-        ), title = "Metodología", variant = "footnote")),
+        tags$details(class = "mt-2", tags$summary("Metodología"),
+          .nota_pie_crm(list(
+            tags$span(tags$strong("Tasa ponderada. "),
+              "Σ (sacos cerrados válidos × tasa de factura) ÷ Σ sacos cerrados válidos. Resultado en $COP/USD."),
+            tags$span(tags$strong("Centavos de dólar por libra. "),
+              "MNFCC convertible en $COP ÷ (sacos cerrados válidos × tasa ponderada × 1,54322)."),
+            "Ambas fórmulas usan los mismos cierres con peso y tasa válidos."
+          )))),
       div(class = "mt-2", racafeForms::racafeInputSwitch(ns("acumulado"), "Vista acumulada", value = TRUE)),
       fluidRow(class = "mb-3", lapply(names(.presupuesto_medidas), function(clave) {
         column(4, tags$h6(.presupuesto_medidas[[clave]]), grafica(clave, "340px"))
@@ -75,7 +78,7 @@
       racafeForms::racafeDetailSection(tagList(icon("chart-column", class = "text-danger"),
                                              "Cumplimiento presupuestal por dimensión"),
         racafeForms::racafeInputSelect(ns("dimension"), "Dimensión",
-          setNames(.presupuesto_dimensiones, sub("^Producto$", "Código de producto", .presupuesto_dimensiones)),
+          .presupuesto_dimensiones,
                                        selected = "Producto", uppercase = FALSE, empty = FALSE),
         lapply(names(.presupuesto_medidas), function(clave) {
           tags$section(class = "mb-4 pb-2", div(class = "d-flex justify-content-between",
@@ -158,7 +161,7 @@
                                             total_columns = FALSE, ...)
   grupos <- switch(medida, sacos = list("Período seleccionado" = 2:6),
     cop = list("Cierres acumulados" = 2L, "Presupuesto y cumplimiento del período" = 3:6),
-    unitario = list("Base de conversión" = 2:3, "Margen unitario del período" = 4:5))
+    unitario = list("Base de conversión" = 2:3, "Margen US¢/lb del período" = 4:5))
   colores <- c("#FAF2EA", "#E9EFF8", "#F3F4F5")
   for (i in seq_along(grupos)) {
     columnas <- names(d)[grupos[[i]]]
@@ -191,11 +194,11 @@
     })
     por_factura <- reactive(isTRUE(input$fecha_factura %||% TRUE))
     meses <- seq_along(.presupuesto_meses)
-    output$titulo <- renderUI(h1(paste("Ejecución presupuestal · Por fecha de",
+    output$titulo <- renderUI(h1(class = "mb-0", paste("Ejecución presupuestal · por fecha de",
                                      if (por_factura()) "factura" else "embarque pactado")))
     output$base_calendario <- renderUI(
-      tags$p(class = "text-muted", if (por_factura()) "Mes de factura · Sacos y margen de cierres del PyG" else
-        "Mes de embarque pactado · Sacos pactados y margen cerrado imputado al embarque"))
+      tags$p(class = "text-muted", if (por_factura()) "Sacos y margen de cierres del PyG" else
+        "Sacos pactados y margen cerrado imputado al embarque"))
     lotes <- reactive(.tabla_fuente(publicaciones(), "lotes"))
     base <- reactive({
       pub <- publicaciones()
@@ -354,7 +357,7 @@
     output$kpis <- renderUI({
       d <- indicadores()
       titulos <- c("Cumplimiento sacos acumulado", "Cumplimiento MNFCC acumulado",
-                   "Sacos requeridos al mes", "MNFCC/mes requerido", "Margen unitario")
+                   "Sacos requeridos al mes", "MNFCC/mes requerido", "Margen US¢/lb")
       iconos <- c("boxes-stacked", "coins", "bullseye", "chart-line", "scale-balanced")
       div(class = "crm-pedido-kpis mb-2", lapply(seq_along(titulos), function(i) {
         nota <- if (i <= 2L && is.null(oficial())) paste("Provisional ·", d$notas[i]) else d$notas[i]
@@ -371,7 +374,7 @@
     output$convenciones <- renderUI({
       claves <- c("anterior", "sacos_mes", "margen_mes", "unitario",
                   if (isTRUE(input$tabla_acumulados)) "sacos_acum")
-      etiquetas <- c("Año anterior", "Sacos del mes", "MNFCC del mes", "Margen unitario",
+      etiquetas <- c("Año anterior", "Sacos del mes", "MNFCC del mes", "Margen US¢/lb",
                      if (isTRUE(input$tabla_acumulados)) "Acumulados")
       .nota_pie_crm(etiquetas, title = "Colores de la tabla", variant = "footnote", inline = TRUE,
                     swatches = .presupuesto_colores_tabla[claves])
