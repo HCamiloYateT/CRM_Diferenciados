@@ -11,7 +11,7 @@
   )),
   "Gestión comercial" = list(icono = "briefcase", cajas = list(
     presupuesto_sacos = .resumen_caja("Cumplimiento de sacos", "weight-hanging",
-      "Ejecución frente al presupuesto provisional igual a la ejecución.", "presupuesto_cero", "porcentaje"),
+      "Sacos contratados acumulados frente a la meta acumulada del tablero.", "presupuesto_cero", "porcentaje"),
     oportunidades = .resumen_caja("Oportunidades activas", "bullseye",
       "Oportunidades abiertas para los clientes seleccionados.", "oportunidades"),
     tareas = .resumen_caja("Tareas pendientes", "tasks",

@@ -830,7 +830,8 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   if (!all(campos %in% names(pyg))) stop("El PyG no contiene los campos requeridos.")
   importes <- c("VR_FACTURA_COMER", "LLAM_MARG_COMER", "COSTO_VENTAS_COMER",
                 .PYG_GASTOS_COMERCIALES, .PYG_GASTOS_FINANCIEROS)
-  campos <- c(campos, intersect(c("SACOS70", "KILOS", "TASA_FACT", "OBS", "MARCA", "FECHA_CORTE_ARCHIVO", importes), names(pyg)))
+  opcionales <- c("SACOS70", "KILOS", "TASA_FACT", "OBS", "MARCA", "FECHA_CORTE_ARCHIVO", "ANOMES_FACT", importes)
+  campos <- c(campos, intersect(opcionales, names(pyg)))
   d <- pyg[which(.dp_clave_pyg(pyg$LINNEG) == "20000"), campos, drop = FALSE]
   total <- nrow(d)
   d$fecha <- .dp_fecha(as.character(d$FECFACTURA))
@@ -870,6 +871,9 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   tasa <- .dp_numero(trimws(as.character(.dp_col(d, "TASA_FACT"))))
   libras <- ifelse(is.finite(kilos) & kilos > 0, kilos / 0.45359237, NA_real_)
   margen_usd <- ifelse(is.finite(tasa) & tasa > 0, monto / tasa, NA_real_)
+  anomes <- trimws(as.character(.dp_col(d, "ANOMES_FACT")))
+  periodo_factura <- .dp_periodo(substr(anomes, 1L, 4L), substr(anomes, 5L, 6L))
+  periodo_factura[!grepl("^[0-9]{6}$", anomes)] <- NA_character_
   resultado <- data.frame(margen_id = seq_len(nrow(d)), pedido_id = pedidos$pedido_id[indice],
     PerCod = pedidos$PerCod[indice], sucursal = d$SUCURSAL, lote = d$LOTE, factura = d$FACTURA, fecha = d$fecha,
     MNFCC = monto, sacos_cierre_70 = sacos, kilos_pyg = kilos, tasa_factura = tasa, libras_pyg = libras,
@@ -877,7 +881,8 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
     gastos_financieros_cop = gastos_financieros, mnfcc_calculado_cop = calculado,
     diferencia_mnfcc_cop = calculado - monto, mnfcc_usd = margen_usd,
     mcff_centavos_usd_lb = 100 * margen_usd / libras, observacion_pyg = .dp_col(d, "OBS"), marca_pyg = .dp_col(d, "MARCA"),
-    periodo_pyg = .dp_fecha(as.character(.dp_col(d, "FECHA_CORTE_ARCHIVO"))))
+    periodo_pyg = .dp_fecha(as.character(.dp_col(d, "FECHA_CORTE_ARCHIVO"))),
+    periodo_factura_pyg = periodo_factura)
   cbind(resultado, partidas)
 }
 
