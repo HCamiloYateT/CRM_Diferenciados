@@ -1,5 +1,7 @@
 # Gráficas de ejecución presupuestal ----
 
+.presupuesto_colores_grafica <- c(meta = "#48515A", real = "#DA291C", ritmo = "#97702E")
+
 .presupuesto_plot <- function(p, ejes) {
   tema <- if (.disponible_api("racafeGraph", "tema_racafe_plotly")) racafeGraph::tema_racafe_plotly()
   hover <- list(align = "left", bgcolor = "#FFFFFF", bordercolor = "#CBD2D9", namelength = 0L,
@@ -32,15 +34,15 @@
   list(tickmode = "array", tickvals = marcas, ticktext = texto, automargin = TRUE)
 }
 
-.presupuesto_grafica <- function(d, prefijo, medida, acumulado, finanzas, leyenda_ritmo = FALSE) {
+.presupuesto_grafica <- function(d, prefijo, medida, acumulado, finanzas) {
   meta <- d[[paste0(prefijo, "_meta")]]
   real <- d[[paste0(prefijo, "_real")]]
   ritmo <- if (acumulado) .presupuesto_ritmo_pendiente(d, medida) else rep(NA_real_, nrow(d))
-  color_ritmo <- "#97702E"
+  color_ritmo <- .presupuesto_colores_grafica[["ritmo"]]
   porcentaje <- d[[paste0(prefijo, "_pct")]]
   validate(need(any(is.finite(c(meta, real))), "Sin registros disponibles para esta medida."))
-  color_real <- "#DA291C"
-  color_meta <- "#48515A"
+  color_real <- .presupuesto_colores_grafica[["real"]]
+  color_meta <- .presupuesto_colores_grafica[["meta"]]
   tipo <- switch(medida, sacos = "entero", cop = "currency", unitario = "moneda_unitaria")
   nombre_real <- switch(medida, sacos = "Sacos", cop = "MNFCC", unitario = "Ctvs/dlr lib")
   simbolo_meta <- if (acumulado || medida == "unitario") "┄" else "■"
@@ -87,10 +89,6 @@
       mode = "lines+markers", name = "Ritmo requerido", hoverinfo = "skip",
       line = list(color = color_ritmo, dash = "dot"), marker = list(size = 5, color = color_ritmo))
   }
-  if (leyenda_ritmo && !length(proyectados)) {
-    p <- plotly::add_lines(p, x = NA_real_, y = NA_real_, name = "Ritmo requerido",
-      hoverinfo = "skip", line = list(color = color_ritmo, dash = "dot"))
-  }
   disponibles <- which(is.finite(real) | is.finite(meta) | is.finite(ritmo))
   ancla <- ifelse(is.finite(real[disponibles]), real[disponibles], meta[disponibles])
   ancla <- ifelse(is.finite(ritmo[disponibles]), ritmo[disponibles], ancla)
@@ -100,9 +98,8 @@
   titulo_eje <- if (moneda) "$COP" else if (medida == "unitario") "US¢/lb" else "Sacos de 70 kg"
   eje <- c(list(title = list(text = titulo_eje, standoff = 14L), ticklabelposition = "outside"),
            .presupuesto_marcas_eje(c(meta, real, ritmo), moneda, unitario = medida == "unitario"))
-  .presupuesto_plot(p, list(barmode = "group", showlegend = moneda,
+  .presupuesto_plot(p, list(barmode = "group", showlegend = FALSE,
     hovermode = "x", hoverdistance = -1L, margin = list(l = 88L, t = 8L, b = 43L, autoexpand = FALSE),
-    legend = list(orientation = "h", x = 0.5, xanchor = "center", y = -0.075, yanchor = "top"),
     xaxis = list(title = "", type = "linear", tickfont = list(size = 10L), tickmode = "array", tickvals = meses, ticktext = d$Mes,
                  range = c(0.5, length(meses) + 0.5)), yaxis = eje))
 }
