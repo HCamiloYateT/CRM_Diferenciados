@@ -20,10 +20,11 @@
          htmltools::htmlEscape(unname(campos)), collapse = "<br>")
 }
 
-.presupuesto_marcas_eje <- function(valores, moneda = FALSE) {
+.presupuesto_marcas_eje <- function(valores, moneda = FALSE, unitario = FALSE) {
   validos <- valores[is.finite(valores)]
   marcas <- pretty(range(c(0, validos)), n = 5L)
   texto <- vapply(marcas, function(x) {
+    if (unitario) return(.presupuesto_formato(x, "moneda_unitaria"))
     escala <- if (moneda && abs(x) >= 1e6) 1e6 else if (moneda && abs(x) >= 1e3) 1e3 else 1
     sufijo <- if (escala == 1e6) " MM" else if (escala == 1e3) " M" else ""
     paste0(.formato_cantidad(round(x / escala, 2)), sufijo)
@@ -64,7 +65,7 @@
       convencion(simbolo_real, color_real), observado, "<br>", .presupuesto_hover(campos))
   }, character(1))
   meses <- seq_len(nrow(d))
-  p <- plotly::plot_ly()
+  p <- plotly::plot_ly(height = .presupuesto_altura_grafica)
   agregar <- function(p, y, nombre, color, linea, discontinua = FALSE) {
     if (!any(is.finite(y))) return(p)
     ids <- if (linea) meses else which(is.finite(y))
@@ -96,10 +97,11 @@
   p <- plotly::add_markers(p, x = meses[disponibles], y = ancla, marker = list(color = "rgba(0,0,0,0)"),
     showlegend = FALSE, hovertext = tooltip[disponibles], hovertemplate = "%{hovertext}<extra></extra>")
   moneda <- medida == "cop"
-  eje <- c(list(title = if (moneda) "$COP" else if (medida == "unitario") "US¢/lb" else "Sacos de 70 kg"),
-           .presupuesto_marcas_eje(c(meta, real, ritmo), moneda))
-  .presupuesto_plot(p, list(barmode = "group", showlegend = moneda, hovermode = "x", hoverdistance = -1L,
-    margin = list(l = 48L, b = 44L, autoexpand = FALSE),
+  titulo_eje <- if (moneda) "$COP" else if (medida == "unitario") "US¢/lb" else "Sacos de 70 kg"
+  eje <- c(list(title = list(text = titulo_eje, standoff = 14L), ticklabelposition = "outside"),
+           .presupuesto_marcas_eje(c(meta, real, ritmo), moneda, unitario = medida == "unitario"))
+  .presupuesto_plot(p, list(barmode = "group", showlegend = moneda,
+    hovermode = "x", hoverdistance = -1L, margin = list(l = 88L, b = 58L, autoexpand = TRUE),
     legend = list(orientation = "h", x = 0.5, xanchor = "center", y = -0.12, yanchor = "top"),
     xaxis = list(title = "", type = "linear", tickfont = list(size = 10L), tickmode = "array", tickvals = meses, ticktext = d$Mes,
                  range = c(0.5, length(meses) + 0.5)), yaxis = eje))
