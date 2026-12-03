@@ -48,11 +48,8 @@
   }
   tagList(
     div(class = "crm-vista",
-      h1("Ejecución presupuestal"),
-      div(class = "crm-indicadores-filtros",
-        racafeForms::racafeInputSwitch(ns("fecha_factura"), "Usar mes de factura", value = FALSE),
-        racafeForms::racafeInputSelect(ns("meses"), "Meses del análisis",
-          stats::setNames(1:12, .presupuesto_meses), selected = 1:12, multiple = TRUE, uppercase = FALSE)),
+      uiOutput(ns("titulo")),
+      racafeForms::racafeInputSwitch(ns("fecha_factura"), "Usar mes de factura", value = TRUE),
       uiOutput(ns("base_calendario")),
       uiOutput(ns("estado")), uiOutput(ns("kpis")),
       racafeForms::racafePanel(title = "Seguimiento mensual", padding = "compact",
@@ -86,7 +83,7 @@
         .nota_pie_crm(c(
           "Se usa el último estado y mes publicado en SysCafe. Los cambios contractuales anteriores no están historizados.",
           "Por embarque se usan los sacos pactados; por factura, los sacos registrados en los cierres del PyG.",
-          "El período usa las cuotas presupuestadas de los meses elegidos y conserva el margen unitario anual.",
+          "El tablero muestra de enero a diciembre, incluido el comparativo del año anterior.",
           "Los importes y sacos de la base anual se dividen entre doce. El margen unitario y la TRM se mantienen anuales.",
           "El ritmo pondera hasta tres meses completos anteriores al corte, con más peso en el más reciente.",
           "La cobertura contractual se calcula con asignaciones verificables. La cobertura de conversión usa peso del PyG."
@@ -180,18 +177,15 @@
       estados <- vapply(fuentes, function(fuente) .estado_fuente(publicaciones(), fuente), character(1))
       if (any(!estados %in% c("Disponible", "Sin información"))) {
         .nota("La publicación de pedidos y líneas no está disponible para el tablero.", "muted")
-      } else if (!nrow(filtrar_meses(anual()$c))) {
-        .nota(if (por_factura()) "Sin facturas con cierre para los meses seleccionados." else
-          "Sin contratos vigentes para los meses seleccionados.", "muted")
+      } else if (!nrow(anual()$c)) {
+        .nota(if (por_factura()) "Sin facturas con cierre para el año vigente." else
+          "Sin contratos vigentes para el año vigente.", "muted")
       }
     })
-    por_factura <- reactive(isTRUE(input$fecha_factura))
-    meses <- reactive({
-      valor <- input$meses %||% 1:12
-      elegidos <- which(as.character(1:12) %in% valor)
-      if (length(elegidos)) elegidos else 1:12
-    })
-    filtrar_meses <- function(d) d[which(substr(d$mes, 6L, 7L) %in% sprintf("%02d", meses())), , drop = FALSE]
+    por_factura <- reactive(isTRUE(input$fecha_factura %||% TRUE))
+    meses <- seq_along(.presupuesto_meses)
+    output$titulo <- renderUI(h1(paste("Ejecución presupuestal · Por fecha de",
+                                     if (por_factura()) "factura" else "embarque pactado")))
     output$base_calendario <- renderUI(
       tags$p(class = "text-muted", if (por_factura()) "Mes de factura · Sacos y margen de cierres del PyG" else
         "Mes de embarque pactado · Sacos pactados y margen cerrado imputado al embarque"))
@@ -221,7 +215,7 @@
       list(contratos = contratos, financiero = financiero)
     })
     anio <- reactive(as.integer(format(.HoyProductos(), "%Y")))
-    restantes <- reactive(sum(sprintf("%04d-%02d", anio(), meses()) > format(corte(), "%Y-%m")))
+    restantes <- reactive(sum(sprintf("%04d-%02d", anio(), meses) > format(corte(), "%Y-%m")))
     anual <- reactive({
       d <- if (por_factura()) .presupuesto_por_factura(base()) else base()
       recortar <- function(x, a) x[which(substr(x$mes, 1L, 4L) == as.character(a)), , drop = FALSE]
@@ -259,8 +253,8 @@
     }
     series <- reactive({
       d <- anual()
-      list(actual = .presupuesto_serie(d$c, d$f, metas(), lotes_analisis(), meses(), por_factura()),
-           anterior = .presupuesto_serie(d$c_anterior, d$f_anterior, meses = meses(), por_factura = por_factura()))
+      list(actual = .presupuesto_serie(d$c, d$f, metas(), lotes_analisis(), meses, por_factura()),
+           anterior = .presupuesto_serie(d$c_anterior, d$f_anterior, meses = meses, por_factura = por_factura()))
     })
     seguimiento <- reactive(.presupuesto_tablero(series()$actual, series()$anterior))
     datos_dimension <- reactive({
@@ -283,7 +277,7 @@
         c <- d$c[grupos[[i]], , drop = FALSE]
         f <- d$f[which(d$f$llave %in% c$llave), , drop = FALSE]
         meta <- if (i == length(grupos)) metas() else metas(campo, names(grupos)[i])
-        .presupuesto_fila_dimension(c, f, corte(), restantes(), lotes_analisis(), meta, meses(), por_factura())
+        .presupuesto_fila_dimension(c, f, corte(), restantes(), lotes_analisis(), meta, meses, por_factura())
       })
       list(filas = stats::setNames(filas, names(grupos)), grupos = grupos)
     })
@@ -312,15 +306,15 @@
       ctx <- c(Fuente = tipo, `Corte comercial y base` = .formato_fecha_crm(corte()),
                `Corte financiero` = fecha_financiera(),
                Calendario = if (por_factura()) "Factura" else "Embarque",
-               Meses = paste(.presupuesto_meses[meses()], collapse = ", "),
+               Meses = paste(.presupuesto_meses[meses], collapse = ", "),
                `TRM presupuestada (COP/USD)` = .presupuesto_formato(meta["trm"]))
       filas <- base()$financiero
       sin_fecha <- sum(is.na(base()$contratos$mes))
-      sin_peso <- sum(!is.finite(filtrar_meses(d$c)$sacos))
+      sin_peso <- sum(!is.finite(d$c$sacos))
       sin_atribuir <- is.na(filas$mes)
       if (por_factura() && !is.null(filas)) {
         meses_factura <- format(.dp_fecha(as.character(filas$fecha)), "%Y-%m")
-        sin_atribuir <- meses_factura %in% sprintf("%04d-%02d", anio(), meses()) &
+        sin_atribuir <- meses_factura %in% sprintf("%04d-%02d", anio(), meses) &
           !filas$llave %in% base()$contratos$llave
       }
       c(ctx, `Líneas sin mes contractual` = sin_fecha, `Registros del período sin peso` = sin_peso,
@@ -332,7 +326,7 @@
       d <- seguimiento()
       a <- tail(d, 1L)
       cierres <- which(is.finite(head(d$m_real, -1L)))
-      ultimo <- if (length(cierres)) meses()[tail(cierres, 1L)] else 0L
+      ultimo <- if (length(cierres)) meses[tail(cierres, 1L)] else 0L
       ratio <- function(x, y, tipo) paste(.presupuesto_formato(x, tipo), "/", .presupuesto_formato(y, tipo))
       ritmo <- function(real, meta, tipo) {
         valor <- .presupuesto_ritmo(real, meta, restantes())
@@ -341,12 +335,11 @@
       }
       fin <- series()$actual$anual
       d_anual <- anual()
-      cobertura <- .presupuesto_cobertura(filtrar_meses(d_anual$c), filtrar_meses(d_anual$f), lotes_analisis())
-      periodo <- if (length(meses()) == 12L) "Año completo" else paste(.presupuesto_meses[meses()], collapse = ", ")
+      cobertura <- .presupuesto_cobertura(d_anual$c, d_anual$f, lotes_analisis())
       list(valores = c(.presupuesto_formato(a$sa_pct, "percent"), .presupuesto_formato(a$ma_pct, "percent"),
         ritmo(a$s_real, a$s_meta, "number"), ritmo(a$m_real, a$m_meta, "currency"),
         .presupuesto_formato(a$u_real, "unit")),
-        notas = c(paste(ratio(a$sa_real, a$sa_meta, "entero"), "sacos ·", periodo),
+        notas = c(paste(ratio(a$sa_real, a$sa_meta, "entero"), "sacos · Año completo"),
           paste(ratio(a$ma_real, a$ma_meta, "currency"), "COP ·",
                 if (ultimo) .presupuesto_meses[ultimo] else "Sin meses cerrados",
                 "· Corte PyG", fecha_financiera()),
@@ -392,8 +385,8 @@
     detalle <- function(clave, dimension) {
       d <- anual()
       indices <- datos_dimension()$grupos[[dimension]]
-      c <- filtrar_meses(d$c[indices, , drop = FALSE])
-      f <- filtrar_meses(d$f[which(d$f$llave %in% c$llave), , drop = FALSE])
+      c <- d$c[indices, , drop = FALSE]
+      f <- d$f[which(d$f$llave %in% c$llave), , drop = FALSE]
       if (clave == "sacos") {
         cols <- c("compania", "pedido", "linea", "PerCod", "Cliente", "mes", "creacion", "fecha_pactada", "sacos",
                   "peso_pactado", "cantidad", "unidad")
@@ -419,7 +412,7 @@
       opciones <- NULL
       if (clave == "sacos" && is.function(abrir_pedido)) {
         a <- anual()$c
-        a <- filtrar_meses(a[datos_dimension()$grupos[[grupo]], , drop = FALSE])
+        a <- a[datos_dimension()$grupos[[grupo]], , drop = FALSE]
         a <- a[!duplicated(a$pedido_id), , drop = FALSE]
         opciones <- setNames(a$pedido_id, paste(a$compania, a$pedido, sep = " · "))
       }
@@ -457,7 +450,7 @@
         modulo <- racafeModulos::TablaVancouverServer(id_tabla, datos, id_col = "Dimensión",
           modo_seleccion = "fila", col_specs = especificacion, descargable = requireNamespace("writexl", quietly = TRUE),
           nombre_archivo = reactive(paste("presupuesto", id_tabla, if (por_factura()) "factura" else "embarque",
-            anio(), paste(sprintf("%02d", meses()), collapse = "-"), sep = "-")),
+            anio(), sep = "-")),
           tabla_fn = function(d, ...) .presupuesto_tabla_dimension(d, id_tabla, ...))
         observeEvent(modulo$seleccion(), {
           abrir_detalle(id_tabla, modulo$seleccion()$fila[["Dimensión"]])

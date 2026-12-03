@@ -2,9 +2,9 @@
 
 .presupuesto_plot <- function(p, ejes) {
   tema <- if (.disponible_api("racafeGraph", "tema_racafe_plotly")) racafeGraph::tema_racafe_plotly()
-  opciones <- utils::modifyList(list(hovermode = "x unified", hoverlabel = list(align = "left")), tema %||% list())
-  opciones$hovermode <- "x unified"
-  opciones$hoverlabel$align <- "left"
+  hover <- list(align = "left", bgcolor = "#FFFFFF", bordercolor = "#CBD2D9", namelength = 0L,
+                font = list(color = "#212529", size = 12L))
+  opciones <- utils::modifyList(tema %||% list(), list(hovermode = "x unified", hoverlabel = hover))
   p <- do.call(plotly::layout, c(list(p = p), utils::modifyList(opciones, ejes)))
   plotly::config(p, displayModeBar = FALSE)
 }
@@ -24,7 +24,7 @@
   base <- if (medida == "cop") 1e6 else 1
   tipo <- switch(medida, sacos = "entero", cop = "currency", unitario = "moneda_unitaria")
   tooltip <- vapply(seq_len(nrow(d)), function(i) {
-    campos <- c(Mes = d$Mes[i], Presupuesto = .presupuesto_formato(meta[i], tipo),
+    campos <- c(Presupuesto = .presupuesto_formato(meta[i], tipo),
       Ejecución = .presupuesto_formato(real[i], tipo),
       Cumplimiento = .presupuesto_formato(porcentaje[i], "percent"))
     if (medida != "sacos") {
@@ -57,7 +57,7 @@
   p <- agregar(p, real, "Ejecución", color_real, acumulado)
   disponibles <- which(is.finite(real) | is.finite(meta))
   ancla <- ifelse(is.finite(real[disponibles]), real[disponibles], meta[disponibles])
-  p <- plotly::add_markers(p, x = meses[disponibles], y = ancla / base, marker = list(opacity = 0),
+  p <- plotly::add_markers(p, x = meses[disponibles], y = ancla / base, marker = list(color = "rgba(0,0,0,0)"),
     showlegend = FALSE, hovertext = tooltip[disponibles], hovertemplate = "%{hovertext}<extra></extra>")
   .presupuesto_plot(p, list(barmode = "group", showlegend = FALSE,
     xaxis = list(title = "", type = "linear", tickmode = "array", tickvals = meses, ticktext = d$Mes,
@@ -155,7 +155,7 @@
       hoverinfo = "skip")
   }
   ancla <- ifelse(is.finite(actual), actual, requerido)
-  p <- plotly::add_markers(p, x = ancla / base, y = etiqueta, marker = list(opacity = 0),
+  p <- plotly::add_markers(p, x = ancla / base, y = etiqueta, marker = list(color = "rgba(0,0,0,0)"),
     showlegend = FALSE, hovertext = detalle, hovertemplate = "%{hovertext}<extra></extra>")
   .presupuesto_plot(p, list(barmode = "overlay", hovermode = "y unified", legend = list(orientation = "h", y = -0.2),
     yaxis = list(title = "", automargin = TRUE, categoryorder = "array", categoryarray = rev(etiqueta)),
