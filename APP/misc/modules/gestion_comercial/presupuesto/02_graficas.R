@@ -23,20 +23,24 @@
   color_meta <- "#48515A"
   base <- if (medida == "cop") 1e6 else 1
   tipo <- switch(medida, sacos = "entero", cop = "currency", unitario = "moneda_unitaria")
+  nombre_real <- switch(medida, sacos = "Sacos", cop = "MNFCC", unitario = "Ctvs/dlr lib")
+  simbolo_meta <- if (acumulado || medida == "unitario") "┄" else "■"
+  simbolo_real <- if (acumulado) "━" else "■"
+  convencion <- function(simbolo, color) paste0('<span style="color:', color, '">', simbolo, "</span> ")
   tooltip <- vapply(seq_len(nrow(d)), function(i) {
-    campos <- c(Presupuesto = .presupuesto_formato(meta[i], tipo),
-      Ejecución = .presupuesto_formato(real[i], tipo),
-      Cumplimiento = .presupuesto_formato(porcentaje[i], "percent"))
+    presupuesto <- .presupuesto_hover(c(Presupuesto = .presupuesto_formato(meta[i], tipo)))
+    observado <- .presupuesto_hover(stats::setNames(.presupuesto_formato(real[i], tipo), nombre_real))
+    campos <- c(Cumplimiento = .presupuesto_formato(porcentaje[i], "percent"))
     if (medida != "sacos") {
       campos <- c(campos, `Sacos cerrados del mes` = .presupuesto_formato(finanzas$convertibles[i], "entero"),
         `Tasa del mes (COP/USD)` = .presupuesto_formato(finanzas$tasa[i], "moneda_unitaria"))
     }
     if (medida == "cop") {
-      campos <- c(campos, `MNFCC convertible del mes` = .presupuesto_formato(finanzas$cop_valido[i], "currency"),
-        `Cobertura financiera` = .presupuesto_formato(finanzas$cobertura_financiera[i], "percent"),
-        `Cobertura de conversión` = .presupuesto_formato(finanzas$cobertura_conversion[i], "percent"))
+      campos <- c(campos, `MNFCC convertible del mes` = .presupuesto_formato(finanzas$cop_valido[i], "currency"))
     }
-    .presupuesto_hover(campos)
+    paste0("<b>", htmltools::htmlEscape(d$Mes[i]), "</b><br>",
+      convencion(simbolo_meta, color_meta), presupuesto, "<br>",
+      convencion(simbolo_real, color_real), observado, "<br>", .presupuesto_hover(campos))
   }, character(1))
   meses <- seq_len(nrow(d))
   p <- plotly::plot_ly()
@@ -54,12 +58,12 @@
     }
   }
   p <- agregar(p, meta, "Presupuesto", color_meta, acumulado || medida == "unitario", discontinua = TRUE)
-  p <- agregar(p, real, "Ejecución", color_real, acumulado)
+  p <- agregar(p, real, nombre_real, color_real, acumulado)
   disponibles <- which(is.finite(real) | is.finite(meta))
   ancla <- ifelse(is.finite(real[disponibles]), real[disponibles], meta[disponibles])
   p <- plotly::add_markers(p, x = meses[disponibles], y = ancla / base, marker = list(color = "rgba(0,0,0,0)"),
     showlegend = FALSE, hovertext = tooltip[disponibles], hovertemplate = "%{hovertext}<extra></extra>")
-  .presupuesto_plot(p, list(barmode = "group", showlegend = FALSE,
+  .presupuesto_plot(p, list(barmode = "group", showlegend = FALSE, hovermode = "x", hoverdistance = -1L,
     xaxis = list(title = "", type = "linear", tickmode = "array", tickvals = meses, ticktext = d$Mes,
                  range = c(0.5, length(meses) + 0.5)),
     yaxis = list(title = if (medida == "cop") "Millones de COP" else .presupuesto_medidas[[medida]],
