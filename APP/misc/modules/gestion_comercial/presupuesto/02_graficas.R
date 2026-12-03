@@ -58,7 +58,7 @@
   y <- 100 * extraer(10L)
   meta <- extraer(8L)
   indices <- which(is.finite(x) & is.finite(y) & is.finite(meta) & meta > 0)
-  validate(need(length(indices), "Sin metas comparables para mostrar los cuadrantes."))
+  validate(need(length(indices) > 0L, "Sin metas comparables para mostrar los cuadrantes."))
   clase <- (x[indices] >= 100) + 2L * (y[indices] >= 100)
   color <- c("#DA291C", "#D8A145", "#627284", "#198754")[clase + 1L]
   texto <- paste0(htmltools::htmlEscape(names(filas)[indices]), "<br>Meta anual: ",
@@ -99,7 +99,7 @@
   eje <- names(filas)
   logrado <- which(is.finite(requerido) & requerido == 0 & is.finite(meta))
   incluir <- which(is.finite(actual) | is.finite(requerido))
-  validate(need(length(incluir), "No disponible · Sin base para calcular el ritmo."))
+  validate(need(length(incluir) > 0L, "No disponible · Sin base para calcular el ritmo."))
   if (all(incluir %in% logrado)) {
     validate(need(FALSE, paste("META ALCANZADA ·", paste(eje[logrado], collapse = ", "))))
   }
