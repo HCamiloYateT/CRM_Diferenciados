@@ -1,0 +1,240 @@
+# Ejecución contractual y financiera ----
+
+.presupuesto_factor <- 1.54322
+.presupuesto_meses <- toupper(.meses_abreviados_crm)
+
+.presupuesto_texto <- function(datos, campo) .prod_texto(datos, campo)
+.presupuesto_numero <- function(datos, campo) {
+  x <- .dp_col(datos, campo)
+  if (is.numeric(x)) as.numeric(x) else .dp_numero(as.character(x))
+}
+.presupuesto_suma <- function(x) if (any(is.finite(x))) sum(x[is.finite(x)]) else NA_real_
+
+.presupuesto_razon <- function(real, meta) {
+  real / replace(meta, !is.finite(meta) | meta <= 0, NA_real_)
+}
+
+.presupuesto_contratos <- function(operativo, corte) {
+  p <- operativo$pedidos
+  d <- operativo$lineas_pedido
+  if (is.null(p) || is.null(d)) return(NULL)
+  i <- match(d$pedido_id, p$pedido_id)
+  fecha <- .dp_fecha(as.character(.dp_col(d, "fecha_embarque_linea")))
+  mes <- .prod_coalesce(format(fecha, "%Y-%m"), .presupuesto_texto(p, "periodo_cabecera")[i])
+  mes[!grepl("^[0-9]{4}-(0[1-9]|1[0-2])$", mes)] <- NA_character_
+  sacos <- .presupuesto_numero(d, "sacos")
+  sacos[!is.finite(sacos) | sacos < 0] <- NA_real_
+  clientes <- operativo$clientes
+  per <- p$PerCod[i]
+  pos <- match(per, clientes$PerCod)
+  nombre <- if ("PerRazSoc" %in% names(clientes)) clientes$PerRazSoc[pos] else rep(NA_character_, length(per))
+  segmento <- if ("Segmento" %in% names(clientes)) clientes$Segmento[pos] else rep(NA_character_, length(per))
+  salida <- data.frame(llave = .prod_id(d$pedido_id, d$PdcLin), pedido_id = d$pedido_id, linea = d$PdcLin,
+    compania = p$CiaCod[i], pedido = p$PdcCod[i], PerCod = per, Cliente = .cliente_etiqueta(per, nombre),
+    Producto = .prod_coalesce(.presupuesto_texto(d, "producto_homologado"), .prod_nombre_codigo(d)),
+    Asesor = .presupuesto_texto(p, "Asesor")[i], Segmento = segmento,
+    País = .presupuesto_texto(d, "PaisDtn"), Puerto = .presupuesto_texto(d, "PuertoDtn"),
+    Marca = .presupuesto_texto(d, "MrcNom"), `Nombre comercial` = .presupuesto_texto(d, "MCNom"),
+    Preparación = .presupuesto_texto(d, "preparacion"), mes, creacion = p$fecha_creacion[i],
+    fecha_pactada = fecha, estado = toupper(trimws(p$estado_original[i])), sacos,
+    peso_pactado = .presupuesto_numero(d, "kg"), cantidad = .presupuesto_numero(d, "cantidad"),
+    unidad = .presupuesto_texto(d, "unidad_presentacion"), factor = .presupuesto_numero(d, "factor_kg"),
+    check.names = FALSE)
+  salida[salida$estado %in% "A" & !is.na(salida$creacion) & salida$creacion <= corte, , drop = FALSE]
+}
+
+.presupuesto_llave_lote <- function(d, factura = FALSE) {
+  campos <- c("sucursal", "lote", if (factura) "factura")
+  Reduce(.prod_id, c(list(d$pedido_id), lapply(campos, function(x) .dp_clave_pyg(.dp_col(d, x)))))
+}
+
+.presupuesto_pyg <- function(pyg, contratos, lineas, facturas, lotes, corte) {
+  if (is.null(contratos) || is.null(lineas) || is.null(pyg)) return(NULL)
+  fecha <- .dp_fecha(as.character(.dp_col(pyg, "fecha")))
+  periodo <- .dp_fecha(as.character(.dp_col(pyg, "periodo_pyg")))
+  monto <- .presupuesto_numero(pyg, "MNFCC")
+  d <- pyg[which(fecha <= corte & (is.na(periodo) | periodo <= corte) & is.finite(monto)), , drop = FALSE]
+  if (!nrow(d)) return(NULL)
+  d$MNFCC <- .presupuesto_numero(d, "MNFCC")
+  d$corte_archivo <- .dp_fecha(as.character(.dp_col(d, "periodo_pyg")))
+  periodo_factura <- .presupuesto_texto(d, "periodo_factura_pyg")
+  d$periodo_financiero <- .dp_fecha(ifelse(is.na(periodo_factura), NA_character_, paste0(periodo_factura, "-01")))
+  d$kilos_pyg <- .presupuesto_numero(d, "kilos_pyg")
+  d$tasa_factura <- .presupuesto_numero(d, "tasa_factura")
+  d$sacos_cierre <- ifelse(d$kilos_pyg > 0, d$kilos_pyg / 70, NA_real_)
+  d$llave <- rep(NA_character_, nrow(d))
+  d$lote_llave <- .presupuesto_llave_lote(d)
+  exacto <- .presupuesto_llave_lote(d, factura = TRUE)
+  puente <- function(fuente, llave, factura = FALSE) {
+    if (is.null(fuente) || !nrow(fuente)) return(rep(NA_character_, length(llave)))
+    validos <- !(.dp_col(fuente, "clave_repetida") %in% TRUE | .dp_col(fuente, "clave_incompleta") %in% TRUE)
+    clave <- .presupuesto_llave_lote(fuente, factura)
+    filas <- which(validos & !is.na(clave))
+    mapa <- unique(data.frame(clave = clave[filas], linea = fuente$PdcLin[filas]))
+    duplicada <- duplicated(mapa$clave) | duplicated(mapa$clave, fromLast = TRUE)
+    mapa <- mapa[!duplicada, , drop = FALSE]
+    mapa$linea[match(llave, mapa$clave)]
+  }
+  linea_factura <- puente(facturas, exacto, TRUE)
+  linea_lote <- puente(lotes, d$lote_llave)
+  conflicto <- which(!is.na(linea_factura) & !is.na(linea_lote) & linea_factura != linea_lote)
+  linea <- .prod_coalesce(as.character(linea_factura), as.character(linea_lote))
+  lineas_pedido <- table(lineas$pedido_id)
+  unica <- match(d$pedido_id, lineas$pedido_id)
+  suplir <- which(is.na(linea) & lineas_pedido[d$pedido_id] == 1L)
+  linea[suplir] <- as.character(lineas$PdcLin[unica[suplir]])
+  linea[conflicto] <- NA_character_
+  d$llave <- .prod_id(d$pedido_id, linea)
+  i <- match(d$llave, contratos$llave)
+  d$mes <- contratos$mes[i]
+  d$linea <- linea
+  d$compania <- contratos$compania[i]
+  d
+}
+
+.presupuesto_finanzas <- function(d) {
+  if (is.null(d)) d <- data.frame(MNFCC = numeric(), sacos_cierre = numeric(), tasa_factura = numeric())
+  valido <- is.finite(d$sacos_cierre) & d$sacos_cierre > 0 & is.finite(d$tasa_factura) &
+    d$tasa_factura > 0 & is.finite(d$MNFCC)
+  sacos <- .presupuesto_suma(d$sacos_cierre)
+  convertibles <- if (is.finite(sacos)) sum(d$sacos_cierre[valido]) else NA_real_
+  base <- sum(d$sacos_cierre[valido] * d$tasa_factura[valido])
+  margen <- .presupuesto_suma(d$MNFCC[valido])
+  c(cop = .presupuesto_suma(d$MNFCC), sacos_cierre = sacos, convertibles = convertibles,
+    tasa = .presupuesto_razon(base, convertibles), cop_valido = margen,
+    unitario = .presupuesto_razon(margen, .presupuesto_factor * base),
+    cobertura_conversion = .presupuesto_razon(convertibles, sacos))
+}
+
+.presupuesto_meta <- function(contratos, financiero, oficial = NULL) {
+  if (!is.null(oficial)) {
+    if (!nrow(oficial)) return(c(sacos = NA_real_, cop = NA_real_, unitario = NA_real_, trm = NA_real_))
+    ponderar <- function(x, pesos) {
+      if (!all(is.finite(x) & is.finite(pesos) & pesos >= 0) || sum(pesos) <= 0) return(NA_real_)
+      stats::weighted.mean(x, pesos)
+    }
+    return(c(sacos = .dp_suma(oficial$sacos), cop = .dp_suma(oficial$MNFCC),
+      unitario = ponderar(oficial$mcff, oficial$sacos * oficial$trm),
+      trm = ponderar(oficial$trm, oficial$sacos)))
+  }
+  f <- .presupuesto_finanzas(financiero)
+  c(sacos = if (length(contratos$sacos)) .dp_suma(contratos$sacos) else NA_real_, cop = unname(f["cop"]),
+    unitario = unname(f["unitario"]), trm = NA_real_)
+}
+
+.presupuesto_acumulado <- function(x) {
+  total <- cumsum(replace(x, is.na(x), 0))
+  total[cumsum(is.finite(x)) == 0L] <- NA_real_
+  total
+}
+
+.presupuesto_serie <- function(c, f, oficial = NULL, lotes = NULL) {
+  periodos <- sprintf("%02d", seq_len(12))
+  mes <- function(d, m) d[which(substr(d$mes, 6, 7) == m), , drop = FALSE]
+  sacos <- vapply(periodos, function(m) {
+    x <- mes(c, m)
+    if (nrow(c) && !nrow(x)) 0 else .dp_suma(x$sacos)
+  }, numeric(1))
+  if (!nrow(c)) sacos[] <- NA_real_
+  fin <- do.call(rbind, lapply(periodos, function(m) .presupuesto_finanzas(mes(f, m))))
+  meta <- .presupuesto_meta(c, f, oficial)
+  por_mes <- data.frame(sacos, sacos_acum = cumsum(sacos), fin, check.names = FALSE)
+  por_mes$cobertura_financiera <- vapply(periodos, function(m) {
+    .presupuesto_cobertura(mes(c, m), mes(f, m), lotes)
+  }, numeric(1))
+  por_mes$cop_acum <- .presupuesto_acumulado(por_mes$cop)
+  por_mes$cop_acum[seq_along(periodos) > max(c(0L, which(is.finite(por_mes$cop))))] <- NA_real_
+  anual <- c(sacos = if (length(c$sacos)) .dp_suma(c$sacos) else NA_real_, .presupuesto_finanzas(f))
+  list(mes = por_mes, meta = meta, anual = anual)
+}
+
+.presupuesto_tablero <- function(actual, anterior) {
+  a <- actual$mes
+  b <- anterior$mes
+  filas <- 1:12
+  meta <- actual$meta
+  real <- actual$anual
+  previo <- anterior$anual
+  total <- function(x, y) c(x, unname(y))
+  metas <- function(campo) total(rep(meta[campo] / 12, 12), meta[campo])
+  acumulado <- function(campo) total(meta[campo] * filas / 12, meta[campo])
+  unidad <- rep(meta["unitario"], 13L)
+  es <- total(a$sacos, real["sacos"])
+  esa <- total(a$sacos_acum, real["sacos"])
+  em <- total(a$cop, real["cop"])
+  ema <- total(a$cop_acum, real["cop"])
+  u <- total(a$unitario, real["unitario"])
+  data.frame(Mes = c(.presupuesto_meses, "TOTAL ANUAL"),
+    ant_s = total(b$sacos, previo["sacos"]), ant_sa = total(b$sacos_acum, previo["sacos"]),
+    ant_m = total(b$cop, previo["cop"]), ant_ma = total(b$cop_acum, previo["cop"]),
+    s_meta = metas("sacos"), s_real = es, s_pct = .presupuesto_razon(es, metas("sacos")),
+    sa_meta = acumulado("sacos"), sa_real = esa, sa_pct = .presupuesto_razon(esa, acumulado("sacos")),
+    m_meta = metas("cop"), m_real = em, m_pct = .presupuesto_razon(em, metas("cop")),
+    ma_meta = acumulado("cop"), ma_real = ema, ma_pct = .presupuesto_razon(ema, acumulado("cop")),
+    u_sacos = total(a$convertibles, real["convertibles"]), u_trm = total(a$tasa, real["tasa"]),
+    u_meta = unidad, u_real = u, u_pct = .presupuesto_razon(u, unidad))
+}
+
+.presupuesto_ritmo <- function(real, meta, meses) {
+  if (!is.finite(real) || !is.finite(meta)) return(NA_real_)
+  if (real >= meta) return(0)
+  if (meses > 0L) (meta - real) / meses else NA_real_
+}
+
+.presupuesto_cobertura <- function(contratos, financiero, lotes) {
+  if (is.null(lotes) || !nrow(financiero %||% data.frame())) return(NA_real_)
+  llaves <- .presupuesto_llave_lote(lotes)
+  valido <- !is.na(llaves) & !duplicated(llaves) & !duplicated(llaves, fromLast = TRUE) &
+    !(.dp_col(lotes, "clave_incompleta") %in% TRUE | .dp_col(lotes, "clave_repetida") %in% TRUE)
+  cerrados <- unique(financiero[c("lote_llave", "llave")])
+  i <- match(cerrados$lote_llave, llaves)
+  confirmado <- valido[i]
+  if (!isTRUE(all(confirmado))) return(NA_real_)
+  linea_lote <- .prod_id(lotes$pedido_id[i], lotes$PdcLin[i])
+  if (!isTRUE(all(linea_lote == cerrados$llave))) return(NA_real_)
+  j <- match(linea_lote, contratos$llave)
+  kg <- .presupuesto_numero(lotes, "cantidad_asignada")[i] * contratos$factor[j]
+  peso_cerrado <- .dp_agregar(financiero$lote_llave, financiero$sacos_cierre, cerrados$lote_llave)
+  if (!isTRUE(all(peso_cerrado + 1e-7 >= kg / 70))) return(NA_real_)
+  por_linea <- .dp_agregar(linea_lote, kg / 70, contratos$llave)
+  atribuibles <- por_linea[match(linea_lote, contratos$llave)]
+  if (!isTRUE(all(is.finite(kg) & kg > 0 & atribuibles <= contratos$sacos[j] + 1e-7))) return(NA_real_)
+  .presupuesto_razon(sum(kg) / 70, .dp_suma(contratos$sacos))
+}
+
+.presupuesto_ritmo_actual <- function(d, fecha, medida, corte) {
+  mes <- as.Date(format(corte, "%Y-%m-01"))
+  ventana <- rev(format(seq(mes, by = "-1 month", length.out = 4)[-1L], "%Y-%m"))
+  periodos <- format(fecha, "%Y-%m")
+  valores <- .dp_agregar(periodos, d[[medida]], ventana)
+  if (!any(is.finite(valores))) return(NA_real_)
+  if (medida == "sacos") valores[is.na(valores)] <- 0
+  presentes <- which(is.finite(valores))
+  stats::weighted.mean(valores[presentes], presentes)
+}
+
+.presupuesto_fila_dimension <- function(c, f, mes, corte, restantes, lotes, meta_oficial = NULL) {
+  a <- .presupuesto_serie(c, f, meta_oficial)
+  tabla <- .presupuesto_tablero(a, a)
+  m <- tabla[mes, ]
+  y <- tabla[13L, ]
+  cierre_mes <- substr(f$mes %||% character(), 6L, 7L) == sprintf("%02d", mes)
+  f_mes <- f[which(cierre_mes), , drop = FALSE]
+  c_mes <- c[which(substr(c$mes, 6L, 7L) == sprintf("%02d", mes)), , drop = FALSE]
+  fin <- .presupuesto_finanzas(f_mes)
+  acumulado <- function(prefijo, anual) {
+    campos <- function(x) unname(unlist(x[paste0(prefijo, c("_real", "_meta", "_pct"))]))
+    acum <- unname(unlist(m[paste0(prefijo, "a", c("_real", "_meta", "_pct"))]))
+    c(campos(m), acum, acum[1L] - acum[2L], rev(campos(y)[1:2]), campos(y)[3],
+      anual - campos(y)[2], .presupuesto_ritmo(anual, campos(y)[2], restantes))
+  }
+  sacos <- acumulado("s", a$anual["sacos"])
+  cop <- acumulado("m", a$anual["cop"])
+  list(sacos = sacos, cop = cop[c(1:10, 12)],
+    unitario = unname(c(m$s_real, fin["sacos_cierre"], .presupuesto_cobertura(c_mes, f_mes, lotes),
+      fin["tasa"], fin["cop_valido"], m$u_meta, m$u_real, m$u_pct, m$u_real - m$u_meta)),
+    cobertura = .presupuesto_cobertura(c, f, lotes),
+    conversion = unname(fin["cobertura_conversion"]),
+    ritmo_s = .presupuesto_ritmo_actual(c, c$creacion, "sacos", corte),
+    ritmo_m = if (nrow(f %||% data.frame())) .presupuesto_ritmo_actual(f, f$periodo_financiero, "MNFCC", corte))
+}
