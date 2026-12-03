@@ -449,18 +449,23 @@
     }
     abrir_detalle <- function(clave, grupo) {
       d <- detalle(clave, grupo)
+      titulo <- paste(.presupuesto_medidas[[clave]], grupo, sep = " · ")
       if (!nrow(d)) {
-        showModal(modalDialog(title = grupo, "Sin registros para esta selección.", easyClose = TRUE))
+        showModal(racafeForms::racafeModalDetail(title = titulo, easy_close = TRUE,
+          .nota("Sin registros para esta selección.", "muted")))
         return(invisible(NULL))
       }
       id_descarga <- paste0("registros_", clave)
       escribir(id_descarga, function() list(Registros = d))
-      showModal(modalDialog(title = paste(.presupuesto_medidas[[clave]], grupo, sep = " · "),
+      visible <- d
+      visible[["Margen ($COP)"]] <- vapply(d[["Margen ($COP)"]], .presupuesto_formato,
+                                           character(1), "moneda_unitaria")
+      visible$Sacos <- vapply(d$Sacos, .presupuesto_formato, character(1), "unit")
+      showModal(racafeForms::racafeModalDetail(title = titulo, size = "subventana3", easy_close = TRUE,
         div(class = "d-flex justify-content-end", if (requireNamespace("writexl", quietly = TRUE)) {
           racafeForms::racafeButtonDownload(ns(id_descarga), "Excel", size = "xs")
         }),
-        div(style = "max-height:600px;overflow:auto;", .traza_vancouver_completa(d)),
-        size = "l", easyClose = TRUE))
+        div(style = "max-height:600px;overflow:auto;", .traza_vancouver_completa(visible))))
     }
     for (clave in names(.presupuesto_medidas)) local({
       id_tabla <- clave
