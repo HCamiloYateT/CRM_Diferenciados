@@ -66,6 +66,12 @@
   pos <- match(per, clientes$PerCod)
   nombre <- if ("PerRazSoc" %in% names(clientes)) clientes$PerRazSoc[pos] else rep(NA_character_, length(per))
   segmento <- if ("Segmento" %in% names(clientes)) clientes$Segmento[pos] else rep(NA_character_, length(per))
+  referencia <- .traza_referencia(p)
+  raw <- tablas$raw_pedidos$datos[[1L]]
+  if (!is.null(raw)) {
+    indice <- match(p$pedido_id, .prod_id(raw$CiaCod, raw$PdcCod))
+    referencia <- .prod_coalesce(.presupuesto_texto(raw, "PdcRefCli")[indice], referencia)
+  }
   salida <- data.frame(llave = .prod_id(d$pedido_id, d$PdcLin), pedido_id = d$pedido_id, linea = d$PdcLin,
     compania = p$CiaCod[i], pedido = p$PdcCod[i], PerCod = per, Cliente = .cliente_etiqueta(per, nombre),
     Producto = .prod_coalesce(.prod_nombre_codigo(d), .prod_codigo(d)), producto_codigo = .prod_codigo(d),
@@ -73,7 +79,8 @@
     País = .presupuesto_texto(d, "PaisDtn"),
     Marca = .presupuesto_texto(d, "MrcNom"), `Nombre comercial` = .presupuesto_texto(d, "MCNom"),
     Preparación = .presupuesto_texto(d, "preparacion"), mes, creacion = p$fecha_creacion[i],
-    fecha_pactada = fecha, estado = toupper(trimws(p$estado_original[i])), sacos,
+    referencia = referencia[i], mes_embarque = mes, fecha_pactada = fecha,
+    estado = toupper(trimws(p$estado_original[i])), sacos,
     peso_pactado = .presupuesto_numero(d, "kg"), cantidad = .presupuesto_numero(d, "cantidad"),
     unidad = .presupuesto_texto(d, "unidad_presentacion"), factor = .presupuesto_numero(d, "factor_kg"),
     check.names = FALSE)
@@ -275,18 +282,20 @@
   max(minimo, ritmo, na.rm = TRUE)
 }
 
-.presupuesto_serie_ritmo <- function(d, medida) {
+.presupuesto_ritmo_pendiente <- function(d, medida) {
   prefijo <- if (medida == "cop") "m" else "s"
-  mensual <- d[[paste0(prefijo, "_meta")]]
+  meta <- d[[paste0(prefijo, "_meta")]]
+  real <- d[[paste0(prefijo, "_real")]]
   acumulado <- d[[paste0(prefijo, "a_real")]]
-  meta <- sum(mensual)
-  n <- nrow(d)
-  previo <- head(c(0, acumulado), n)
-  previo[!is.finite(previo)] <- 0
-  requerido <- vapply(seq_len(n), function(i) {
-    .presupuesto_ritmo_minimo(previo[i], meta, n - i + 1L, mensual[i])
-  }, numeric(1))
-  data.frame(Mes = d$Mes, presupuesto = mensual, requerido)
+  observado <- if (medida == "sacos") is.finite(real) & real != 0 else is.finite(real)
+  ultimo <- max(c(0L, which(observado)))
+  pendientes <- which(seq_len(nrow(d)) > ultimo)
+  resultado <- rep(NA_real_, nrow(d))
+  if (!length(pendientes) || any(!is.finite(meta))) return(resultado)
+  base <- if (ultimo) acumulado[ultimo] else 0
+  mensual <- .presupuesto_ritmo(base, sum(meta), length(pendientes))
+  resultado[pendientes] <- base + cumsum(pmax(meta[pendientes], mensual))
+  resultado
 }
 
 .presupuesto_ritmo_actual <- function(d, fecha, medida, corte) {

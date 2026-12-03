@@ -41,7 +41,7 @@
 .PresupuestoCeroUI <- function(id) {
   ns <- NS(id)
   grafica <- function(id, altura) {
-    if (requireNamespace("plotly", quietly = TRUE)) plotly::plotlyOutput(ns(id), height = altura)
+    if (requireNamespace("plotly", quietly = TRUE)) plotly::plotlyOutput(ns(id), width = "100%", height = altura)
   }
   tabla <- function(clave) if (.presupuesto_vancouver()) {
     racafeModulos::TablaVancouverUI(ns(clave), descargable = requireNamespace("writexl", quietly = TRUE))
@@ -59,7 +59,6 @@
         uiOutput(ns("titulo")),
         div(class = "ml-auto", racafeForms::racafeInputSwitch(ns("fecha_factura"), "Usar mes de factura",
                                                               value = TRUE))),
-      uiOutput(ns("base_calendario")),
       uiOutput(ns("estado")), uiOutput(ns("kpis"))),
       tags$section(class = "mb-4", tags$h2("Seguimiento presupuestal"),
       racafeForms::racafePanel(title = "Seguimiento mensual", padding = "compact",
@@ -78,12 +77,8 @@
           )))),
       div(class = "mt-2", racafeForms::racafeInputSwitch(ns("acumulado"), "Vista acumulada", value = TRUE)),
       fluidRow(class = "mb-3", lapply(names(.presupuesto_medidas), function(clave) {
-        column(4, tags$h6(.presupuesto_medidas[[clave]]), grafica(clave, "260px"))
-      })),
-      tags$h3("Ritmo necesario"),
-      fluidRow(
-        column(6, tags$h6("Sacos de 70 kg al mes"), grafica("ritmo_necesario_sacos", "225px")),
-        column(6, tags$h6("MNFCC en $COP al mes"), grafica("ritmo_necesario_cop", "225px")))),
+        div(class = "col-12 col-md-4", tags$h6(.presupuesto_medidas[[clave]]), grafica(clave, "210px"))
+      }))),
       tags$section(class = "mb-4", tags$h2("Cumplimiento presupuestal por dimensión"),
         racafeForms::racafeInputSelect(ns("dimension"), "Dimensión",
           .presupuesto_dimensiones,
@@ -191,10 +186,9 @@
 
 # Datos compartidos por tablas, métricas, gráficos y descargas ----
 
-.PresupuestoCeroServer <- function(id, publicaciones, filtros, abrir_pedido = NULL) {
+.PresupuestoCeroServer <- function(id, publicaciones, filtros) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
-    pedido_por_abrir <- reactiveVal(NULL)
     corte <- reactive({
       d <- .dp_fecha(as.character(publicaciones()$operacional$manifiesto$procedencia$corte))
       if (length(d) && !is.na(d[1L])) min(d[1L], .HoyProductos()) else .HoyProductos()
@@ -213,9 +207,6 @@
     meses <- seq_along(.presupuesto_meses)
     output$titulo <- renderUI(h1(class = "mb-0", paste("Ejecución presupuestal · por fecha de",
                                      if (por_factura()) "factura" else "embarque pactado")))
-    output$base_calendario <- renderUI(
-      tags$p(class = "text-muted", if (por_factura()) "Sacos y margen de cierres del PyG" else
-        "Sacos pactados y margen cerrado imputado al embarque"))
     lotes <- reactive(.tabla_fuente(publicaciones(), "lotes"))
     base <- reactive({
       pub <- publicaciones()
@@ -422,19 +413,29 @@
       indices <- datos_dimension()$grupos[[dimension]]
       c <- d$c[indices, , drop = FALSE]
       f <- d$f[which(d$f$llave %in% c$llave), , drop = FALSE]
-      if (clave == "sacos") {
-        cols <- c("compania", "pedido", "linea", "PerCod", "Cliente", "mes", "creacion", "fecha_pactada", "sacos",
-                  "peso_pactado", "cantidad", "unidad")
-        if (por_factura()) cols <- c("compania", "pedido", "linea", "PerCod", "Cliente", "factura",
-                                    "fecha_factura", "mes", "sacos")
-        return(c[intersect(cols, names(c))])
+      if (clave == "sacos" && !por_factura()) {
+        cierres <- base()$financiero
+        margen <- rep(NA_real_, nrow(c))
+        fechas <- list()
+        if (nrow(cierres %||% data.frame())) {
+          margen <- .dp_agregar(cierres$llave, cierres$MNFCC, c$llave)
+          fechas <- split(.dp_fecha(as.character(cierres$fecha)), cierres$llave)
+        }
+        facturacion <- vapply(c$llave, function(llave) .traza_fechas(fechas[[llave]]), character(1))
+        sacos <- c$sacos
+      } else {
+        if (is.null(f) || !nrow(f)) return(data.frame())
+        if (clave == "unitario") f <- f[.presupuesto_convertible(f), , drop = FALSE]
+        c <- c[match(f$llave, c$llave), , drop = FALSE]
+        facturacion <- .formato_fecha_crm(.dp_fecha(as.character(f$fecha)))
+        margen <- f$MNFCC
+        sacos <- f$sacos_cierre
       }
-      if (is.null(f)) return(data.frame())
-      if (clave == "unitario") f <- f[.presupuesto_convertible(f), , drop = FALSE]
-      cols <- c("compania", "pedido_id", "linea", "sucursal", "lote", "factura", "fecha", "periodo_financiero",
-                "corte_archivo",
-                "mes", "kilos_pyg", "sacos_cierre", "tasa_factura", "MNFCC")
-      f[intersect(cols, names(f))]
+      embarque <- .prod_coalesce(.formato_fecha_crm(c$fecha_pactada),
+                                 .formato_fecha_crm(c$mes_embarque, mes = TRUE))
+      data.frame(Pedido = c$pedido, Referencia = c$referencia,
+        `Fecha de creación` = .formato_fecha_crm(c$creacion), `Fecha de embarque` = embarque,
+        `Fecha de facturación` = facturacion, `Margen ($COP)` = margen, Sacos = sacos, check.names = FALSE)
     }
     abrir_detalle <- function(clave, grupo) {
       d <- detalle(clave, grupo)
@@ -444,28 +445,13 @@
       }
       id_descarga <- paste0("registros_", clave)
       escribir(id_descarga, function() list(Registros = d))
-      opciones <- NULL
-      if (clave == "sacos" && is.function(abrir_pedido)) {
-        a <- anual()$c
-        a <- a[datos_dimension()$grupos[[grupo]], , drop = FALSE]
-        a <- a[!duplicated(a$pedido_id), , drop = FALSE]
-        opciones <- setNames(a$pedido_id, paste(a$compania, a$pedido, sep = " · "))
-      }
-      pedido_por_abrir(opciones)
       showModal(modalDialog(title = paste(.presupuesto_medidas[[clave]], grupo, sep = " · "),
         div(class = "d-flex justify-content-end", if (requireNamespace("writexl", quietly = TRUE)) {
           racafeForms::racafeButtonDownload(ns(id_descarga), "Excel", size = "xs")
         }),
-        if (length(opciones)) div(class = "crm-controles-registro",
-          racafeForms::racafeInputSelect(ns("pedido_detalle"), "Pedido", opciones), actionButton(ns("ir_pedido"), "Abrir pedido")),
-        .traza_vancouver_completa(d), size = "l", easyClose = TRUE))
+        div(style = "max-height:600px;overflow:auto;", .traza_vancouver_completa(d)),
+        size = "l", easyClose = TRUE))
     }
-    if (is.function(abrir_pedido)) observeEvent(input$ir_pedido, {
-      if (input$pedido_detalle %in% pedido_por_abrir()) {
-        removeModal()
-        abrir_pedido(input$pedido_detalle)
-      }
-    })
     for (clave in names(.presupuesto_medidas)) local({
       id_tabla <- clave
       datos <- reactive(tabla_dimension(id_tabla))
@@ -510,13 +496,9 @@
           acum <- isTRUE(input$acumulado %||% TRUE) && medida != "unitario"
           prefijo <- switch(medida, sacos = if (acum) "sa" else "s", cop = if (acum) "ma" else "m",
                             unitario = "u")
-          .presupuesto_grafica(d, prefijo, medida, acum, series()$actual$mes)
+          leyenda_ritmo <- acum && medida == "cop" && any(is.finite(.presupuesto_ritmo_pendiente(d, "sacos")))
+          .presupuesto_grafica(d, prefijo, medida, acum, series()$actual$mes, leyenda_ritmo)
         })
-      })
-      for (clave in c("sacos", "cop")) local({
-        medida <- clave
-        output[[paste0("ritmo_necesario_", medida)]] <- plotly::renderPlotly(
-          .presupuesto_grafica_ritmo(.presupuesto_serie_ritmo(head(seguimiento(), -1L), medida), medida))
       })
       output$cuadrantes <- plotly::renderPlotly(.presupuesto_cuadrantes(datos_dimension()$filas,
                                                                         input$medida_dimension %||% "sacos"))
