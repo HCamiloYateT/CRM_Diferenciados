@@ -44,7 +44,7 @@
   color_real <- .presupuesto_colores_grafica[["real"]]
   color_meta <- .presupuesto_colores_grafica[["meta"]]
   tipo <- switch(medida, sacos = "entero", cop = "currency", unitario = "moneda_unitaria")
-  nombre_real <- switch(medida, sacos = "Sacos", cop = "MNFCC", unitario = "Ctvs/dlr lib")
+  nombre_real <- switch(medida, sacos = "Sacos", cop = "MNFCC", unitario = "US¢/lb")
   simbolo_meta <- if (acumulado || medida == "unitario") "┄" else "■"
   simbolo_real <- if (acumulado) "━" else "■"
   convencion <- function(simbolo, color) paste0('<span style="color:', color, '">', simbolo, "</span> ")
