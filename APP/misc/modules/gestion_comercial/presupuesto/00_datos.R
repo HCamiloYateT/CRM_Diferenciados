@@ -68,7 +68,7 @@
   segmento <- if ("Segmento" %in% names(clientes)) clientes$Segmento[pos] else rep(NA_character_, length(per))
   salida <- data.frame(llave = .prod_id(d$pedido_id, d$PdcLin), pedido_id = d$pedido_id, linea = d$PdcLin,
     compania = p$CiaCod[i], pedido = p$PdcCod[i], PerCod = per, Cliente = .cliente_etiqueta(per, nombre),
-    Producto = .prod_coalesce(.prod_nombre_codigo(d), .prod_codigo(d)),
+    Producto = .prod_coalesce(.prod_nombre_codigo(d), .prod_codigo(d)), producto_codigo = .prod_codigo(d),
     Asesor = .presupuesto_texto(p, "Asesor")[i], Segmento = segmento,
     País = .presupuesto_texto(d, "PaisDtn"),
     Marca = .presupuesto_texto(d, "MrcNom"), `Nombre comercial` = .presupuesto_texto(d, "MCNom"),
@@ -80,7 +80,7 @@
   # El saldo sin reparto conserva la cabecera y evita atribuir volumen a una línea arbitraria.
   if (length(sin_peso) && !isTRUE(operativo$destino_filtrado)) {
     saldo <- salida[sin_peso, , drop = FALSE]
-    for (campo in c("linea", "Producto", "País", "Marca", "Nombre comercial", "Preparación")) {
+    for (campo in c("linea", "Producto", "producto_codigo", "País", "Marca", "Nombre comercial", "Preparación")) {
       saldo[[campo]] <- NA_character_
     }
     saldo$llave <- .prod_id(saldo$pedido_id, "sin_reparto")
@@ -91,6 +91,20 @@
     salida <- rbind(salida, saldo)
   }
   salida[salida$estado %in% "A" & !is.na(salida$creacion) & salida$creacion <= corte, , drop = FALSE]
+}
+
+.presupuesto_grupos_producto <- function(d) {
+  llave <- .prod_id(d$compania, d$producto_codigo)
+  filas <- split(seq_len(nrow(d)), llave)
+  nombres <- vapply(filas, function(i) {
+    etiquetas <- sort(unique(stats::na.omit(d$Producto[i])))
+    if (length(etiquetas)) paste(etiquetas, collapse = " / ") else d$producto_codigo[i[1L]]
+  }, character(1))
+  repetidos <- duplicated(nombres) | duplicated(nombres, fromLast = TRUE)
+  nombres[repetidos] <- vapply(filas[repetidos], function(i) {
+    paste(d$Producto[i[1L]], d$producto_codigo[i[1L]], d$compania[i[1L]], sep = " · ")
+  }, character(1))
+  .prod_coalesce(unname(nombres[match(llave, names(nombres))]), d$Producto)
 }
 
 .presupuesto_por_factura <- function(d) {
@@ -255,6 +269,26 @@
   if (meses > 0L) (meta - real) / meses else NA_real_
 }
 
+.presupuesto_ritmo_minimo <- function(real, meta, meses, minimo = meta / 12) {
+  if (!is.finite(minimo)) return(NA_real_)
+  ritmo <- .presupuesto_ritmo(real, meta, meses)
+  max(minimo, ritmo, na.rm = TRUE)
+}
+
+.presupuesto_serie_ritmo <- function(d, medida) {
+  prefijo <- if (medida == "cop") "m" else "s"
+  mensual <- d[[paste0(prefijo, "_meta")]]
+  acumulado <- d[[paste0(prefijo, "a_real")]]
+  meta <- sum(mensual)
+  n <- nrow(d)
+  previo <- head(c(0, acumulado), n)
+  previo[!is.finite(previo)] <- 0
+  requerido <- vapply(seq_len(n), function(i) {
+    .presupuesto_ritmo_minimo(previo[i], meta, n - i + 1L, mensual[i])
+  }, numeric(1))
+  data.frame(Mes = d$Mes, presupuesto = mensual, requerido)
+}
+
 .presupuesto_ritmo_actual <- function(d, fecha, medida, corte) {
   mes <- as.Date(format(corte, "%Y-%m-01"))
   ventana <- rev(format(seq(mes, by = "-1 month", length.out = 4)[-1L], "%Y-%m"))
@@ -275,19 +309,24 @@
   al_corte <- meses <= as.integer(format(corte, "%m"))
   n <- sum(al_corte)
   acumulado <- function(x) if (n) x[n] else NA_real_
-  resumen <- function(real, presupuesto, acumulado) {
+  resumen <- function(real, presupuesto, acumulado, requerido) {
     c(ejecucion = unname(real), presupuesto = unname(presupuesto),
       cumplimiento = unname(.presupuesto_razon(real, presupuesto)), brecha = unname(real - presupuesto),
-      requerido = unname(.presupuesto_ritmo(real, presupuesto, restantes)),
+      requerido = unname(requerido),
       cumplimiento_acum = unname(.presupuesto_razon(acumulado, presupuesto * n / length(meses))))
   }
   periodos <- sprintf("%02d", meses)
   c <- c[which(substr(c$mes, 6L, 7L) %in% periodos), , drop = FALSE]
   f <- f[which(substr(f$mes, 6L, 7L) %in% periodos), , drop = FALSE]
   fecha_sacos <- if (por_factura) c$fecha_factura %||% as.Date(character()) else c$creacion
-  list(sacos = resumen(fin["sacos"], meta["sacos"], acumulado(serie$mes$sacos_acum)),
-    cop = resumen(fin["cop"], meta["cop"], acumulado(serie$mes$cop_acum)),
+  cop_minimo <- serie$meta["cop"] / 12
+  unidad_al_corte <- .presupuesto_finanzas(f[which(substr(f$mes, 6L, 7L) %in% periodos[al_corte]), , drop = FALSE])
+  list(sacos = resumen(fin["sacos"], meta["sacos"], acumulado(serie$mes$sacos_acum),
+         .presupuesto_ritmo(fin["sacos"], meta["sacos"], restantes)),
+    cop = resumen(fin["cop"], meta["cop"], acumulado(serie$mes$cop_acum),
+         .presupuesto_ritmo_minimo(fin["cop"], meta["cop"], restantes, cop_minimo)),
     unitario = unname(c(fin["convertibles"], fin["tasa"], meta["unitario"], fin["unitario"])),
+    margen = resumen(fin["unitario"], meta["unitario"], unidad_al_corte["unitario"], meta["unitario"]),
     ritmo_s = .presupuesto_ritmo_actual(c, fecha_sacos, "sacos", corte),
     ritmo_m = if (nrow(f %||% data.frame())) .presupuesto_ritmo_actual(f, f$periodo_financiero, "MNFCC", corte))
 }
