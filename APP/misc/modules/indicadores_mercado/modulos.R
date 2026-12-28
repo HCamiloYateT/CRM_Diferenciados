@@ -48,7 +48,14 @@
                         }))))
 }
 
+# crm-nacional.css pone en mayúsculas toda celda gt; aquí se respetan los nombres y las unidades.
+.IndicadoresSinMayusculas <- function(tabla) {
+  if (!inherits(tabla, "gt_tbl")) return(tabla)
+  gt::tab_style(tabla, "text-transform:none;", gt::cells_body())
+}
+
 .ColorearIndicadoresGT <- function(tabla, datos, colores) {
+  tabla <- .IndicadoresSinMayusculas(tabla)
   for (j in seq_len(ncol(datos))) {
     for (color in unique(na.omit(colores[, j]))) {
       tabla <- gt::tab_style(tabla, gt::cell_text(color = color, weight = "bold"),

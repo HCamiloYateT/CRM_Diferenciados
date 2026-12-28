@@ -8,7 +8,7 @@ TablaIndicadoresUI <- function(id) {
   ns <- shiny::NS(id)
   tabla <- if (.IndicadoresGT("racafeCompactTable")) gt::gt_output(ns("tabla")) else shiny::uiOutput(ns("tabla"))
   contenido <- racafeForms::racafeForm(
-    shiny::tags$h6("Indicadores de mercado"), tabla, shiny::uiOutput(ns("estado")),
+    .subtitulo("Indicadores de mercado"), tabla, shiny::uiOutput(ns("estado")),
     racafeForms::racafeFormFooter(
       racafeForms::racafeButton("actualizar", "Actualizar", icon = "sync", variant = "primary", size = "xxs",
                                 ns = ns, title = "Actualizar indicadores"),
@@ -94,14 +94,14 @@ TablaIndicadores <- function(id, abierto, vigentes) {
   }
   if (.MenuIndicadoresCorporativo()) {
     menu <- racafeModulos::MenuHeaderServer("MenuIndicadores", items_r = TablaIndicadoresUI("ind_kpis"),
-                                            href = "#", footerText = "Comparación de Indicadores")
+                                            href = "#", footerText = "Comparación de indicadores")
     abierto <- reactive(input[["MenuIndicadores-open"]])
     observeEvent(menu$footer_click(), abrir_comparacion())
   } else {
     abierto <- reactive(input$abrir_indicadores)
     observeEvent(input$abrir_indicadores, {
       showModal(modalDialog(title = "Indicadores", TablaIndicadoresUI("ind_kpis"),
-                            footer = tagList(.boton("comparar_mercado", "Comparación de Indicadores", "chart-line"),
+                            footer = tagList(.boton("comparar_mercado", "Comparación de indicadores", "chart-line"),
                                              modalButton("Cerrar"))))
     })
     observeEvent(input$comparar_mercado, {

@@ -1211,7 +1211,7 @@
         simbolo <- if (startsWith(d$Unidad[i], "¢")) "¢" else "$"
         racafeShiny::racafeDetailValue(valor, "currency", digits = .IND_DECIMALES[[clave]], symbol = simbolo)
       }, character(1))
-      .traza_vancouver_completa(d[c("Indicador", "Valor", "Unidad")], decimales = NULL)
+      .IndicadoresSinMayusculas(.traza_vancouver_completa(d[c("Indicador", "Valor", "Unidad")], decimales = NULL))
     })
     output$tablero_mercado <- renderUI({
       if (!nzchar(input$pedido %||% "") || !input$pedido %in% operativo()$pedidos$pedido_id) {

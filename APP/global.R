@@ -13,7 +13,7 @@ library(bs4Dash)
 .ruta_app <- normalizePath(if (file.exists("global.R")) "." else "APP", mustWork = TRUE)
 .raiz_crm <- dirname(.ruta_app)
 .url_compartido <- paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
-                          "28d3adc095097510dd38ffcd7fa16c4a87a26e98")
+                          "7ca822ed8c5c3bb7c8c7579e17b88e792e2cbb59")
 .compartido_local <- Sys.getenv("CRM_COMPARTIDO_DIR")
 .url_imagenes <- paste0(.url_compartido, "/img")
 if (nzchar(.compartido_local)) {

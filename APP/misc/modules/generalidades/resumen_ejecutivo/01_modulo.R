@@ -37,7 +37,7 @@
     tagList(
       div(class = "re-seccion d-flex align-items-center border-bottom mt-3 mb-2 pb-1",
           icon(seccion$icono, class = "text-danger mr-2"),
-          tags$span(class = "small font-weight-bold text-uppercase text-secondary", titulo)),
+          tags$span(class = "small font-weight-bold text-secondary", titulo)),
       fluidRow(lapply(names(seccion$cajas), function(clave) {
         caja <- seccion$cajas[[clave]]
         contenido <- if (.disponible_api("racafeModulos", "cajaValor_ui")) {
