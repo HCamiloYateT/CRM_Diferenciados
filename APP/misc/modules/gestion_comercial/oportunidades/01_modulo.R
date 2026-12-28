@@ -5,6 +5,8 @@
 .oportunidad_unidad_opciones <- c("Sacos de 70 kg" = "SACO_70", "Sacos de 35 kg" = "SACO_35", "Kilos" = "KILO")
 # Meses sin pedidos desde los que un cliente se considera por recuperar.
 .oportunidad_meses_activo <- 12L
+# Plazo propuesto para cumplir una oportunidad nueva.
+.oportunidad_plazo_dias <- 30L
 .oportunidad_colores <- c(Abierta = "#48515A", `En curso` = "#D9A441", Cumplida = "#146C2E",
                           `No cumplida` = "#DA291C", Descartada = "#ADB5BD")
 .oportunidad_dimensiones <- c("Estado", "Tipo", "Cliente", "Marca o nombre comercial" = "Elemento", "Responsable")
@@ -100,7 +102,7 @@
     Tipo = medida("tipo", character(1)), Estado = estado, Registro = d$creada, Limite = d$embarque_estimado,
     Cantidad = d$cantidad, Unidad = names(.oportunidad_unidad_opciones)[match(d$unidad, .oportunidad_unidad_opciones)],
     Sacos = d$sacos, SacosPedidos = pedidos, CumplSacos = .presupuesto_razon(pedidos, d$sacos),
-    SacosMes = d$sacos * 30 / d$frecuencia_dias, Margen = d$margen_usc_lb, MargenLogrado = medida("margen", numeric(1)),
+    Margen = d$margen_usc_lb, MargenLogrado = medida("margen", numeric(1)),
     MNFCC = d$sacos * .presupuesto_factor * d$margen_usc_lb,
     Accion = agenda$asunto[accion], FechaAccion = agenda$seguimiento[accion],
     Responsable = .asesor_nombre(d$responsable, .asesores_catalogo(tablas)),
@@ -160,7 +162,7 @@ OportunidadesUI <- function(id) {
 }
 
 # Servidor de la vista: indicadores, potencial, evolución, detalle y acciones de cada oportunidad.
-OportunidadesServer <- function(id, publicaciones, operativo, abrir) {
+OportunidadesServer <- function(id, publicaciones, operativo, capturar, abrir) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     elegida <- reactiveVal(NULL)
@@ -306,7 +308,7 @@ OportunidadesServer <- function(id, publicaciones, operativo, abrir) {
                  Tipo = fila$Tipo, Estado = fila$Estado, `Fecha de registro` = dia("Registro"),
                  `Fecha límite` = dia("Limite"),
                  `Volumen esperado` = if (!is.na(fila$Unidad)) paste(valor("Cantidad", "entero"), tolower(fila$Unidad)),
-                 `Sacos de 70 kg esperados` = valor("Sacos", "entero"), `Sacos al mes` = valor("SacosMes", "entero"),
+                 `Sacos de 70 kg esperados` = valor("Sacos", "entero"),
                  `Sacos pedidos` = valor("SacosPedidos", "entero"), Cumplimiento = valor("CumplSacos", "percent"),
                  `Margen esperado (US¢/lb)` = valor("Margen", "unit"),
                  `Margen logrado (US¢/lb)` = valor("MargenLogrado", "unit"),
@@ -334,8 +336,8 @@ OportunidadesServer <- function(id, publicaciones, operativo, abrir) {
           if (fila$activa) accion("descartar", "Descartar", "ban"), modalButton("Cerrar"))))
     })
     # Acciones ----
-    observeEvent(input$nuevo, abrir("oportunidad", cliente = input$cliente))
-    observeEvent(input$editar, abrir("oportunidad", origen = elegida()))
+    observeEvent(input$nuevo, capturar(cliente = input$cliente))
+    observeEvent(input$editar, capturar(origen = elegida()))
     observeEvent(input$descartar, abrir("oportunidad", origen = elegida(), vista = "descarte"))
     observeEvent(input$proxima, {
       d <- datos()

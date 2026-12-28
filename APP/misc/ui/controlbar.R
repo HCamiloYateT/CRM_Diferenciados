@@ -10,10 +10,7 @@ controlbar <- bs4DashControlbar(
       "Contactos",
       div(class = "crm-control", .boton("control_contacto", .acciones$contacto$titulo, "plus"))
     ),
-    controlbarItem(
-      "Oportunidades",
-      div(class = "crm-control", .boton("control_oportunidad", .acciones$oportunidad$titulo, "plus"))
-    ),
+    controlbarItem("Oportunidades", CapturaOportunidadUI("CapturaOportunidad")),
     controlbarItem(
       "Muestras",
       div(class = "crm-control", .boton("control_muestra", .acciones$muestra$titulo, "plus"))

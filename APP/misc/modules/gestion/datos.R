@@ -31,7 +31,7 @@
       data.frame(oportunidad_id = ch, PerCod = ch, asunto = ch, producto = ch, sacos = numeric(),
                  embarque_estimado = fecha, pedido_id = ch, motivo = ch),
       list(ref("oportunidades", "oportunidad_id"))),
-    # margen_kg quedó sin uso: se conserva para poder leer los registros guardados con esa columna.
+    # Sin uso: se conserva para poder leer las publicaciones que ya incluyen esta tabla.
     oportunidad_objetivo = contrato("oportunidad_id",
       data.frame(oportunidad_id = ch, PerCod = ch, margen_kg = numeric(), frecuencia_dias = numeric()),
       list(ref("oportunidades", "oportunidad_id"))),
@@ -84,23 +84,40 @@
   if (is.null(tabla)) .gestion_contratos()[[nombre]]$prototipo else tabla
 }
 
-# Une cada oportunidad con su detalle, su frecuencia y su meta.
+# Une cada oportunidad con su detalle y su meta.
 .gestion_oportunidades <- function(tablas) {
   oportunidades <- .gestion_filas(tablas, "oportunidades")
   campos <- c("oportunidad_id", "PerCod", "dimension", "item", "estado", "responsable", "aceptada_en")
   oportunidades <- oportunidades[campos]
   detalle <- .gestion_filas(tablas, "oportunidad_detalle")
-  objetivo <- .gestion_filas(tablas, "oportunidad_objetivo")
   meta <- .gestion_filas(tablas, "oportunidad_meta")
   salida <- oportunidades
-  for (tabla in list(detalle, objetivo, meta)) {
-    tabla$PerCod <- tabla$margen_kg <- NULL
+  for (tabla in list(detalle, meta)) {
+    tabla$PerCod <- NULL
     salida <- merge(salida, tabla, by = "oportunidad_id", all.x = TRUE, sort = FALSE)
   }
   salida$creada <- as.Date(salida$aceptada_en, tz = "America/Bogota")
   salida$aceptada_en <- NULL
   salida$asunto <- ifelse(is.na(salida$asunto), salida$item, salida$asunto)
   salida
+}
+
+# Valores de una oportunidad para su formulario, con el nombre de la marca o nombre comercial.
+.gestion_oportunidad <- function(tablas, id, operacional) {
+  d <- .gestion_oportunidades(tablas)
+  valores <- as.list(d[which(d$oportunidad_id == id), , drop = FALSE])
+  valores$producto <- .oportunidad_elemento(valores, operacional)
+  valores
+}
+
+# Estado del registro al abrir el formulario, para detectar ediciones simultáneas al guardar.
+.gestion_esperado <- function(tablas, tabla, id) {
+  filas <- function(nombre, llave = "oportunidad_id") {
+    d <- .gestion_filas(tablas, nombre)
+    d[which(d[[llave]] == id), , drop = FALSE]
+  }
+  list(fila = filas(tabla, .gestion_contratos()[[tabla]]$clave), detalle = filas("oportunidad_detalle"),
+       meta = filas("oportunidad_meta"))
 }
 
 .gestion_texto <- function(valor) {
@@ -193,6 +210,16 @@
   .crm_es_admin(usuario, grupos) || .prod_autorizado(usuario, Sys.getenv("CRM_GESTION_USUARIOS"))
 }
 
+# Avisa y devuelve TRUE cuando la cuenta de la sesión no puede registrar gestión.
+.gestion_sin_permiso <- function(session, identidad) {
+  if (!identidad$local && .gestion_autorizada(identidad$usuario, identidad$grupos)) return(FALSE)
+  detalle <- if (identidad$local) {
+    paste0("La cuenta de RStudio «", Sys.info()[["effective_user"]], "» no es administradora del CRM.")
+  }
+  racafeForms::racafeNotify(session, "La captura requiere una cuenta autorizada", detalle, type = "warning")
+  TRUE
+}
+
 # Valida permisos, cliente y vínculos antes de guardar un registro de gestión.
 .gestion_guardar <- function(raiz, tipo, campos, origen, usuario, clientes, pedidos, esperado = NULL,
                              grupos = character(), sesion_local = FALSE) {
@@ -230,11 +257,9 @@
         stop("Solo puede editar sus propias notas y tareas personales.", call. = FALSE)
       }
       detalle <- t$oportunidad_detalle[t$oportunidad_detalle$oportunidad_id == id, , drop = FALSE]
-      objetivo <- t$oportunidad_objetivo[t$oportunidad_objetivo$oportunidad_id == id, , drop = FALSE]
       meta <- t$oportunidad_meta[t$oportunidad_meta$oportunidad_id == id, , drop = FALSE]
       if (!identical(actual, esperado$fila) || (tipo == "oportunidad" &&
-          (!identical(detalle, esperado$detalle) || !identical(objetivo, esperado$objetivo) ||
-           !identical(meta, esperado$meta)))) {
+          (!identical(detalle, esperado$detalle) || !identical(meta, esperado$meta)))) {
         stop("El registro cambió desde que abrió el formulario. Vuelva a consultarlo.", call. = FALSE)
       }
     }
@@ -274,10 +299,6 @@
         producto = producto, sacos = cantidad * unname(.oportunidad_unidades[unidad]) / 70,
         embarque_estimado = limite, pedido_id = pedido, motivo = motivo)
       t$oportunidad_detalle <- .gestion_upsert(t$oportunidad_detalle, nueva, "oportunidad_id")
-      nuevo <- data.frame(oportunidad_id = id, PerCod = cliente,
-                          margen_kg = NA_real_,
-                          frecuencia_dias = .gestion_numero(campos$frecuencia_dias, "frecuencia", TRUE))
-      t$oportunidad_objetivo <- .gestion_upsert(t$oportunidad_objetivo, nuevo, "oportunidad_id")
       meta <- data.frame(oportunidad_id = id, PerCod = cliente, cantidad = cantidad, unidad = unidad,
                          margen_usc_lb = .gestion_numero(campos$margen_usc_lb, "margen esperado", TRUE))
       t$oportunidad_meta <- .gestion_upsert(t$oportunidad_meta, meta, "oportunidad_id")

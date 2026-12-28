@@ -272,7 +272,33 @@
 .selector_clientes <- function(id, etiqueta, multiple = FALSE, placeholder = "Buscar por código de cliente o nombre") {
   campo <- shiny::selectizeInput(id, etiqueta, choices = NULL, multiple = multiple,
                                  options = list(placeholder = placeholder, maxOptions = 50))
-  shiny::tagAppendAttributes(campo, class = "crm-pedido-selector")
+  shiny::tagAppendAttributes(campo, class = "rf-field crm-pedido-selector")
+}
+
+# Campo numérico alineado con los componentes corporativos; admite quedar vacío.
+.campo_numero <- function(id, etiqueta, valor = NA_real_) {
+  shiny::tagAppendAttributes(shiny::numericInput(id, etiqueta, value = valor), class = "rf-field")
+}
+
+# Sugiere marcas o nombres comerciales ya vendidos y admite uno nuevo.
+.selector_comercial <- function(id, etiqueta, opciones = NULL, seleccion = NULL) {
+  campo <- shiny::selectizeInput(id, etiqueta, opciones, selected = seleccion,
+                                 options = list(create = TRUE, placeholder = "Elija o escriba"))
+  shiny::tagAppendAttributes(campo, class = "rf-field crm-pedido-selector")
+}
+
+.comercial_vendidos <- function(lineas, columna) {
+  if (!is.null(lineas)) sort(unique(stats::na.omit(.prod_texto(lineas, columna))))
+}
+
+# Una opción repetida deja el selector vacío: el valor elegido solo se agrega si falta.
+.comercial_opciones <- function(opciones, seleccion) {
+  c(as.list(unique(c("", setdiff(seleccion, unlist(opciones))))), as.list(opciones))
+}
+
+.actualizar_selector_comercial <- function(session, id, opciones, seleccion) {
+  shiny::updateSelectizeInput(session, id, choices = .comercial_opciones(opciones, seleccion),
+                              selected = seleccion %||% "")
 }
 
 .actualizar_selector_clientes <- function(session, id, clientes, seleccion) {
@@ -282,6 +308,8 @@
     rotulos <- .cliente_etiqueta(clientes$PerCod, nombre)
     opciones <- stats::setNames(clientes$PerCod, rotulos)
   }
-  shiny::updateSelectizeInput(session, id, choices = opciones, selected = intersect(seleccion, opciones),
+  # Una selección de longitud cero no borra el valor anterior; la cadena vacía sí.
+  seleccion <- intersect(seleccion, opciones)
+  shiny::updateSelectizeInput(session, id, choices = opciones, selected = if (length(seleccion)) seleccion else "",
                               server = TRUE)
 }
