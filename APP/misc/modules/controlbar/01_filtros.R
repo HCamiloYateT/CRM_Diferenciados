@@ -23,7 +23,7 @@ FiltrosUI <- function(id) {
       ),
       racafeForms::racafeFormRow(
         racafeForms::racafeInputSelect(ns("filtro_segmento"), "Segmento", c("Pendiente" = ""), disabled = TRUE),
-        racafeForms::racafeInputSelect(ns("filtro_producto"), "Producto", c("Pendiente" = ""), disabled = TRUE),
+        racafeForms::racafeInputSelect(ns("filtro_producto"), "Marca o nombre", c("Pendiente" = ""), disabled = TRUE),
         responsive = "fixed"
       )
     ),

@@ -17,7 +17,7 @@
       "Código de cliente" = "Identificador de la cuenta comercial en SysCafe.",
       "Cliente" = "Cuenta con al menos un pedido válido observado en Diferenciados.",
       "Prospecto" = "Entidad identificada con la que todavía se explora una relación comercial.",
-      "Oportunidad" = "Negocio potencial en seguimiento, con producto, volumen y próxima acción.",
+      "Oportunidad" = "Negocio esperado de una marca o nombre comercial, medido contra los pedidos del cliente.",
       "Oferta" = "Propuesta comercial que registra precio o diferencial, volumen y condiciones.",
       "Muestra comercial" = "Producto enviado para evaluación antes de una posible compra.",
       "Segmento" = "Clasificación comercial de la cuenta. Su filtro está pendiente de homologación.",

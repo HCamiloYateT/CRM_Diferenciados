@@ -1,47 +1,118 @@
-# Oportunidades: potencial, cumplimiento y seguimiento ----
+# Oportunidades: meta, medición contra pedidos y seguimiento ----
 
-.oportunidad_etiquetas <- c(ABIERTA = "Abierta", VENCIDA = "Vencida", APLAZADA = "Aplazada",
-                            CONCRETADA = "Concretada", NO_PROSPERO = "No prosperó",
-                            ADQUISICION = "Adquisición", CROSS_SELLING = "Venta cruzada", UP_SELLING = "Venta superior")
-.oportunidad_colores <- c(Abierta = "#48515A", Vencida = "#DA291C", Aplazada = "#D9A441",
-                          Concretada = "#146C2E", `No prosperó` = "#ADB5BD")
-.oportunidad_dimensiones <- c("Estado", "Tipo", "Cliente", "Producto", "Responsable")
-.oportunidad_cajas <- c(Activas = "bullseye", Vencidas = "calendar-xmark", Concretadas = "handshake",
-                        `Sacos potenciales` = "boxes-stacked", `MNFCC potencial` = "coins")
+.oportunidad_elementos <- c("Nombre comercial" = "nombre", "Marca" = "marca")
+.oportunidad_unidades <- c(SACO_70 = 70, SACO_35 = 35, KILO = 1)
+.oportunidad_unidad_opciones <- c("Sacos de 70 kg" = "SACO_70", "Sacos de 35 kg" = "SACO_35", "Kilos" = "KILO")
+# Meses sin pedidos desde los que un cliente se considera por recuperar.
+.oportunidad_meses_activo <- 12L
+.oportunidad_colores <- c(Abierta = "#48515A", `En curso` = "#D9A441", Cumplida = "#146C2E",
+                          `No cumplida` = "#DA291C", Descartada = "#ADB5BD")
+.oportunidad_dimensiones <- c("Estado", "Tipo", "Cliente", "Marca o nombre comercial" = "Elemento", "Responsable")
+.oportunidad_cajas <- c(Activas = "bullseye", Cumplidas = "handshake", `No cumplidas` = "calendar-xmark",
+                        `Sacos esperados` = "boxes-stacked", `MNFCC esperado (US$)` = "coins")
 .oportunidad_metodologia <- c(
-  "Activas: oportunidades abiertas, vencidas o aplazadas. Las concretadas y las que no prosperaron ya cerraron.",
-  "Vencida: sigue abierta y su embarque estimado ya pasó.",
-  "MNFCC potencial: sacos × 70 kg × margen esperado por kilo. Es una expectativa, no una venta asegurada.",
-  "Cumplimiento: sacos y MNFCC cerrado del pedido vinculado ÷ lo esperado en la oportunidad.",
-  "Potencial por dimensión: la gráfica muestra los diez valores con más sacos y la tabla, todos.",
-  "Un dato sin registrar queda en «—» y no suma en los totales.")
+  paste("Medición: suma los pedidos vigentes del cliente para esa marca o nombre comercial, creados entre el registro",
+        "de la oportunidad y su fecha límite."),
+  "Estado: abierta sin pedidos, en curso con pedidos por debajo de la meta y cumplida al alcanzarla.",
+  "No cumplida: pasó la fecha límite y los pedidos no alcanzaron la meta. Descartada: se cerró a mano, con una razón.",
+  paste("Tipo, según los pedidos anteriores al registro: adquisición (ninguno), recuperación (el último hace más de",
+        .oportunidad_meses_activo, "meses), venta superior (ya compraba ese café) o venta cruzada (compraba otros)."),
+  "Margen logrado (US¢/lb): el de los pedidos medidos que ya tienen cierre en el PyG, con la fórmula de Presupuesto.",
+  "MNFCC esperado (US$): sacos de 70 kg × 1,54322 × margen esperado.",
+  "Dos oportunidades del mismo cliente y café con fechas cruzadas cuentan los mismos pedidos.")
 
-# Reúne cada oportunidad con su potencial, el resultado del pedido vinculado y la próxima acción.
-.oportunidades_datos <- function(tablas, operacional, hoy = .HoyProductos()) {
-  d <- .gestion_oportunidades(tablas)
-  del_pedido <- function(tabla, campo) {
-    if (is.null(tabla)) return(rep(NA_real_, nrow(d)))
-    as.numeric(.dp_agregar(tabla$pedido_id, tabla[[campo]], d$pedido_id))
+# Nombre de la marca o nombre comercial; las ventas cruzadas aceptadas solo guardan el código.
+.oportunidad_elemento <- function(d, tablas) {
+  salida <- d$producto
+  for (dimension in .oportunidad_elementos) {
+    lineas <- tablas$lineas_pedido
+    if (is.null(lineas)) break
+    campos <- if (dimension == "marca") c("MrcCod", "MrcNom") else c("MCCod", "MCNom")
+    compania <- tablas$pedidos$CiaCod[match(lineas$pedido_id, tablas$pedidos$pedido_id)]
+    nombres <- .prod_texto(lineas, campos[2L])[match(d$item, .prod_id(compania, .prod_texto(lineas, campos[1L])))]
+    faltan <- which(is.na(salida) & d$dimension == dimension)
+    salida[faltan] <- nombres[faltan]
   }
+  salida
+}
+
+# Pedidos y cierres completos de los clientes: los filtros de fecha no deben borrar un resultado ya logrado.
+.oportunidades_base <- function(pub, clientes) {
+  corte <- .dp_fecha(as.character(pub$operacional$manifiesto$procedencia$corte))
+  corte <- if (length(corte) == 1L && !is.na(corte)) min(corte, .HoyProductos()) else .HoyProductos()
+  if (!length(clientes)) return(list(corte = corte))
+  operativo <- .filtrar_operacional(pub, list(cliente = unique(clientes), percod = ""))
+  contratos <- .presupuesto_contratos(operativo, corte, pub$operacional$tablas)
+  financiero <- .presupuesto_pyg(.margenes_filtrados(pub, operativo$pedidos), contratos,
+                                 .tabla_fuente(pub, "lineas_pedido"), .tabla_fuente(pub, "facturas_exterior_lotes"),
+                                 .tabla_fuente(pub, "lotes"), corte)
+  list(contratos = contratos, financiero = financiero, corte = corte)
+}
+
+# Mide una oportunidad: pedidos en orden de creación con su acumulado, tipo y margen logrado.
+.oportunidad_medir <- function(o, base) {
+  vacia <- list(tipo = NA_character_, sacos = NA_real_, margen = NA_real_, pedidos = NULL)
+  medible <- !is.na(o$creada) && !is.na(o$producto) && o$dimension %in% .oportunidad_elementos
+  if (is.null(base$contratos) || !medible) return(vacia)
+  clave <- function(x) toupper(trimws(x))
+  c <- base$contratos[which(base$contratos$PerCod == o$PerCod), , drop = FALSE]
+  coincide <- clave(c[[if (o$dimension == "marca") "Marca" else "Nombre comercial"]]) %in% clave(o$producto)
+  previos <- c$creacion < o$creada
+  limite_activo <- seq(o$creada, by = paste0("-", .oportunidad_meses_activo, " months"), length.out = 2L)[2L]
+  tipo <- if (!any(previos)) "Adquisición" else if (max(c$creacion[previos]) < limite_activo) "Recuperación" else
+    if (any(previos & coincide)) "Venta superior" else "Venta cruzada"
+  c <- c[which(coincide & !previos & (is.na(o$embarque_estimado) | c$creacion <= o$embarque_estimado)), , drop = FALSE]
+  margen <- function(llaves) {
+    unname(.presupuesto_finanzas(base$financiero[which(base$financiero$llave %in% llaves), , drop = FALSE])["unitario"])
+  }
+  grupos <- split(c, factor(c$pedido_id, unique(c$pedido_id[order(c$creacion, c$pedido_id)])))
+  sacos <- vapply(grupos, function(x) .presupuesto_suma(x$sacos), numeric(1), USE.NAMES = FALSE)
+  pedidos <- data.frame(Fecha = c$creacion[match(names(grupos), c$pedido_id)],
+                        Pedido = c$pedido[match(names(grupos), c$pedido_id)], Sacos = sacos,
+                        Acumulado = .presupuesto_acumulado(sacos),
+                        Margen = vapply(grupos, function(x) margen(x$llave), numeric(1), USE.NAMES = FALSE))
+  list(tipo = tipo, sacos = if (nrow(c)) .presupuesto_suma(sacos) else 0, margen = margen(c$llave), pedidos = pedidos)
+}
+
+# Reúne cada oportunidad con su meta, lo medido en los pedidos y la próxima acción.
+.oportunidades_datos <- function(tablas, operacional, base, hoy = .HoyProductos()) {
+  d <- .gestion_oportunidades(tablas)
+  sin_asunto <- is.na(d$asunto) | d$asunto %in% d$item
+  d$producto <- .oportunidad_elemento(d, operacional)
+  d$asunto[sin_asunto] <- .prod_coalesce(d$producto, d$asunto)[sin_asunto]
+  medidas <- lapply(seq_len(nrow(d)), function(i) .oportunidad_medir(d[i, , drop = FALSE], base))
+  medida <- function(campo, tipo) vapply(medidas, function(x) x[[campo]], tipo)
+  pedidos <- medida("sacos", numeric(1))
+  estado <- rep("Abierta", nrow(d))
+  estado[vapply(medidas, function(x) NROW(x$pedidos) > 0L, logical(1))] <- "En curso"
+  # Se compara con el corte: un pedido creado después todavía no está en la base.
+  estado[which(d$embarque_estimado < base$corte)] <- "No cumplida"
+  estado[which(pedidos >= d$sacos)] <- "Cumplida"
+  estado[d$estado %in% "NO_PROSPERO"] <- "Descartada"
   agenda <- .gestion_agenda(.gestion_filas(tablas, "tareas"), hoy)
   agenda <- agenda[which(agenda$estado == "PENDIENTE" & !is.na(agenda$oportunidad_id)), , drop = FALSE]
   accion <- match(d$oportunidad_id, agenda$oportunidad_id)
-  d$activa <- d$estado %in% c("ABIERTA", "APLAZADA")
-  d$estado[which(d$estado == "ABIERTA" & d$embarque_estimado < hoy)] <- "VENCIDA"
   clientes <- operacional$clientes
-  catalogo <- .asesores_catalogo(tablas)
-  data.frame(oportunidad_id = d$oportunidad_id, PerCod = d$PerCod, activa = d$activa, Oportunidad = d$asunto,
-             Cliente = .cliente_etiqueta(d$PerCod, clientes$PerRazSoc[match(d$PerCod, clientes$PerCod)] %||% NA),
-             Producto = d$producto, Tipo = unname(.oportunidad_etiquetas[d$tipo]),
-             Estado = unname(.oportunidad_etiquetas[d$estado]), Registro = d$creada, Embarque = d$embarque_estimado,
-             Sacos = d$sacos, MargenKg = d$margen_kg, MNFCC = d$sacos * 70 * d$margen_kg,
-             SacosMes = d$sacos * 30 / d$frecuencia_dias, Pedido = d$pedido_id,
-             SacosPedido = del_pedido(operacional$pedidos, "sacos"),
-             MNFCCPedido = del_pedido(operacional$margenes, "MNFCC"),
-             CumplSacos = .presupuesto_razon(del_pedido(operacional$pedidos, "sacos"), d$sacos),
-             CumplMNFCC = .presupuesto_razon(del_pedido(operacional$margenes, "MNFCC"), d$sacos * 70 * d$margen_kg),
-             Accion = agenda$asunto[accion], FechaAccion = agenda$seguimiento[accion],
-             Responsable = .asesor_nombre(d$responsable, catalogo), Motivo = d$motivo)
+  salida <- data.frame(oportunidad_id = d$oportunidad_id, PerCod = d$PerCod,
+    activa = estado %in% c("Abierta", "En curso"), Oportunidad = d$asunto,
+    Cliente = .cliente_etiqueta(d$PerCod, clientes$PerRazSoc[match(d$PerCod, clientes$PerCod)] %||% NA),
+    Dimension = names(.oportunidad_elementos)[match(d$dimension, .oportunidad_elementos)], Elemento = d$producto,
+    Tipo = medida("tipo", character(1)), Estado = estado, Registro = d$creada, Limite = d$embarque_estimado,
+    Cantidad = d$cantidad, Unidad = names(.oportunidad_unidad_opciones)[match(d$unidad, .oportunidad_unidad_opciones)],
+    Sacos = d$sacos, SacosPedidos = pedidos, CumplSacos = .presupuesto_razon(pedidos, d$sacos),
+    SacosMes = d$sacos * 30 / d$frecuencia_dias, Margen = d$margen_usc_lb, MargenLogrado = medida("margen", numeric(1)),
+    MNFCC = d$sacos * .presupuesto_factor * d$margen_usc_lb,
+    Accion = agenda$asunto[accion], FechaAccion = agenda$seguimiento[accion],
+    Responsable = .asesor_nombre(d$responsable, .asesores_catalogo(tablas)),
+    Razon = ifelse(estado == "Descartada", d$motivo, NA_character_))
+  salida$Pedidos <- lapply(medidas, function(x) x$pedidos)
+  salida
+}
+
+# Oportunidades medidas con las publicaciones vigentes.
+.oportunidades_publicadas <- function(pub) {
+  base <- .oportunidades_base(pub, .gestion_filas(pub$crm$tablas, "oportunidades")$PerCod)
+  list(datos = .oportunidades_datos(pub$crm$tablas, pub$operacional$tablas, base), corte = base$corte)
 }
 
 # Potencial de las oportunidades activas por cada valor de una dimensión.
@@ -76,7 +147,7 @@ OportunidadesUI <- function(id) {
       uiOutput(ns("kpis")),
       # Sin oportunidades no hay nada que analizar: solo quedan el aviso y los indicadores.
       conditionalPanel("output.hay_datos", ns = ns,
-        .titulo_seccion("Potencial comercial", descripcion = "Solo oportunidades activas, en sacos de 70 kg."),
+        .titulo_seccion("Volumen esperado", descripcion = "Solo oportunidades activas, en sacos de 70 kg."),
         fluidRow(column(3, selector(ns("dimension"), "Analizar por", .oportunidad_dimensiones, selected = "Cliente"))),
         fluidRow(column(6, grafica("distribucion")),
                  column(6, racafeModulos::TablaVancouverUI(ns("resumen"), descargable = FALSE, searchable = FALSE))),
@@ -96,10 +167,7 @@ OportunidadesServer <- function(id, publicaciones, operativo, abrir) {
     # Datos ----
     datos <- reactive({
       pub <- publicaciones()
-      # El pedido vinculado se lee completo: los filtros de fecha no deben borrar un resultado ya logrado.
-      operacional <- list(clientes = .tabla_fuente(pub, "clientes"), pedidos = .tabla_fuente(pub, "pedidos"),
-                          margenes = .tabla_fuente(pub, "margenes"))
-      d <- .oportunidades_datos(pub$crm$tablas, operacional)
+      d <- .oportunidades_publicadas(pub)$datos
       clientes <- operativo()$clientes
       if (!is.null(clientes)) d <- d[d$PerCod %in% clientes$PerCod, , drop = FALSE]
       d
@@ -122,17 +190,21 @@ OportunidadesServer <- function(id, publicaciones, operativo, abrir) {
       activas <- d[d$activa, , drop = FALSE]
       hoy <- .HoyProductos()
       cerradas <- sum(!d$activa)
-      concretadas <- sum(d$Estado == "Concretada")
+      cuantas <- function(estado) sum(d$Estado == estado)
       sin_dato <- function(campo) paste(sum(is.na(activas[[campo]])), "sin dato")
-      proximas <- sum(activas$Embarque >= hoy & activas$Embarque <= hoy + 30, na.rm = TRUE)
-      conteos <- c(nrow(activas), sum(d$Estado == "Vencida"), concretadas)
+      proximas <- sum(activas$Limite >= hoy & activas$Limite <= hoy + 30, na.rm = TRUE)
+      esperados <- sum(activas$Sacos, na.rm = TRUE)
+      pedidos <- sum(activas$SacosPedidos, na.rm = TRUE)
+      conteos <- c(nrow(activas), cuantas("Cumplida"), cuantas("No cumplida"), esperados)
       list(valores = c(vapply(conteos, .presupuesto_formato, character(1), "entero"),
-                       .presupuesto_formato(sum(activas$Sacos, na.rm = TRUE), "entero"),
                        .presupuesto_formato(sum(activas$MNFCC, na.rm = TRUE), "moneda_entera")),
-           detalles = c(paste("de", nrow(d), "registradas"), paste("Por vencer en 30 días:", proximas),
-                        paste(.presupuesto_formato(.presupuesto_razon(concretadas, cerradas), "percent"),
+           detalles = c(paste("Por vencer en 30 días:", proximas),
+                        paste(.presupuesto_formato(.presupuesto_razon(cuantas("Cumplida"), cerradas), "percent"),
                               "de", cerradas, "cerradas"),
-                        sin_dato("Sacos"), sin_dato("MNFCC")))
+                        paste("Descartadas:", cuantas("Descartada")),
+                        paste0("Pedidos: ", .presupuesto_formato(pedidos, "entero"), " (",
+                               .presupuesto_formato(.presupuesto_razon(pedidos, esperados), "percent"), ")"),
+                        sin_dato("MNFCC")))
     })
     output$kpis <- renderUI({
       d <- indicadores()
@@ -153,16 +225,16 @@ OportunidadesServer <- function(id, publicaciones, operativo, abrir) {
       .oportunidades_resumen(datos(), input$dimension)
     })
     racafeModulos::TablaVancouverServer("resumen", resumen, searchable = FALSE, descargable = FALSE, page_size = 10,
-      col_labels = c(MNFCC = "MNFCC ($COP)"),
+      col_labels = c(Sacos = "Sacos esperados", MNFCC = "MNFCC (US$)"),
       col_specs = list(Oportunidades = formato("entero"), Sacos = formato("entero"),
                        Participación = formato("percent"), MNFCC = formato("moneda_entera")))
     output$distribucion <- plotly::renderPlotly({
       d <- resumen()
       d <- utils::head(d[!is.na(d$Sacos), , drop = FALSE], 10L)
-      validate(need(nrow(d) > 0, "Sin sacos potenciales para graficar."))
+      validate(need(nrow(d) > 0, "Sin sacos esperados para graficar."))
       texto <- vapply(seq_len(nrow(d)), function(i) {
         campos <- c(Sacos = .presupuesto_formato(d$Sacos[i], "entero"),
-                    `MNFCC potencial` = .presupuesto_formato(d$MNFCC[i], "moneda_entera"),
+                    `MNFCC esperado (US$)` = .presupuesto_formato(d$MNFCC[i], "moneda_entera"),
                     Oportunidades = d$Oportunidades[i])
         paste0("<b>", htmltools::htmlEscape(d$Dimensión[i]), "</b><br>", .presupuesto_hover(campos))
       }, character(1))
@@ -170,7 +242,7 @@ OportunidadesServer <- function(id, publicaciones, operativo, abrir) {
                            marker = list(color = "#DA291C"), hovertext = texto, textposition = "none",
                            hovertemplate = "%{hovertext}<extra></extra>")
       .presupuesto_plot(p, list(hovermode = "closest",
-                                xaxis = c(list(title = "Sacos"), .presupuesto_marcas_eje(d$Sacos)),
+                                xaxis = c(list(title = "Sacos esperados"), .presupuesto_marcas_eje(d$Sacos)),
         yaxis = list(title = "", automargin = TRUE, categoryorder = "array", categoryarray = rev(d$Dimensión),
                      tickmode = "array", tickvals = d$Dimensión, ticktext = strtrim(d$Dimensión, 28L))))
     })
@@ -196,11 +268,12 @@ OportunidadesServer <- function(id, publicaciones, operativo, abrir) {
     # Detalle ----
     visibles <- reactive({
       d <- datos()
+      d$Pedidos <- NULL
       if (nzchar(input$cliente %||% "")) d <- d[d$PerCod == input$cliente, , drop = FALSE]
       mostrar <- input$mostrar %||% "Todas"
       if (mostrar == "Activas") d <- d[d$activa, , drop = FALSE]
       if (mostrar %in% names(.oportunidad_colores)) d <- d[d$Estado == mostrar, , drop = FALSE]
-      d[order(!d$activa, d$Embarque), , drop = FALSE]
+      d[order(!d$activa, d$Limite), , drop = FALSE]
     })
     fecha <- list(cell = function(valor) if (is.na(valor)) "—" else .formato_fecha_crm(valor))
     cumplimiento <- c(formato("percent"), list(style = function(valor) {
@@ -209,39 +282,55 @@ OportunidadesServer <- function(id, publicaciones, operativo, abrir) {
     tabla <- racafeModulos::TablaVancouverServer("detalle", visibles, id_col = "oportunidad_id",
       modo_seleccion = "fila", descargable = requireNamespace("writexl", quietly = TRUE),
       nombre_archivo = "oportunidades",
-      columnas = c("Oportunidad", "Cliente", "Producto", "Estado", "Embarque", "Sacos", "MNFCC", "CumplSacos",
-                   "CumplMNFCC",
-                   "FechaAccion"),
-      col_labels = c(MNFCC = "MNFCC ($COP)", CumplSacos = "Cumpl. sacos",
-                     CumplMNFCC = "Cumpl. MNFCC", FechaAccion = "Próxima acción"),
-      col_specs = list(Embarque = fecha, FechaAccion = fecha, Sacos = formato("entero"),
-                       MNFCC = formato("moneda_entera"), CumplSacos = cumplimiento, CumplMNFCC = cumplimiento,
+      columnas = c("Oportunidad", "Cliente", "Elemento", "Estado", "Limite", "Sacos", "SacosPedidos", "CumplSacos",
+                   "Margen", "MargenLogrado", "FechaAccion"),
+      col_labels = c(Elemento = "Marca o nombre", Limite = "Fecha límite", Sacos = "Sacos meta",
+                     SacosPedidos = "Sacos pedidos", CumplSacos = "Cumplimiento", Margen = "Margen meta",
+                     MargenLogrado = "Margen logrado", FechaAccion = "Próxima acción"),
+      col_specs = list(Limite = fecha, FechaAccion = fecha, Sacos = formato("entero"),
+                       SacosPedidos = formato("entero"), CumplSacos = cumplimiento, Margen = formato("unit"),
+                       MargenLogrado = formato("unit"),
                        Estado = list(style = function(valor) {
-                         if (valor == "Vencida") list(color = .presupuesto_semaforo[["bajo"]], fontWeight = "bold")
+                         if (valor == "No cumplida") list(color = .presupuesto_semaforo[["bajo"]], fontWeight = "bold")
                        })))
     observeEvent(tabla$seleccion(), {
-      fila <- tabla$seleccion()$fila
+      id <- tabla$seleccion()$fila$oportunidad_id
       tabla$limpiar()
-      elegida(fila$oportunidad_id)
+      d <- datos()
+      fila <- as.list(d[which(d$oportunidad_id == id), , drop = FALSE])
+      req(length(fila$PerCod) == 1L)
+      elegida(id)
       valor <- function(campo, tipo) .presupuesto_formato(fila[[campo]], tipo)
       dia <- function(campo) .formato_fecha_crm(fila[[campo]])
-      ficha <- c(Oportunidad = fila$Oportunidad, Cliente = fila$Cliente, Producto = fila$Producto, Tipo = fila$Tipo,
-                 Estado = fila$Estado, `Fecha de registro` = dia("Registro"), `Embarque estimado` = dia("Embarque"),
-                 Sacos = valor("Sacos", "entero"), `Sacos al mes` = valor("SacosMes", "entero"),
-                 `Margen por kilo ($COP)` = valor("MargenKg", "moneda_entera"),
-                 `MNFCC potencial ($COP)` = valor("MNFCC", "moneda_entera"),
-                 `Pedido vinculado` = sub("|", " · ", fila$Pedido, fixed = TRUE),
-                 `Sacos del pedido` = valor("SacosPedido", "entero"),
-                 `MNFCC cerrado del pedido ($COP)` = valor("MNFCCPedido", "moneda_entera"),
+      ficha <- c(Cliente = fila$Cliente, `Se mide por` = fila$Dimension, `Marca o nombre comercial` = fila$Elemento,
+                 Tipo = fila$Tipo, Estado = fila$Estado, `Fecha de registro` = dia("Registro"),
+                 `Fecha límite` = dia("Limite"),
+                 `Volumen esperado` = if (!is.na(fila$Unidad)) paste(valor("Cantidad", "entero"), tolower(fila$Unidad)),
+                 `Sacos de 70 kg esperados` = valor("Sacos", "entero"), `Sacos al mes` = valor("SacosMes", "entero"),
+                 `Sacos pedidos` = valor("SacosPedidos", "entero"), Cumplimiento = valor("CumplSacos", "percent"),
+                 `Margen esperado (US¢/lb)` = valor("Margen", "unit"),
+                 `Margen logrado (US¢/lb)` = valor("MargenLogrado", "unit"),
                  `Próxima acción` = fila$Accion, `Fecha de la próxima acción` = dia("FechaAccion"),
-                 Responsable = fila$Responsable, `Último motivo registrado` = fila$Motivo)
+                 Responsable = fila$Responsable, if (fila$Estado == "Descartada") c(`Razón del descarte` = fila$Razon))
+      pedidos <- fila$Pedidos[[1L]]
+      if (!is.null(pedidos)) {
+        pedidos <- data.frame(Fecha = .formato_fecha_crm(pedidos$Fecha), Pedido = pedidos$Pedido,
+                              Sacos = vapply(pedidos$Sacos, .presupuesto_formato, character(1), "entero"),
+                              Acumulado = vapply(pedidos$Acumulado, .presupuesto_formato, character(1), "entero"),
+                              `Margen (US¢/lb)` = vapply(pedidos$Margen, .presupuesto_formato, character(1), "unit"),
+                              check.names = FALSE)
+      }
       accion <- function(id, etiqueta, icono) {
         racafeForms::racafeButton(ns(id), etiqueta, icon = icono, variant = "secondary")
       }
-      showModal(racafeForms::racafeModalDetail(title = "Detalle de la oportunidad", size = "subventana2",
+      showModal(racafeForms::racafeModalDetail(title = fila$Oportunidad, size = "subventana2",
         easy_close = TRUE, .traza_vancouver_completa(data.frame(Campo = names(ficha), Valor = unname(ficha))),
+        .subtitulo("Pedidos que cuentan para la meta"),
+        if (is.null(pedidos)) .nota("Falta información para medirla. Edítela y complete los datos.", "muted") else
+          if (nrow(pedidos)) .traza_vancouver_completa(pedidos) else .nota("Todavía no hay pedidos.", "muted"),
         footer = racafeForms::racafeModalFooter(
-          accion("editar", "Editar", "pen"), accion("proxima", "Próxima acción", "calendar-check"),
+          accion("editar", if (fila$Estado == "Descartada") "Reabrir" else "Editar", "pen"),
+          accion("proxima", "Próxima acción", "calendar-check"),
           if (fila$activa) accion("descartar", "Descartar", "ban"), modalButton("Cerrar"))))
     })
     # Acciones ----

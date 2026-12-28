@@ -1,6 +1,6 @@
 # Tablero de ejecución presupuestal ----
 
-.presupuesto_dimensiones <- c("Producto", "Cliente", "Asesor", "Segmento", "País", "Marca",
+.presupuesto_dimensiones <- c("Cliente", "Asesor", "Segmento", "País", "Marca",
                               "Nombre comercial", "Preparación", "Sucursal")
 .presupuesto_altura_grafica <- 400L
 .presupuesto_medidas <- c(sacos = "Sacos de 70 kg", cop = "$MNFCC ($COP)", unitario = "$MN en US¢/lb")
@@ -144,7 +144,8 @@
   # Pestaña de cumplimiento por dimensión ----
   dimension <- tagList(
     div(class = "col-12 col-md-4 px-0 mt-3",
-        racafeForms::racafeInputSelect(ns("dimension"), "Dimensión", .presupuesto_dimensiones, selected = "Producto",
+        racafeForms::racafeInputSelect(ns("dimension"), "Dimensión", .presupuesto_dimensiones,
+                                       selected = "Nombre comercial",
                                        uppercase = FALSE, empty = FALSE)),
     .titulo_seccion("Tablas por medida", descripcion = "Haga clic en un nombre para ver sus registros.",
                     metodologia = .presupuesto_metodologia("dimension")),
@@ -367,10 +368,9 @@
     seguimiento <- reactive(.presupuesto_tablero(series()$actual, series()$anterior))
     datos_dimension <- reactive({
       d <- anual()
-      campo <- input$dimension %||% "Producto"
+      campo <- input$dimension %||% "Nombre comercial"
       req(campo %in% .presupuesto_dimensiones)
       claves <- as.character(d$c[[campo]])
-      if (campo == "Producto") claves <- .presupuesto_grupos_producto(d$c)
       claves[is.na(claves) | !nzchar(claves)] <- if (campo == "Sucursal") "SIN ASIGNACIÓN" else "SIN CLASIFICAR"
       grupos <- split(seq_len(nrow(d$c)), claves)
       if (campo %in% c("Cliente", "Segmento", "Asesor") && nrow(metas() %||% data.frame())) {

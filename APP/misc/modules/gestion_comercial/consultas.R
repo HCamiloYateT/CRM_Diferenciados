@@ -6,8 +6,11 @@
     consulta_pedido = .TrazabilidadUI(ns("pedido")),
     consulta_cliente = tagList(.selector_clientes(ns("cliente"), "Cliente"),
                                uiOutput(ns("ficha_cliente")), .tabla_ui(ns("pedidos_cliente"))),
-    consulta_producto = tagList(.selector_clientes(ns("producto"), "Producto",
-                                                   placeholder = "Buscar por código o nombre del producto"),
+    consulta_producto = tagList(
+      racafeForms::racafeInputSelect(ns("dimension"), "Consultar por",
+                                     c("Nombre comercial" = "MCNom", "Marca" = "MrcNom"),
+                                     empty = FALSE, search = FALSE, uppercase = FALSE),
+      .selector_clientes(ns("producto"), "Marca o nombre comercial", placeholder = "Buscar por nombre"),
                                 uiOutput(ns("ficha_producto")), .tabla_ui(ns("lineas_producto"))),
     consulta_pais = tagList(.selector_clientes(ns("pais"), "País de destino",
                                                placeholder = "Buscar por código o nombre del país"),
@@ -15,32 +18,19 @@
   div(class = "crm-vista", h1(.vistas[[vista]]$titulo), contenido)
 }
 
-# Servidor de las consultas individuales de cliente, pedido, producto y país.
+# Servidor de las consultas individuales de cliente, pedido, marca o nombre comercial y país.
 .ConsultasComercialesServer <- function(id, publicaciones, operativo, segmentos, pedido_solicitado = NULL) {
   moduleServer(id, function(input, output, session) {
     .TrazabilidadServer("pedido", publicaciones, operativo, pedido_solicitado)
     observeEvent(operativo()$clientes, {
       .actualizar_selector_clientes(session, "cliente", operativo()$clientes, input$cliente)
     }, ignoreNULL = FALSE)
-    productos <- reactive({
-      d <- operativo()
-      req(!is.null(d$lineas_pedido), !is.null(d$pedidos))
-      lineas <- d$lineas_pedido
-      lineas$compania <- d$pedidos$CiaCod[match(lineas$pedido_id, d$pedidos$pedido_id)]
-      lineas$procod <- .prod_codigo(lineas)
-      lineas$producto <- .prod_nombre_codigo(lineas)
-      lineas$producto_id <- .prod_id(lineas$compania, lineas$procod)
-      lineas
+    elementos <- reactive({
+      req(input$dimension, operativo()$lineas_pedido)
+      .prod_texto(operativo()$lineas_pedido, input$dimension)
     })
-    observeEvent(productos(), {
-      d <- productos()
-      d <- d[!is.na(d$producto_id), , drop = FALSE]
-      catalogo <- split(d, d$producto_id)
-      opciones <- vapply(catalogo, function(x) {
-        descripcion <- paste(sort(unique(stats::na.omit(x$producto))), collapse = " / ")
-        paste(x$procod[1L], descripcion, paste("Compañía", x$compania[1L]), sep = " · ")
-      }, character(1))
-      opciones <- stats::setNames(names(opciones), opciones)
+    observeEvent(elementos(), {
+      opciones <- sort(unique(stats::na.omit(elementos())))
       updateSelectizeInput(session, "producto", choices = opciones,
                            selected = intersect(input$producto, opciones), server = TRUE)
     })
@@ -69,17 +59,15 @@
     }), output)
     lineas_producto <- reactive({
       req(nzchar(input$producto %||% ""))
-      d <- productos()
-      d[which(d$producto_id == input$producto), , drop = FALSE]
+      operativo()$lineas_pedido[which(elementos() == input$producto), , drop = FALSE]
     })
     output$ficha_producto <- renderUI({
       d <- lineas_producto()
       req(nrow(d))
-      nombres <- unique(stats::na.omit(d$producto))
-      tags$div(.titulo_dato(paste(c(d$procod[1L], nombres), collapse = " · ")),
-               tags$p(paste("Compañía", d$compania[1L])),
+      tags$div(.titulo_dato(input$producto),
                .traza_vancouver_completa(data.frame(
-                 Pedidos = .prod_contar(d$pedido_id), Líneas = nrow(d), `Sacos pedidos` = .dp_suma(d$sacos))))
+                 Pedidos = .prod_contar(d$pedido_id), Líneas = nrow(d), `Sacos pedidos` = .dp_suma(d$sacos),
+                 check.names = FALSE)))
     })
     .tabla_server("lineas_producto", reactive({
       d <- lineas_producto()

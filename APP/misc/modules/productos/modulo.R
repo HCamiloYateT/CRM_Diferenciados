@@ -19,8 +19,7 @@ ProductosUI <- function(id) {
   shiny::div(class = "crm-vista", shiny::h1("Productos"),
              racafeForms::racafeFormRow(columns = 3,
                         racafeForms::racafeInputSelect(ns("dimension"), "Dimensión",
-                                                       c("Código de producto" = "producto",
-                                                         "Marca comercial" = "marca", "Nombre comercial" = "nombre"),
+                                                       c("Marca" = "marca", "Nombre comercial" = "nombre"),
                                                        empty = FALSE, search = FALSE, uppercase = FALSE),
                         racafeForms::racafeInputDateRange(ns("periodo"), "Período", start = .HoyProductos() - 365,
                                                           end = .HoyProductos()),
@@ -77,7 +76,7 @@ ProductosUI <- function(id) {
                      .tabla_ui(ns("penetracion")))),
                panel("Calidad y homologación futura", shiny::tagList(.tabla_ui(ns("calidad")),
                      .subtitulo("Catálogo por código de origen"), .tabla_ui(ns("catalogo")),
-                     .nota("Las dimensiones se pueden consultar por código de producto, marca o nombre comercial.")))
+                     .nota("Las dimensiones se pueden consultar por marca o nombre comercial.")))
              ),
              div(class = "crm-panel", racafeForms::racafeInputSelect(ns("descarga_tipo"), "Resultado para descargar",
                  c("Ranking" = "ranking", "Evolución" = "evolucion", "Países" = "paises",
@@ -130,15 +129,7 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
     hechos <- shiny::reactive({
       pub <- publicaciones()$operacional
       preparado <- pub$tablas$hechos_productos
-      if (is.data.frame(preparado)) {
-        if (!"producto" %in% names(preparado)) {
-          lineas <- pub$tablas$lineas_pedido
-          indice <- match(.prod_id(preparado$pedido_id, preparado$PdcLin), .prod_id(lineas$pedido_id, lineas$PdcLin))
-          preparado$producto <- .prod_codigo(lineas)[indice]
-          preparado$producto_nombre <- .prod_nombre_codigo(lineas)[indice]
-        }
-        return(preparado)
-      }
+      if (is.data.frame(preparado)) return(preparado)
       tryCatch(.prod_hechos(pub), error = identity)
     })
     usar <- function() {
@@ -187,7 +178,7 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
     })
     catalogo_corte <- shiny::reactive({
       pub <- publicaciones()$operacional
-      nombre <- switch(input$dimension, marca = "dim_marcas", nombre = "dim_nombres_comerciales", "dim_productos")
+      nombre <- switch(input$dimension, marca = "dim_marcas", nombre = "dim_nombres_comerciales")
       preparado <- pub$tablas[[nombre]]
       if (is.data.frame(preparado)) return(preparado)
       .prod_catalogo(.prod_dimension(usar(), input$dimension), pub$manifiesto$procedencia$corte)
