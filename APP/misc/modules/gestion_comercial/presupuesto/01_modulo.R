@@ -61,7 +61,7 @@
         div(class = "ml-auto", racafeForms::racafeInputSwitch(ns("fecha_factura"), "Usar mes de factura",
                                                               value = TRUE))),
       uiOutput(ns("estado")), uiOutput(ns("kpis"))),
-      tags$section(class = "mb-2", tags$h2("Seguimiento presupuestal", style = "font-size:1.25rem;"),
+      tags$section(class = "mb-2", .subtitulo("Seguimiento presupuestal"),
       racafeForms::racafePanel(title = NULL, padding = "compact",
         racafeForms::racafeInputSwitch(ns("tabla_acumulados"), "Mostrar acumulados", value = FALSE),
         if (.disponible_api("racafeShiny", "racafeTableVancouver") && requireNamespace("gt", quietly = TRUE)) {
@@ -80,18 +80,19 @@
       div(class = "mt-2", racafeForms::racafeInputSwitch(ns("acumulado"), "Vista acumulada", value = TRUE)),
       fluidRow(lapply(names(.presupuesto_medidas), function(clave) {
         altura <- paste0(.presupuesto_altura_grafica, "px")
-        div(class = "col-12 col-md-4", tags$h6(.presupuesto_medidas[[clave]]),
+        div(class = "col-12 col-md-4", .subtitulo(.presupuesto_medidas[[clave]]),
           div(style = paste0("height:", altura, ";overflow:hidden;"), grafica(clave, altura)),
           if (clave == "cop") uiOutput(ns("leyenda_graficas")))
       }))),
       tags$section(class = "mb-2",
-        tags$h2("Cumplimiento presupuestal por dimensión", style = "font-size:1.25rem;"),
+        .subtitulo("Cumplimiento presupuestal por dimensión"),
         racafeForms::racafeInputSelect(ns("dimension"), "Dimensión",
           .presupuesto_dimensiones,
                                        selected = "Producto", uppercase = FALSE, empty = FALSE),
         lapply(names(.presupuesto_medidas), function(clave) {
           tags$section(class = "mb-2", div(class = "d-flex justify-content-between",
-            tags$h6(.presupuesto_medidas[[clave]]), if (!.presupuesto_vancouver()) descarga(paste0("excel_", clave))),
+            .subtitulo(.presupuesto_medidas[[clave]]),
+            if (!.presupuesto_vancouver()) descarga(paste0("excel_", clave))),
             tabla(clave),
             .nota_pie_crm(names(.presupuesto_grupos_dimension(clave)), title = "Colores de las columnas",
               swatches = .presupuesto_colores_dimension[seq_along(.presupuesto_grupos_dimension(clave))],
@@ -101,8 +102,8 @@
         racafeForms::racafeInputSelect(ns("medida_dimension"), "Medida",
           setNames(names(medidas), medidas), uppercase = FALSE, empty = FALSE),
         fluidRow(
-          column(6, tags$h6("Cumplimiento por dimensión"), grafica("cuadrantes", "290px")),
-          column(6, tags$h6("Ritmo de ejecución"), grafica("ritmo", "290px")))),
+          column(6, .subtitulo("Cumplimiento por dimensión"), grafica("cuadrantes", "290px")),
+          column(6, .subtitulo("Ritmo de ejecución"), grafica("ritmo", "290px")))),
       tags$details(class = "mt-2", tags$summary("Metodología"),
         .nota_pie_crm(c(
           paste("Por embarque, los sacos se cuentan en el último mes pactado.",
@@ -215,7 +216,7 @@
     meses <- seq_along(.presupuesto_meses)
     output$titulo <- renderUI({
       fecha <- if (por_factura()) "factura" else "embarque pactado"
-      h1(class = "mb-0", style = "font-size:1.75rem;", paste("Ejecución presupuestal · por fecha de", fecha))
+      h1(class = "mb-0", paste("Ejecución presupuestal · por fecha de", fecha))
     })
     lotes <- reactive(.tabla_fuente(publicaciones(), "lotes"))
     base <- reactive({

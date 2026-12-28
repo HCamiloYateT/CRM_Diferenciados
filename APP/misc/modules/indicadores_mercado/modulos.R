@@ -76,7 +76,7 @@ ComparacionIndicadoresUI <- function(id) {
   tabla <- if (.IndicadoresGT("racafeTableVancouver")) {
     gt::gt_output(ns("tabla"))
   } else shiny::uiOutput(ns("tabla"))
-  shiny::tagList(
+  shiny::div(class = "crm-vista", shiny::h1("Comparación de indicadores"),
     shiny::div(class = "d-flex flex-wrap align-items-end",
                style = "gap:12px;margin-bottom:16px;",
                shiny::div(style = "width:220px;max-width:100%;",

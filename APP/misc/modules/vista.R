@@ -3,21 +3,22 @@
 .acciones_vista <- c(contactos = "contacto", actividades = "gestion", oportunidades = "oportunidad",
                      muestras = "muestra", solicitudes = "muestra", tareas = "tarea", notas = "tarea")
 
+.panel_vista <- function(titulo, ...) div(class = "mb-3", racafeForms::racafePanel(titulo, ...))
+
 VistaUI <- function(id, vista) {
   ns <- NS(id)
   accion <- unname(.acciones_vista[id])
   div(class = "crm-vista",
       div(class = "crm-vista-cabecera", h1(vista$titulo),
           if (!is.na(accion)) .boton(ns("accion"), .acciones[[accion]]$titulo, "plus")),
+      if (id == "catalogos") .AsesoresUI(id),
       uiOutput(ns("estado")),
       if (length(.acciones_pendientes[[id]])) {
-        div(class = "crm-panel", h2("Acciones del registro"),
-            div(class = "crm-controles-registro", lapply(.acciones_pendientes[[id]], function(etiqueta) {
-              tags$button(type = "button", disabled = NA, class = "btn btn-sm btn-outline-secondary", etiqueta)
-            })),
+        .panel_vista("Acciones del registro",
+            div(class = "crm-controles-registro", lapply(.acciones_pendientes[[id]], .boton_inactivo)),
             tags$small("Pendiente de vínculo con el registro, permisos y servicio validado de gestión."))
       },
-      if (id == "directorio") div(class = "crm-panel", h2("Clientes con menor volumen pedido"),
+      if (id == "directorio") .panel_vista("Clientes con menor volumen pedido",
         .nota("Compara los últimos 90 días del corte con los 90 días anteriores, sin el filtro de período."),
         uiOutput(ns("caidas_estado")), .tabla_ui(ns("caidas"))),
       if (id == "cohortes") shiny::div(class = "crm-indicadores-filtros",
@@ -29,8 +30,8 @@ VistaUI <- function(id, vista) {
       if (id == "individual") tagList(uiOutput(ns("acciones_cliente")), uiOutput(ns("ficha"))),
       if (!is.null(vista$grafico)) uiOutput(ns("panel_grafico")),
       if (id == "kanban") uiOutput(ns("tablero")),
-      if (id != "individual") div(class = "crm-panel", h2(if (id == "estado") "Registro de fuentes" else "Detalle"),
-                                  .tabla_ui(ns("tabla"))),
+      if (id != "individual") .panel_vista(if (id == "estado") "Registro de fuentes" else "Detalle",
+                                          .tabla_ui(ns("tabla"))),
       if (id %in% c("productos", "tier_admin")) uiOutput(ns("administrar")),
       uiOutput(ns("dependencias")), uiOutput(ns("nota")))
 }
@@ -155,7 +156,7 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
         } else if (requireNamespace("plotly", quietly = TRUE)) {
           plotly::plotlyOutput(session$ns("grafico"), height = "500px")
         } else plotOutput(session$ns("grafico"), height = "500px")
-        div(class = "crm-panel", h2(titulo), salida)
+        .panel_vista(titulo, salida)
       })
       if (requireNamespace("plotly", quietly = TRUE)) {
         output$grafico <- plotly::renderPlotly({
@@ -166,7 +167,8 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
           dat$dimension <- ifelse(dat$grupo == "Total", dat$etiqueta, paste(dat$etiqueta, dat$grupo, sep = " · "))
           dat$dimension <- htmltools::htmlEscape(dat$dimension)
           p <- plotly::plot_ly(dat, text = ~dimension, x = ~etiqueta, y = ~total, color = ~grupo, type = "bar",
-                               colors = c("#B8261C", "#37545A", "#7C5E38", "#505A77"),
+                               colors = rep_len(c("#DA291C", "#37545A", "#7C5E38", "#505A77"),
+                                                length(unique(dat$grupo))),
                                hovertemplate = .plotly_hover_crm("%{text}", medida, "%{y:,.0f}"))
           tema <- if (.disponible_api("racafeGraph", "tema_racafe_plotly")) {
             racafeGraph::tema_racafe_plotly()
@@ -290,7 +292,7 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
       campos <- switch(id,
                        productos = c("Código original", "Descripción", "Marca", "Nombre comercial", "Producto", "Vigencia"),
                        tier_admin = c("Código de cliente", "Versión de método", "Tier propuesto", "Vigencia"))
-      div(class = "crm-panel", h2("Propuesta y aprobación"),
+      .panel_vista("Propuesta y aprobación",
           tags$fieldset(class = "crm-form-grid", disabled = NA, lapply(seq_along(campos), function(i) {
             racafeForms::racafeInputText(paste0("campo_", i), campos[i], ns = session$ns)
           })),

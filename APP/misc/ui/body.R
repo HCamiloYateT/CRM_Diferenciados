@@ -9,7 +9,6 @@
       if (id == "segmentacion") .SegmentacionComercialUI(id) else
       if (id == "muestras") div(class = "crm-vista", h1("Muestras"), .nota("En construcción")) else
       if (id == "notas") TableroTareasUI(id) else
-      if (id == "catalogos") tagList(.AsesoresUI(id), VistaUI(id, vista)) else
       if (id %in% names(.operacion_vistas)) OperacionUI(id) else
       if (id %in% names(.gestion_vistas)) GestionUI(id, vista$titulo) else VistaUI(id, vista)
     bs4TabItem(tabName = id, .contenido_tab(contenido))
@@ -19,6 +18,6 @@
   tabs <- c(tabs, list(bs4TabItem(tabName = "analisis_productos", .contenido_tab(ProductosUI("analisis_productos")))))
   tabs <- c(list(bs4TabItem(tabName = "inicio", tags$main(class = "template-main", .InicioDiferenciadosUI()))),
              tabs, list(bs4TabItem(tabName = "presupuesto_cero",
-                                   tags$main(class = "template-main", .PresupuestoCeroUI("presupuesto_cero")))))
+                                   .contenido_tab(.PresupuestoCeroUI("presupuesto_cero")))))
   bs4DashBody(.recursos_compartidos, .overlay_crm, do.call(bs4TabItems, tabs))
 }

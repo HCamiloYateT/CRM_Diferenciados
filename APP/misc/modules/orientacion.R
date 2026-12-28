@@ -27,9 +27,9 @@
                }))))
   }
 
-  shiny::div(class = "crm-vista",
+  shiny::div(class = "crm-vista", shiny::h1(.titulo),
     racafeForms::racafeForm(id = "inicio_diferenciados", variant = "plain",
-      racafeForms::racafePanel(title = "CRM Diferenciados · Información para la gestión comercial",
+      racafeForms::racafePanel(title = "Información para la gestión comercial",
         variant = "highlighted", padding = "comfortable", shiny::tags$p(alcance)),
       racafeForms::racafePanel(title = "Consulta y actualización de la información", variant = "muted",
         racafeForms::racafeInfoGrid(columns = 2,
@@ -37,10 +37,10 @@
             "La barra lateral derecha reúne los filtros. Cada vista conserva su período y grano de análisis."),
           racafeForms::racafeInfoItem("DISPONIBILIDAD DE LOS DATOS",
             "La sesión usa el corte disponible. Una nueva publicación se incorpora con Actualizar."))),
-      shiny::tags$h3("Secciones de la plataforma"),
+      .subtitulo("Secciones de la plataforma"),
       racafeForms::racafeInfoGrid(columns = 2, lapply(seq_along(secciones), function(i) {
         simbolo <- shiny::tagAppendAttributes(shiny::icon(iconos[i]), class = "text-danger")
-        racafeForms::racafeCard(title = toupper(names(secciones)[i]), variant = "default", padding = "normal",
+        racafeForms::racafeCard(title = names(secciones)[i], variant = "default", padding = "normal",
                                 icon = simbolo, shiny::tags$p(secciones[i]))
       })),
       racafeForms::racafePanel(title = "Criterios para interpretar los resultados",

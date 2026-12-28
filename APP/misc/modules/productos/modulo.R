@@ -4,8 +4,12 @@
                 "Sacos embarcados", "MNFCC $COP/kg", "Peso FCC (kg)", "Lotes con FCC", "Concentración top")
 
 .prod_colores <- function(n) {
-  if (.disponible_api("racafeGraph", "ColoresRacafe")) return(racafeGraph::ColoresRacafe(n))
-  rep(c("#DA291C", "#495057", "#198754", "#C0392B"), length.out = n)
+  propios <- rep(c("#DA291C", "#495057", "#198754", "#C0392B"), length.out = n)
+  # racafeGraph::ColoresRacafe() falla mientras racafeCore no exporte colores_corporativos().
+  if (.disponible_api("racafeGraph", "ColoresRacafe")) {
+    return(tryCatch(racafeGraph::ColoresRacafe(n), error = function(e) propios))
+  }
+  propios
 }
 
 ProductosUI <- function(id) {
@@ -14,7 +18,7 @@ ProductosUI <- function(id) {
   shiny::div(class = "crm-vista", shiny::h1("Productos"),
              racafeForms::racafeFormRow(columns = 3,
                         racafeForms::racafeInputSelect(ns("dimension"), "Dimensión",
-                                                       c("Código de producto (procod)" = "producto",
+                                                       c("Código de producto" = "producto",
                                                          "Marca comercial" = "marca", "Nombre comercial" = "nombre"),
                                                        empty = FALSE, search = FALSE, uppercase = FALSE),
                         racafeForms::racafeInputDateRange(ns("periodo"), "Período", start = .HoyProductos() - 365,
@@ -31,11 +35,12 @@ ProductosUI <- function(id) {
                                                        empty = FALSE, search = FALSE, uppercase = FALSE)),
              shiny::uiOutput(ns("estado")),
              bs4Dash::tabsetPanel(
-               panel("Tablero de ejecución", shiny::tagList(shiny::uiOutput(ns("kpis")), shiny::h2("Ranking y Pareto"),
+               panel("Tablero de ejecución", shiny::tagList(shiny::uiOutput(ns("kpis")),
+                     .subtitulo("Ranking y Pareto"),
                      shiny::plotOutput(ns("pareto"), height = "500px"), .tabla_ui(ns("ranking")),
-                     shiny::h2("Evolución mensual"), shiny::plotOutput(ns("serie"), height = "500px"),
-                     .tabla_ui(ns("evolucion")), shiny::h2("País de destino"), .tabla_ui(ns("paises")),
-                     shiny::h2("Crecimiento entre mitades del período"), .tabla_ui(ns("crecimiento")))),
+                     .subtitulo("Evolución mensual"), shiny::plotOutput(ns("serie"), height = "500px"),
+                     .tabla_ui(ns("evolucion")), .subtitulo("País de destino"), .tabla_ui(ns("paises")),
+                     .subtitulo("Crecimiento entre mitades del período"), .tabla_ui(ns("crecimiento")))),
                panel("Market Basket", shiny::tagList(
                  div(class = "crm-form-grid",
                      racafeForms::racafeInputSelect(ns("cesta"), "Unidad de cesta",
@@ -54,23 +59,23 @@ ProductosUI <- function(id) {
                      racafeForms::racafeInputSwitch(ns("temporal"), "Validación temporal (pedido o cliente–mes)"),
                      racafeForms::racafeInputSwitch(ns("estadistica"), "Fisher con ajuste BH", TRUE)),
                  .boton(ns("calcular"), "Calcular Market Basket", "calculator"), shiny::uiOutput(ns("evidencia")),
-                 shiny::h2("Reglas de asociación"), .tabla_ui(ns("reglas")),
+                 .subtitulo("Reglas de asociación"), .tabla_ui(ns("reglas")),
                  bs4Dash::tabsetPanel(panel("Ítems", .tabla_ui(ns("items"))),
                                     panel("Conjuntos", .tabla_ui(ns("conjuntos"))),
                                     panel("Combinaciones",
                                           shiny::tagList(shiny::plotOutput(ns("matriz"), height = "500px"),
                                                          .tabla_ui(ns("pares")))),
                                     panel("Tamaños de cesta", .tabla_ui(ns("tamanos")))),
-                 shiny::h2("Recomendaciones de cross-selling"),
+                 .subtitulo("Recomendaciones de cross-selling"),
                  .selector_clientes(ns("cliente_basket"), "Cliente para recomendaciones"),
                  .tabla_ui(ns("recomendaciones")), shiny::uiOutput(ns("aceptacion")))),
-               panel("Relaciones comerciales", shiny::tagList(shiny::h2("Cruce observado marca × nombre comercial"),
-                     .tabla_ui(ns("relaciones")), shiny::h2("Operaciones observadas"),
+               panel("Relaciones comerciales", shiny::tagList(.subtitulo("Cruce observado marca × nombre comercial"),
+                     .tabla_ui(ns("relaciones")), .subtitulo("Operaciones observadas"),
                      .tabla_ui(ns("traza")), shiny::uiOutput(ns("seleccionar_item")),
-                     .tabla_ui(ns("compradores")), shiny::h2("Penetración y cambios por cliente"),
+                     .tabla_ui(ns("compradores")), .subtitulo("Penetración y cambios por cliente"),
                      .tabla_ui(ns("penetracion")))),
                panel("Calidad y homologación futura", shiny::tagList(.tabla_ui(ns("calidad")),
-                     shiny::h2("Catálogo por código de origen"), .tabla_ui(ns("catalogo")),
+                     .subtitulo("Catálogo por código de origen"), .tabla_ui(ns("catalogo")),
                      .nota("Las dimensiones se pueden consultar por código de producto, marca o nombre comercial.")))
              ),
              div(class = "crm-panel", racafeForms::racafeInputSelect(ns("descarga_tipo"), "Resultado para descargar",

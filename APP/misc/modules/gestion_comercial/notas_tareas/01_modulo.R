@@ -2,7 +2,7 @@
 
 TableroTareasUI <- function(id) {
   ns <- NS(id)
-  div(class = "crm-vista crm-tareas-form",
+  div(class = "crm-vista crm-tareas-form", h1("Notas y tareas"),
       racafeForms::racafeForm(
         variant = "plain",
         racafeForms::racafeActionBar(

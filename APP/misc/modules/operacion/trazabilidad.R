@@ -23,8 +23,12 @@
 .traza_vancouver_completa <- function(d, decimales = 2L) {
   if (!nrow(d)) return(.nota("Sin registros disponibles.", "muted"))
   if (.disponible_api("racafeShiny", "racafeTableVancouver")) {
-    return(racafeShiny::racafeTableVancouver(d, header_color = "#6B7280", decimals = decimales,
-      total_rows = FALSE, total_columns = FALSE))
+    fechas <- vapply(d, inherits, logical(1), what = "Date")
+    d[fechas] <- lapply(d[fechas], .formato_fecha_crm)
+    etiquetas <- stats::setNames(.etiqueta_columna(names(d)), names(d))
+    tabla <- racafeShiny::racafeTableVancouver(d, header_color = "#6B7280", decimals = decimales,
+      labels = etiquetas, total_rows = FALSE, total_columns = FALSE)
+    return(gt::sub_missing(tabla, missing_text = "—"))
   }
   tags$table(class = "table table-sm",
     tags$thead(tags$tr(lapply(names(d), tags$th))),
@@ -702,7 +706,7 @@
         div(class = "crm-pedido-identidad",
           div(class = "crm-pedido-cliente", tags$span(class = "crm-pedido-icono", icon("ship")),
             div(tags$span(class = "crm-pedido-numero", paste("Pedido", numero)),
-                tags$h5(class = "crm-pedido-nombre", nombre),
+                tags$div(class = "crm-pedido-nombre", nombre),
                 tags$div(class = "crm-pedido-meta", p$PerCod),
                 if (!is.na(referencia) && nzchar(trimws(referencia))) {
                   tags$div(class = "crm-pedido-meta", paste("Referencia", referencia))
