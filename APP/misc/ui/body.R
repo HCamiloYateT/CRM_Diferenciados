@@ -9,6 +9,7 @@
       if (id == "segmentacion") .SegmentacionComercialUI(id) else
       if (id == "muestras") div(class = "crm-vista", h1("Muestras"), .nota("En construcción")) else
       if (id == "notas") TableroTareasUI(id) else
+      if (id == "oportunidades") OportunidadesUI(id) else
       if (id %in% names(.operacion_vistas)) OperacionUI(id) else
       if (id %in% names(.gestion_vistas)) GestionUI(id, vista$titulo) else VistaUI(id, vista)
     bs4TabItem(tabName = id, .contenido_tab(contenido))

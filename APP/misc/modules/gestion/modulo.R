@@ -1,7 +1,7 @@
 # Agenda, oportunidades, ofertas, muestras y contactos ----
 
 .gestion_vistas <- c(contactos = "contacto", actividades = "tarea",
-                     oportunidades = "oportunidad", negociaciones = "oferta", muestras = "muestra",
+                     negociaciones = "oferta", muestras = "muestra",
                      solicitudes = "muestra", envios = "muestra", evaluaciones = "muestra", seguimiento = "muestra",
                      indicadores = "muestra")
 
@@ -14,7 +14,7 @@ GestionUI <- function(id, titulo) {
       div(class = "crm-indicadores-filtros",
           .selector_clientes(ns("cliente"), "Filtrar cliente"),
           .boton(ns("nuevo"), "Registrar", "plus"), .boton(ns("editar"), "Actualizar registro", "pen"),
-          if (unname(.gestion_vistas[id]) %in% c("oportunidad", "muestra")) {
+          if (unname(.gestion_vistas[id]) == "muestra") {
             .boton(ns("proxima"), "Próxima acción", "calendar-check")
           }),
       uiOutput(ns("seleccion")), uiOutput(ns("estado")),
@@ -34,15 +34,7 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
     tabla <- unname(.gestion_tablas[tipo])
     datos <- shiny::reactive({
       t <- publicaciones()$crm$tablas
-      d <- if (tipo == "oportunidad") {
-        salida <- .gestion_oportunidades(t)
-        agenda <- .gestion_agenda(.gestion_filas(t, "tareas"))
-        agenda <- agenda[agenda$estado == "PENDIENTE" & !is.na(agenda$oportunidad_id), , drop = FALSE]
-        pos <- match(salida$oportunidad_id, agenda$oportunidad_id)
-        salida$proxima_accion <- agenda$asunto[pos]
-        salida$fecha_proxima_accion <- agenda$seguimiento[pos]
-        salida
-      } else .gestion_filas(t, tabla)
+      d <- .gestion_filas(t, tabla)
       clientes <- operativo()$clientes
       if (!is.null(clientes)) d <- d[d$PerCod %in% clientes$PerCod, , drop = FALSE]
       if (nzchar(input$cliente %||% "")) d <- d[d$PerCod == input$cliente, , drop = FALSE]
@@ -94,8 +86,7 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
       d <- datos()
       fila <- d[which(d[[llave]] == input$registro), , drop = FALSE]
       if (nrow(fila) != 1L) return(racafeForms::racafeNotify(session, "Seleccione un registro", type = "warning"))
-      vinculo <- if (tipo == "oportunidad") "oportunidad_id" else "muestra_id"
-      abrir("tarea", cliente = fila$PerCod, vinculos = stats::setNames(list(input$registro), vinculo))
+      abrir("tarea", cliente = fila$PerCod, vinculos = list(muestra_id = input$registro))
     })
     observeEvent(input$editar, {
       if (!nzchar(input$registro %||% "")) {
@@ -146,8 +137,15 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
     req(!is.null(ctx))
     campos <- c("estado", "pedido_id", "motivo", "oportunidad_id", "muestra_id", "tipo", "asunto", "producto",
                 "sacos", "embarque", "valor", "unidad", "condiciones", "fecha", "calidad", "resultado",
-                "seguimiento", "correo", "telefono", "prioridad")
+                "seguimiento", "correo", "telefono", "prioridad", "margen_kg", "frecuencia_dias")
     valores <- stats::setNames(lapply(campos, function(x) input[[paste0("gestion_", x)]]), campos)
+    # Shiny conserva los campos de un formulario ya cerrado: solo cuentan los vínculos de este tipo de registro.
+    propios <- switch(ctx$tipo, oportunidad = , muestra = "pedido_id", oferta = "oportunidad_id",
+                      tarea = c("oportunidad_id", "muestra_id"))
+    valores[setdiff(c("pedido_id", "oportunidad_id", "muestra_id"), propios)] <- NULL
+    if (ctx$descarte && !is.na(.gestion_texto(valores$motivo)) && !is.na(.gestion_texto(input$gestion_comentario))) {
+      valores$motivo <- paste(valores$motivo, trimws(input$gestion_comentario), sep = " | ")
+    }
     valores$PerCod <- if (ctx$nota) ctx$cliente else .gestion_texto(cliente_elegido())
     if (!is.null(ctx$origen) && !identical(valores$PerCod, ctx$cliente)) {
       return(racafeForms::racafeNotify(session, "El código de cliente no puede cambiar", type = "error"))
@@ -194,8 +192,12 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
         datos <- .gestion_oportunidades(t)
         valores <- as.list(datos[datos$oportunidad_id == origen, , drop = FALSE])
       }
-      esperado <- list(fila = fila, detalle = detalle)
+      objetivo <- .gestion_filas(t, "oportunidad_objetivo")
+      objetivo <- objetivo[objetivo$oportunidad_id == origen, , drop = FALSE]
+      esperado <- list(fila = fila, detalle = detalle, objetivo = objetivo)
     }
+    descarte <- identical(vista, "descarte")
+    if (descarte) valores$estado <- "NO_PROSPERO"
     nota <- tipo == "tarea" && (identical(vista, "notas") || identical(valores$tipo, "NOTA"))
     personal <- nota || (tipo == "tarea" && identical(valores$tipo, "SEGUIMIENTO") && is.na(.gestion_texto(cliente)))
     identidad <- .crm_identidad_notas(session)
@@ -233,12 +235,22 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
     vinculo <- function(id, label) {
       tagAppendAttributes(selectizeInput(paste0("gestion_", id), label, choices = NULL), class = "crm-pedido-selector")
     }
+    rotular <- function(codigos) stats::setNames(codigos, .oportunidad_etiquetas[codigos])
+    # Sugiere los productos ya vendidos y admite uno nuevo.
+    producto <- function() {
+      nombres <- .tabla_fuente(publicaciones(), "lineas_pedido")$ProNom
+      lista <- selectizeInput("gestion_producto", "Producto", c("", sort(unique(c(nombres, valores$producto)))),
+                              selected = campo("producto"),
+                              options = list(create = TRUE, placeholder = "Elija o escriba un producto"))
+      tagAppendAttributes(lista, class = "crm-pedido-selector")
+    }
     hoy <- .HoyProductos()
     controles <- switch(tipo,
       contacto = tagList(texto("asunto", "Nombre del contacto"), texto("correo", "Correo"),
                          texto("telefono", "Teléfono"), texto("calidad", "Preferencia de calidad")),
-      oportunidad = tagList(elegir("tipo", "Tipo", c("ADQUISICION", "CROSS_SELLING", "UP_SELLING")),
-        texto("asunto", "Asunto"), texto("producto", "Producto"), numero("sacos", "Volumen potencial (sacos)"),
+      oportunidad = tagList(elegir("tipo", "Tipo", rotular(c("ADQUISICION", "CROSS_SELLING", "UP_SELLING"))),
+        texto("asunto", "Asunto"), producto(), numero("sacos", "Volumen potencial (sacos de 70 kg)"),
+        numero("margen_kg", "Margen esperado por kilo ($COP)"), numero("frecuencia_dias", "Frecuencia (días)"),
         fecha("embarque", "Embarque estimado", origen = "embarque_estimado"), vinculo("pedido_id", "Pedido vinculado")),
       oferta = tagList(vinculo("oportunidad_id", "Oportunidad"), texto("producto", "Producto"),
         numero("sacos", "Sacos ofrecidos"), numero("valor", "Precio o diferencial"), texto("unidad", "Moneda y unidad"),
@@ -254,17 +266,24 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
         fecha("fecha", "Fecha de actividad", hoy), fecha("seguimiento", "Próximo seguimiento"),
         texto("resultado", "Resultado"), vinculo("oportunidad_id", "Oportunidad"), vinculo("muestra_id", "Muestra")))
     estado <- .gestion_estados[[tipo]]
+    if (tipo == "oportunidad") estado <- rotular(estado)
     cliente <- if (nota && is.null(origen)) NA_character_ else .gestion_texto(cliente)
     contexto(list(tipo = tipo, origen = origen, cliente = cliente, nota = personal, valores = valores,
-                  esperado = esperado))
-    cuerpo <- div(class = "crm-form-grid",
-                  if (!personal) .selector_clientes("gestion_cliente", "Cliente"), controles,
-                  if (length(estado)) elegir("estado", "Estado", estado,
-                                             if (isTRUE(vista %in% c("actividades", "notas"))) "REALIZADA" else
-                                                estado[[1L]]),
-                  racafeForms::racafeInputText("gestion_motivo", "Motivo del registro"))
+                  esperado = esperado, descarte = descarte))
+    campos <- tagList(if (!personal) .selector_clientes("gestion_cliente", "Cliente"), controles,
+                      if (length(estado)) elegir("estado", "Estado", estado,
+                                                 if (isTRUE(vista %in% c("actividades", "notas"))) "REALIZADA" else
+                                                   estado[[1L]]))
+    # El descarte solo pide la razón; los demás campos van ocultos para conservar su valor al guardar.
+    cuerpo <- if (descarte) {
+      tagList(tags$strong(campo("asunto")), div(hidden = NA, campos), div(class = "crm-form-grid mt-2",
+        racafeForms::racafeInputSelect("gestion_motivo", "Razón del descarte", .gestion_razones_descarte,
+                                       empty_label = "Seleccione…", uppercase = FALSE),
+        racafeForms::racafeInputText("gestion_comentario", "Comentario adicional")))
+    } else div(class = "crm-form-grid", campos, racafeForms::racafeInputText("gestion_motivo", "Motivo del registro"))
     showModal(racafeForms::racafeModalDetail(
-      title = if (is.null(origen)) "Registrar gestión" else "Actualizar gestión", size = "subventana3",
+      title = if (descarte) "Descartar oportunidad" else if (is.null(origen)) "Registrar gestión" else
+        "Actualizar gestión", size = "subventana3",
       racafeForms::racafeForm(cuerpo, variant = "plain"),
       footer = racafeForms::racafeModalFooter(
         modalButton("Cancelar"),
