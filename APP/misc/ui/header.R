@@ -1,49 +1,40 @@
-# Header ----
+# Encabezado: identidad y acciones a la izquierda, menús a la derecha ----
+
+.escala_header <- function(titulo, colores) {
+  tagList(tags$strong(titulo), lapply(names(colores), function(nombre) {
+    div(tags$span(class = "kb-scale-swatch", style = paste0("background:", colores[[nombre]])), nombre)
+  }))
+}
 
 header <- bs4DashNavbar(
-  status = "white", border = FALSE, sidebarIcon = icon("bars"),
-  title = dashboardBrand(title = .titulo, href = "https://analitica.racafe.com/PortalAnalitica/",
-                         image = .logo_crm),
-  controlbarIcon = icon("gears"),
-  leftUi = tagList(tags$li(
-    class = "dropdown crm-header-identidad",
-    tags$span(uiOutput("identidad_header", inline = TRUE)),
-    if (.disponible_api("racafeShiny", "Boton")) {
-      shiny::tagAppendAttributes(racafeShiny::Boton("actualizar", label = NULL, icono = "sync", size = "xxs",
-                                                   title = "Actualizar corte operacional", color_fondo = "#6c757d",
-                                                   color_hover = "#DA291C"),
-                                 `aria-label` = "Actualizar corte operacional")
-    } else .boton_header("actualizar", "Actualizar corte operacional", "sync"),
-    shiny::tagAppendAttributes(
-      if (.disponible_api("racafeForms", "racafeButtonDownload")) {
+  status = "white", border = FALSE, controlbarIcon = icon("gears"),
+  # Solo el logo enlaza al portal; dashboardBrand() enlazaría también el título.
+  title = div(class = "brand-link template-brand",
+              tags$a(href = url_portal, target = "_blank", tags$img(src = .logo_crm, alt = "Portal de analítica")),
+              tags$span(class = "brand-text", .titulo)),
+  leftUi = tags$li(
+    class = "dropdown template-user",
+    uiOutput("user", inline = TRUE),
+    tags$span(class = "template-user-separador", `aria-hidden` = "true", "|"),
+    uiOutput("groups", inline = TRUE),
+    div(
+      class = "template-acciones",
+      .boton_header("actualizar", "Actualizar corte operacional", "sync"),
+      tagAppendAttributes(
         racafeForms::racafeButtonDownload("descarga_clientes", label = NULL, icon = "users",
-                                          size = "xxs", variant = "secondary")
-      } else downloadButton("descarga_clientes", NULL, icon = icon("users"), class = "btn-sm btn-secondary"),
-      title = "Descargar clientes", `aria-label` = "Descargar clientes"
-    ),
-    .GlosarioHeaderUI(),
-    div(class = "dropdown",
-        shiny::tagAppendAttributes(
-          if (.disponible_api("racafeForms", "racafeButton")) {
-            racafeForms::racafeButton("escalas_color", NULL, icon = "palette", title = "Escalas de color",
-                                      variant = "secondary", size = "xs")
-          } else .boton_header("escalas_color", "Escalas de color", "palette"),
-          `data-toggle` = "dropdown", `aria-haspopup` = "true", `aria-expanded` = "false",
-          `aria-label` = "Escalas de color"
-        ),
-        div(class = "dropdown-menu kb-scale-menu",
-            tags$strong("ETAPA DE LA ENTIDAD"),
-            lapply(names(.colores_etapa_crm), function(etapa) {
-              div(tags$span(class = "kb-scale-swatch", style = paste0("background:", .colores_etapa_crm[[etapa]])),
-                  etapa)
-            }),
-            tags$hr(),
-            tags$strong("PRIORIDAD DE TAREAS"),
-            lapply(names(.colores_prioridad_crm), function(prioridad) {
-              div(tags$span(class = "kb-scale-swatch",
-                            style = paste0("background:", .colores_prioridad_crm[[prioridad]])), prioridad)
-            })))
-  )),
+                                          variant = "ghost", size = "md"),
+        title = "Descargar clientes", `aria-label` = "Descargar clientes"
+      ),
+      .GlosarioHeaderUI(),
+      div(class = "dropdown",
+          tagAppendAttributes(.boton_header("escalas_color", "Escalas de color", "palette"),
+                              `data-toggle` = "dropdown", `aria-haspopup` = "true", `aria-expanded` = "false"),
+          div(class = "dropdown-menu kb-scale-menu",
+              .escala_header("ETAPA DE LA ENTIDAD", .colores_etapa_crm),
+              tags$hr(),
+              .escala_header("PRIORIDAD DE TAREAS", .colores_prioridad_crm)))
+    )
+  ),
   rightUi = tagList(
     if (.MenuIndicadoresCorporativo()) {
       racafeModulos::MenuHeaderUI("MenuIndicadores", icon = icon("arrow-trend-up"),

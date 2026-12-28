@@ -3,7 +3,7 @@
 sidebar <- .sidebar_crm()
 body <- .body_crm()
 
-bs4DashPage(
+ui <- bs4DashPage(
   title = .titulo, dark = NULL, scrollToTop = TRUE, help = NULL,
   preloader = preloader_inicio,
   header = header,
@@ -12,3 +12,5 @@ bs4DashPage(
   controlbar = controlbar,
   footer = footer
 )
+# Recursos externos opcionales desactivados, como en la plantilla.
+tagList(htmltools::suppressDependencies("ionicons", "googlefonts"), ui)

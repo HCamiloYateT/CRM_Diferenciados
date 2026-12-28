@@ -2,7 +2,7 @@
 
 .boton_header <- function(id, titulo, simbolo) {
   boton <- if (.disponible_api("racafeForms", "racafeButton")) {
-    racafeForms::racafeButton(id, NULL, icon = simbolo, title = titulo, size = "xxs", variant = "secondary")
+    racafeForms::racafeButton(id, NULL, icon = simbolo, title = titulo, size = "md", variant = "ghost")
   } else {
     shiny::actionButton(id, NULL, icon = shiny::icon(simbolo), title = titulo, class = "btn-sm btn-secondary")
   }
@@ -47,7 +47,7 @@
     tagAppendAttributes(.boton_header("glosario", "Glosario comercial", "book-open"),
                         `data-toggle` = "dropdown", `aria-haspopup` = "true", `aria-expanded` = "false"),
     tags$div(
-      class = "dropdown-menu kb-scale-menu crm-glosario", `aria-labelledby` = "glosario",
+      class = "dropdown-menu kb-scale-menu crm-glosario text-wrap", `aria-labelledby` = "glosario",
       tags$h5("Glosario comercial"),
       lapply(names(secciones), function(titulo) {
         definiciones <- secciones[[titulo]]

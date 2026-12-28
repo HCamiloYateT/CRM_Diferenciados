@@ -60,14 +60,12 @@ server <- function(input, output, session) {
     }
   )
 
-  output$identidad_header <- renderUI({
+  output$user <- renderUI({
     catalogo <- .asesores_catalogo(publicaciones()$crm$tablas)
     nombre <- if (nzchar(usuario())) .asesor_nombre(usuario(), catalogo) else "Sin usuario"
-    tags$span(class = "crm-identidad",
-              tags$span(class = "badge badge-secondary", nombre),
-              if (length(grupo())) tags$span(`aria-hidden` = "true", "|"),
-              lapply(grupo(), function(nombre) tags$span(class = "badge badge-light text-dark", nombre)))
+    tags$span(class = "template-user-identidad", toupper(nombre))
   })
+  output$groups <- renderUI(lapply(grupo(), function(nombre) tags$span(class = "badge badge-secondary", nombre)))
 
   ### Indicadores, notas y tareas ----
   vigentes <- .IndicadoresHeaderServer(input, session)
