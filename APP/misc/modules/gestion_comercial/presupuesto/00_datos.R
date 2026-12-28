@@ -277,7 +277,8 @@
 
 .presupuesto_ritmo <- function(real, meta, meses) {
   if (!is.finite(real) || !is.finite(meta)) return(NA_real_)
-  if (real >= meta) return(0)
+  # La tolerancia cubre las diferencias de redondeo entre sumas equivalentes.
+  if (real >= meta - 1e-9 * abs(meta)) return(0)
   if (meses > 0L) (meta - real) / meses else NA_real_
 }
 

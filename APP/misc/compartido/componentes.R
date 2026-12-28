@@ -32,12 +32,28 @@
 
 .subtitulo <- function(texto, nivel = tags$h2) nivel(class = "rf-group-title", texto)
 
-# Encabezado de sección: título, control opcional a la derecha y una línea de contexto.
-.titulo_seccion <- function(texto, control = NULL, descripcion = NULL) {
+# Ayuda al pasar el cursor e icono de metodología. Requieren racafeForms 0.10.0.
+.ayuda_crm <- function(...) if (.disponible_api("racafeForms", "racafeHint")) racafeForms::racafeHint(...)
+.metodologia_crm <- function(items) {
+  if (.disponible_api("racafeForms", "racafeMethodology")) {
+    return(racafeForms::racafeMethodology(.nota_pie_crm(items)))
+  }
+  tags$details(class = "ml-2", tags$summary("Metodología"), .nota_pie_crm(items))
+}
+
+# Encabezado de sección: título, metodología, control opcional a la derecha y una línea de contexto.
+.titulo_seccion <- function(texto, control = NULL, descripcion = NULL, metodologia = NULL) {
   div(class = "border-bottom mt-3 mb-2 pb-1",
       div(class = "d-flex flex-wrap align-items-center justify-content-between",
-          tags$h2(class = "h5 mb-0", texto), if (!is.null(control)) div(control)),
+          div(class = "d-flex flex-wrap align-items-center", tags$h2(class = "h5 mb-0", texto),
+              if (!is.null(metodologia)) .metodologia_crm(metodologia)),
+          control),
       if (!is.null(descripcion)) tags$small(class = "text-muted", descripcion))
+}
+
+# Interruptor sin margen inferior, para que quede centrado con el título que lo acompaña.
+.interruptor_titulo <- function(id, etiqueta, valor) {
+  div(shiny::tagAppendAttributes(racafeForms::racafeInputSwitch(id, etiqueta, value = valor), class = "mb-0"))
 }
 
 # Los nombres propios no van en h1-h6: interactions.js les cambia las mayúsculas a esos títulos.
