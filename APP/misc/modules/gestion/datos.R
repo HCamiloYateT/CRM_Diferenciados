@@ -159,18 +159,26 @@
   usuario
 }
 
+.crm_admins <- c("lmgranados", "hcyate")
+
+# Identidad de la sesión. En desarrollo no hay usuario autenticado: solo la cuenta real del sistema de un
+# administrador obtiene sus permisos; las demás quedan como sesión local, limitada a notas y tareas personales.
 .crm_identidad_notas <- function(session) {
   if (.crm_usuario_autenticado(session$user)) {
     return(list(usuario = session$user, grupos = session$groups, local = FALSE))
   }
   desarrollo <- (interactive() && isTRUE(getOption("crm.desarrollo"))) ||
     !is.null(.crm_usuario_rstudio(session$request$REMOTE_ADDR %||% ""))
+  cuenta <- unname(Sys.info()[["effective_user"]])
+  if (desarrollo && .crm_es_admin(cuenta)) {
+    return(list(usuario = toupper(cuenta), grupos = session$groups %||% "ANALÍTICA", local = FALSE))
+  }
   if (desarrollo) return(list(usuario = "HCYATE", grupos = session$groups %||% "ANALÍTICA", local = TRUE))
   list(usuario = NULL, grupos = session$groups, local = FALSE)
 }
 
 .crm_es_admin <- function(usuario, grupos = character()) {
-  .crm_usuario_autenticado(usuario) && (tolower(trimws(usuario)) == "lmgranados" ||
+  .crm_usuario_autenticado(usuario) && (tolower(trimws(usuario)) %in% .crm_admins ||
     any(toupper(trimws(grupos)) %in% c("ANALITICA", "ANALÍTICA")))
 }
 

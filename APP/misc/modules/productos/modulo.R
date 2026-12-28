@@ -435,23 +435,26 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
       clientes <- .tabla_fuente(publicaciones(), "clientes")
       .actualizar_selector_clientes(session, "cliente_basket", clientes, input$cliente_basket)
     }, ignoreNULL = FALSE)
+    identidad <- .crm_identidad_notas(session)
+    puede_aceptar <- !identidad$local &&
+      (.crm_es_admin(identidad$usuario, identidad$grupos) || .prod_autorizado(identidad$usuario))
     output$aceptacion <- shiny::renderUI({
       r <- recomendaciones()
       if (is.null(r) || !nrow(r)) return(NULL)
-      if (!.prod_autorizado(session$user)) return(.nota("La aceptación requiere un usuario autorizado.", "muted"))
+      if (!puede_aceptar) return(.nota("La aceptación requiere un usuario autorizado.", "muted"))
       shiny::tagList(racafeForms::racafeInputSelect("sugerida", "Ítem sugerido", r$sugerido, empty = FALSE,
                                                     uppercase = FALSE, ns = session$ns),
                      .boton(session$ns("aceptar"), "Revisar y aceptar", "check"))
     })
     shiny::observeEvent(input$aceptar, {
-      shiny::req(.prod_autorizado(session$user))
+      shiny::req(puede_aceptar)
       r <- recomendaciones()
       fila <- r[which(r$sugerido == input$sugerida), , drop = FALSE]
       shiny::req(nrow(fila) == 1L)
       pendiente(list(fila = fila, analisis = vigente()))
       shiny::showModal(racafeForms::racafeModalDetail(title = "Aceptar oportunidad de cross-selling",
         size = "subventana3",
-        shiny::tags$p(paste("PerCod", fila$PerCod, "· Ítem", fila$sugerido, "· Responsable", session$user)),
+        shiny::tags$p(paste("PerCod", fila$PerCod, "· Ítem", fila$sugerido, "· Responsable", identidad$usuario)),
         racafeForms::racafeInputText("motivo", "Motivo de aceptación", required = TRUE, ns = session$ns),
         footer = racafeForms::racafeModalFooter(
           shiny::modalButton("Cancelar"),
@@ -464,7 +467,7 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
                  identical(solicitud$analisis, vigente()), identical(solicitud$fila$PerCod, input$cliente_basket))
       fila <- solicitud$fila
       tryCatch({
-        .prod_aceptar(raiz, fila, session$user, trimws(input$motivo))
+        .prod_aceptar(raiz, fila, identidad$usuario, trimws(input$motivo), identidad$grupos)
         pendiente(NULL)
         shiny::removeModal()
         al_aceptar()

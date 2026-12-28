@@ -61,6 +61,7 @@
   salida[order(-salida$Sacos, -salida$Oportunidades), c(1:3, 5, 4), drop = FALSE]
 }
 
+# Interfaz de la vista: indicadores, potencial, evolución y detalle.
 OportunidadesUI <- function(id) {
   ns <- NS(id)
   grafica <- function(salida) {
@@ -168,7 +169,8 @@ OportunidadesServer <- function(id, publicaciones, operativo, abrir) {
       p <- plotly::plot_ly(x = d$Sacos, y = d$Dimensión, type = "bar", orientation = "h", height = 320,
                            marker = list(color = "#DA291C"), hovertext = texto, textposition = "none",
                            hovertemplate = "%{hovertext}<extra></extra>")
-      .presupuesto_plot(p, list(hovermode = "closest", xaxis = c(list(title = "Sacos"), .presupuesto_marcas_eje(d$Sacos)),
+      .presupuesto_plot(p, list(hovermode = "closest",
+                                xaxis = c(list(title = "Sacos"), .presupuesto_marcas_eje(d$Sacos)),
         yaxis = list(title = "", automargin = TRUE, categoryorder = "array", categoryarray = rev(d$Dimensión),
                      tickmode = "array", tickvals = d$Dimensión, ticktext = strtrim(d$Dimensión, 28L))))
     })
@@ -207,7 +209,8 @@ OportunidadesServer <- function(id, publicaciones, operativo, abrir) {
     tabla <- racafeModulos::TablaVancouverServer("detalle", visibles, id_col = "oportunidad_id",
       modo_seleccion = "fila", descargable = requireNamespace("writexl", quietly = TRUE),
       nombre_archivo = "oportunidades",
-      columnas = c("Oportunidad", "Cliente", "Producto", "Estado", "Embarque", "Sacos", "MNFCC", "CumplSacos", "CumplMNFCC",
+      columnas = c("Oportunidad", "Cliente", "Producto", "Estado", "Embarque", "Sacos", "MNFCC", "CumplSacos",
+                   "CumplMNFCC",
                    "FechaAccion"),
       col_labels = c(MNFCC = "MNFCC ($COP)", CumplSacos = "Cumpl. sacos",
                      CumplMNFCC = "Cumpl. MNFCC", FechaAccion = "Próxima acción"),
@@ -226,7 +229,8 @@ OportunidadesServer <- function(id, publicaciones, operativo, abrir) {
                  Estado = fila$Estado, `Fecha de registro` = dia("Registro"), `Embarque estimado` = dia("Embarque"),
                  Sacos = valor("Sacos", "entero"), `Sacos al mes` = valor("SacosMes", "entero"),
                  `Margen por kilo ($COP)` = valor("MargenKg", "moneda_entera"),
-                 `MNFCC potencial ($COP)` = valor("MNFCC", "moneda_entera"), `Pedido vinculado` = sub("|", " · ", fila$Pedido, fixed = TRUE),
+                 `MNFCC potencial ($COP)` = valor("MNFCC", "moneda_entera"),
+                 `Pedido vinculado` = sub("|", " · ", fila$Pedido, fixed = TRUE),
                  `Sacos del pedido` = valor("SacosPedido", "entero"),
                  `MNFCC cerrado del pedido ($COP)` = valor("MNFCCPedido", "moneda_entera"),
                  `Próxima acción` = fila$Accion, `Fecha de la próxima acción` = dia("FechaAccion"),
