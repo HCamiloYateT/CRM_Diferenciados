@@ -841,7 +841,10 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
     alterno <- equivalencias[[nombre]]
     if (!nombre %in% names(pyg) && alterno %in% names(pyg)) pyg[[nombre]] <- pyg[[alterno]]
   }
-  if (!all(campos %in% names(pyg))) stop("El PyG no contiene los campos requeridos.")
+  if (!all(campos %in% names(pyg))) {
+    message("Columnas que faltan en el PyG: ", paste(setdiff(campos, names(pyg)), collapse = ", "), ".")
+    stop("El PyG no contiene los campos requeridos.")
+  }
   importes <- c("VR_FACTURA_COMER", "LLAM_MARG_COMER", "COSTO_VENTAS_COMER",
                 .PYG_GASTOS_COMERCIALES, .PYG_GASTOS_FINANCIEROS)
   opcionales <- c("SACOS70", "KILOS", "TASA_FACT", "OBS", "MARCA", "FECHA_CORTE_ARCHIVO", "ANOMES_FACT", importes)
@@ -1331,10 +1334,10 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   if (nzchar(ruta_lotes_productos)) {
     fuentes <- c(fuentes, lotes_productos = "Asignación certificada por lote (CSV)")
   }
-  # Usar el histórico del servidor cuando no se indique otra fuente de PyG.
-  historico_pyg <- "/home/compartido/data/PyGLote/pyglote_historico.rds"
-  if (!nzchar(ruta_pyg) && !nzchar(ruta_pyg_excel) && file.exists(historico_pyg)) {
-    ruta_pyg <- historico_pyg
+  # Usar el objeto PyGFinanciero del servidor cuando no se indique otra fuente de PyG.
+  pyg_servidor <- "/home/compartido/data/PyGFinanciero/datos/PyGTotal.rds"
+  if (!nzchar(ruta_pyg) && !nzchar(ruta_pyg_excel) && file.exists(pyg_servidor)) {
+    ruta_pyg <- pyg_servidor
   }
   origen_pyg <- if (nzchar(ruta_pyg)) "PyG por lote (RDS)" else if (nzchar(ruta_pyg_excel)) {
     "PyG por lote (Excel)"

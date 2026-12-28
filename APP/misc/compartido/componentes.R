@@ -30,7 +30,15 @@
   }))
 }
 
-.subtitulo <- function(texto) tags$h2(class = "rf-group-title", texto)
+.subtitulo <- function(texto, nivel = tags$h2) nivel(class = "rf-group-title", texto)
+
+# Encabezado de sección: título, control opcional a la derecha y una línea de contexto.
+.titulo_seccion <- function(texto, control = NULL, descripcion = NULL) {
+  div(class = "border-bottom mt-3 mb-2 pb-1",
+      div(class = "d-flex flex-wrap align-items-center justify-content-between",
+          tags$h2(class = "h5 mb-0", texto), if (!is.null(control)) div(control)),
+      if (!is.null(descripcion)) tags$small(class = "text-muted", descripcion))
+}
 
 # Los nombres propios no van en h1-h6: interactions.js les cambia las mayúsculas a esos títulos.
 .titulo_dato <- function(texto) div(class = "rf-group-title", role = "heading", `aria-level` = "2", texto)

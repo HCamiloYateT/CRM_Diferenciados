@@ -120,13 +120,15 @@
   kg
 }
 
-.traza_caja <- function(id, ns, etiqueta, simbolo, valor, detalle = NULL) {
+.traza_caja <- function(id, ns, etiqueta, simbolo, valor, detalle = NULL, pie = NULL) {
   if (.disponible_api("racafeModulos", "cajaValor_ui") && .disponible_api("racafeModulos", "cajaValor_server")) {
     return(div(class = "crm-pedido-caja", racafeModulos::cajaValor_ui(ns(id), texto = etiqueta,
-      icono = simbolo, detalle = detalle, compact = TRUE, mostrar_boton = FALSE)))
+      icono = simbolo, detalle = detalle, compact = TRUE, mostrar_boton = FALSE,
+      footer = pie, footer_position = if (is.null(pie)) "inside" else "outside")))
   }
   shiny::tagAppendAttributes(
-    racafeForms::racafeMetric(valor, etiqueta, detail = detalle, icon = simbolo, padding = "compact"),
+    racafeForms::racafeMetric(valor, etiqueta, detail = paste(c(detalle, pie), collapse = " · "),
+                              icon = simbolo, padding = "compact"),
     class = "crm-pedido-metrica")
 }
 
