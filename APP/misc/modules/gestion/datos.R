@@ -160,6 +160,8 @@
 }
 
 .crm_admins <- c("lmgranados", "hcyate")
+# Cuentas de RStudio Server con un nombre distinto al usuario de Connect de la misma persona.
+.crm_cuentas_rstudio <- c(htamara = "HCYATE")
 
 # Identidad de la sesión. En desarrollo no hay usuario autenticado: solo la cuenta real del sistema de un
 # administrador obtiene sus permisos; las demás quedan como sesión local, limitada a notas y tareas personales.
@@ -169,7 +171,8 @@
   }
   desarrollo <- (interactive() && isTRUE(getOption("crm.desarrollo"))) ||
     !is.null(.crm_usuario_rstudio(session$request$REMOTE_ADDR %||% ""))
-  cuenta <- unname(Sys.info()[["effective_user"]])
+  cuenta <- Sys.info()[["effective_user"]]
+  if (cuenta %in% names(.crm_cuentas_rstudio)) cuenta <- .crm_cuentas_rstudio[[cuenta]]
   if (desarrollo && .crm_es_admin(cuenta)) {
     return(list(usuario = toupper(cuenta), grupos = session$groups %||% "ANALÍTICA", local = FALSE))
   }
