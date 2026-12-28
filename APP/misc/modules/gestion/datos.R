@@ -6,6 +6,7 @@
                                      "APROBADA", "RECHAZADA"),
                          tarea = c("PENDIENTE", "REALIZADA", "CANCELADA"))
 
+# Contratos de las tablas de gestión: clave, tipos, campos requeridos y referencias.
 .gestion_contratos <- function() {
   ref <- function(tabla, columna) list(tabla = tabla, columnas = columna)
   contrato <- function(id, clases, referencias = list(), requeridos = "PerCod") {
@@ -16,9 +17,9 @@
   instante <- as.POSIXct(ch)
   list(
     asesores = contrato("usuario", data.frame(usuario = ch, nombre = ch, correo = ch, vigente = logical()),
-                         requeridos = c("nombre", "correo", "vigente")),
+                        requeridos = c("nombre", "correo", "vigente")),
     asesores_orden = contrato("usuario", data.frame(usuario = ch, orden = integer(), eliminado = logical()),
-                               requeridos = "eliminado"),
+                              requeridos = "eliminado"),
     oportunidades = .prod_contrato_oportunidad(),
     oportunidad_detalle = contrato("oportunidad_id",
       data.frame(oportunidad_id = ch, PerCod = ch, asunto = ch, producto = ch, sacos = numeric(),
@@ -32,14 +33,14 @@
     tareas = contrato("tarea_id", data.frame(tarea_id = ch, PerCod = ch, tipo = ch, asunto = ch, resultado = ch,
       fecha = fecha, seguimiento = fecha, estado = ch, oportunidad_id = ch, muestra_id = ch, responsable = ch,
       actualizada = instante), list(ref("oportunidades", "oportunidad_id"), ref("muestras", "muestra_id")),
-      requeridos = "tipo"),
+                      requeridos = "tipo"),
     tarea_creacion = contrato("tarea_id", data.frame(tarea_id = ch, autor = ch, fecha = instante),
-      list(ref("tareas", "tarea_id")), requeridos = c("autor", "fecha")),
+                              list(ref("tareas", "tarea_id")), requeridos = c("autor", "fecha")),
     tarea_prioridad = contrato("tarea_id", data.frame(tarea_id = ch, PerCod = ch, prioridad = ch),
-      list(ref("tareas", "tarea_id")), requeridos = "prioridad"),
+                               list(ref("tareas", "tarea_id")), requeridos = "prioridad"),
     tarea_etiquetas = contrato(c("tarea_id", "etiqueta"),
-      data.frame(tarea_id = ch, PerCod = ch, etiqueta = ch), list(ref("tareas", "tarea_id")),
-      requeridos = character()),
+                               data.frame(tarea_id = ch, PerCod = ch, etiqueta = ch), list(ref("tareas", "tarea_id")),
+                               requeridos = character()),
     tarea_actividades = contrato(c("tarea_id", "orden"),
       data.frame(tarea_id = ch, PerCod = ch, orden = integer(), actividad = ch, cumplida = logical()),
       list(ref("tareas", "tarea_id")), requeridos = character()),
@@ -50,12 +51,12 @@
       data.frame(tarea_id = ch, orden = integer(), autor = ch, nota = ch),
       list(ref("tarea_actividades", c("tarea_id", "orden"))), requeridos = character()),
     tarea_archivo = contrato("tarea_id", data.frame(tarea_id = ch, estado = ch),
-      list(ref("tareas", "tarea_id")), requeridos = "estado"),
+                             list(ref("tareas", "tarea_id")), requeridos = "estado"),
     tarea_comentarios = contrato("comentario_id",
       data.frame(comentario_id = ch, tarea_id = ch, autor = ch, fecha = instante, comentario = ch),
       list(ref("tareas", "tarea_id")), requeridos = c("tarea_id", "autor", "fecha", "comentario")),
     contactos = contrato("contacto_id", data.frame(contacto_id = ch, PerCod = ch, nombre = ch,
-      correo = ch, telefono = ch, preferencia_calidad = ch))
+                                                   correo = ch, telefono = ch, preferencia_calidad = ch))
   )
 }
 
@@ -162,8 +163,9 @@
   .crm_es_admin(usuario, grupos) || .prod_autorizado(usuario, Sys.getenv("CRM_GESTION_USUARIOS"))
 }
 
+# Valida permisos, cliente y vínculos antes de guardar un registro de gestión.
 .gestion_guardar <- function(raiz, tipo, campos, origen, usuario, clientes, pedidos, esperado = NULL,
-                            grupos = character(), sesion_local = FALSE) {
+                             grupos = character(), sesion_local = FALSE) {
   nota <- tipo == "tarea" && identical(campos$tipo, "NOTA")
   cliente <- .gestion_texto(campos$PerCod)
   sin_cliente <- tipo == "tarea" && (nota || identical(campos$tipo, "SEGUIMIENTO"))
@@ -229,7 +231,8 @@
       fila <- data.frame(oferta_id = id, oportunidad_id = opp, PerCod = cliente,
         producto = .gestion_campo(campos$producto, "producto"), sacos = .gestion_numero(campos$sacos, "sacos", TRUE),
         valor = .gestion_numero(campos$valor, "precio o diferencial"), unidad = .gestion_campo(campos$unidad, "unidad"),
-        condiciones = .gestion_texto(campos$condiciones), embarque_estimado = .gestion_fecha(campos$embarque, "embarque"),
+        condiciones = .gestion_texto(campos$condiciones),
+        embarque_estimado = .gestion_fecha(campos$embarque, "embarque"),
         estado = estado, motivo = motivo, fecha = .gestion_fecha(campos$fecha, "fecha de oferta", TRUE),
         responsable = if (is.null(origen)) usuario else actual$responsable)
     } else if (tipo == "muestra") {
@@ -244,13 +247,13 @@
         asunto = .gestion_campo(campos$asunto, "asunto"), resultado = .gestion_texto(campos$resultado),
         fecha = .gestion_fecha(campos$fecha, "fecha de actividad", TRUE),
         seguimiento = .gestion_fecha(campos$seguimiento, "fecha de seguimiento",
-                                      requerida = estado == "PENDIENTE"),
+                                     requerida = estado == "PENDIENTE"),
         estado = estado, oportunidad_id = opp, muestra_id = muestra,
         responsable = responsable, actualizada = ahora)
     } else {
       fila <- data.frame(contacto_id = id, PerCod = cliente, nombre = .gestion_campo(campos$asunto, "nombre"),
-        correo = .gestion_texto(campos$correo), telefono = .gestion_texto(campos$telefono),
-        preferencia_calidad = .gestion_texto(campos$calidad))
+                         correo = .gestion_texto(campos$correo), telefono = .gestion_texto(campos$telefono),
+                         preferencia_calidad = .gestion_texto(campos$calidad))
     }
     if (tipo == "tarea") {
       if (is.null(origen)) {
@@ -261,12 +264,13 @@
       if (prioridad == "ALTA") prioridad <- "IMPORTANTE"
       prioridad <- .gestion_dominio(prioridad, names(.colores_prioridad_crm))
       t$tarea_prioridad <- .gestion_upsert(t$tarea_prioridad,
-                                          data.frame(tarea_id = id, PerCod = cliente, prioridad = prioridad), "tarea_id")
+                                           data.frame(tarea_id = id, PerCod = cliente, prioridad = prioridad),
+                                           "tarea_id")
       etiquetas <- unique(trimws(as.character(campos$etiquetas)))
       etiquetas <- etiquetas[!is.na(etiquetas) & nzchar(etiquetas)]
       if (length(etiquetas)) {
         t$tarea_etiquetas <- rbind(t$tarea_etiquetas,
-                                  data.frame(tarea_id = id, PerCod = cliente, etiqueta = etiquetas))
+                                   data.frame(tarea_id = id, PerCod = cliente, etiqueta = etiquetas))
       }
       actividades <- unique(trimws(as.character(campos$actividades)))
       actividades <- actividades[!is.na(actividades) & nzchar(actividades)]
@@ -286,7 +290,6 @@
     t
   }, usuario, motivo, id)
 }
-
 
 # Comparación descriptiva de períodos consecutivos ----
 

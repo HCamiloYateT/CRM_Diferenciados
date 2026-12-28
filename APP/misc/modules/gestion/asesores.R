@@ -42,6 +42,7 @@
   stop("Seleccione un responsable vigente.", call. = FALSE)
 }
 
+# Guarda un asesor del catálogo; solo administradores y sin pisar cambios de otra sesión.
 .asesores_guardar <- function(raiz, clave, nombre, correo, vigente, identidad, origen,
                               pedidos = NULL, posicion = NULL) {
   if (!.crm_es_admin(identidad$usuario, identidad$grupos)) {
@@ -105,6 +106,7 @@
   htmltools::attachDependencies(ui, racafeModulos::MenuAccionesDependencies())
 }
 
+# Servidor del catálogo de personas: alta, edición, orden y retiro.
 .AsesoresServer <- function(id, publicaciones, raiz, refrescar) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -166,7 +168,7 @@
         correo = list(name = "Correo"),
         vigente = list(name = "Activo", cell = function(valor) {
           racafeForms::racafeStatusBadge(if (valor) "Sí" else "No",
-                                        variant = if (valor) "success" else "neutral")
+                                         variant = if (valor) "success" else "neutral")
         }),
         ultima_creacion = list(name = "Última creación de pedido", cell = function(fecha) {
           if (is.na(fecha)) "—" else .formato_fecha_crm(fecha)
@@ -192,14 +194,14 @@
         racafeForms::racafeForm(
           if (is.null(clave)) racafeForms::racafeInputText("usuario_nuevo", "Usuario", required = TRUE, ns = ns),
           racafeForms::racafeInputText("nombre", "Nombre de la persona",
-                                      value = fila$nombre %||% "", required = TRUE, ns = ns),
+                                       value = fila$nombre %||% "", required = TRUE, ns = ns),
           racafeForms::racafeInputText("correo", "Correo", value = fila$correo %||% "", required = TRUE, ns = ns),
           if (!is.null(clave)) {
             racafeForms::racafeInputNumeric("posicion", "Posición en el listado", value = fila$numero,
                                             format = "integer", min = 1, max = nrow(filas()), ns = ns)
           },
           racafeForms::racafeInputSwitch("vigente", "Activo · disponible en listas",
-                                        value = fila$vigente %||% TRUE, ns = ns),
+                                         value = fila$vigente %||% TRUE, ns = ns),
           variant = "plain"
         ),
         footer = racafeForms::racafeModalFooter(
@@ -224,10 +226,11 @@
         posicion <- if (!is.null(registro$clave)) input$posicion %||% NA_real_
         pedidos <- .tabla_fuente(publicaciones(), "pedidos")
         pendiente(list(clave = clave, nombre = nombre, correo = correo, vigente = isTRUE(input$vigente),
-                        origen = registro$fila, pedidos = pedidos, posicion = posicion))
+                       origen = registro$fila, pedidos = pedidos, posicion = posicion))
         racafeForms::racafeConfirm(session, "confirmar_guardar", "¿Guardar información de la persona?",
           paste(clave, nombre, correo, if (isTRUE(input$vigente)) "ACTIVO" else "INACTIVO", sep = " · "), ns = ns)
-      }, error = function(e) racafeForms::racafeNotify(session, "No se pudo guardar", conditionMessage(e), type = "error"))
+      }, error = function(e) racafeForms::racafeNotify(session, "No se pudo guardar", conditionMessage(e),
+                                                       type = "error"))
     })
     observeEvent(input$confirmar_guardar, {
       datos <- pendiente()
@@ -241,7 +244,8 @@
         removeModal()
         refrescar()
         racafeForms::racafeNotify(session, "Asesor guardado", type = "success")
-      }, error = function(e) racafeForms::racafeNotify(session, "No se pudo guardar", conditionMessage(e), type = "error"))
+      }, error = function(e) racafeForms::racafeNotify(session, "No se pudo guardar", conditionMessage(e),
+                                                       type = "error"))
     })
     aplicar_orden <- function(clave, paso = NULL) {
       req(autorizado, clave %in% filas()$usuario)
@@ -263,7 +267,8 @@
         }, identidad$usuario, if (is.null(paso)) "Retirar asesor del catálogo" else "Reordenar asesores", clave)
         removeModal()
         refrescar()
-      }, error = function(e) racafeForms::racafeNotify(session, "No se pudo guardar", conditionMessage(e), type = "error"))
+      }, error = function(e) racafeForms::racafeNotify(session, "No se pudo guardar", conditionMessage(e),
+                                                       type = "error"))
     }
     observeEvent(input$accion, {
       clave <- input$accion$usuario

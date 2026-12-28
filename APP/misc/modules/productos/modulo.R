@@ -12,6 +12,7 @@
   propios
 }
 
+# Interfaz de productos: filtros, tablero, asociaciones, relaciones y calidad.
 ProductosUI <- function(id) {
   ns <- shiny::NS(id)
   panel <- function(titulo, contenido) shiny::tabPanel(titulo, div(class = "crm-panel", contenido))
@@ -61,11 +62,11 @@ ProductosUI <- function(id) {
                  .boton(ns("calcular"), "Calcular Market Basket", "calculator"), shiny::uiOutput(ns("evidencia")),
                  .subtitulo("Reglas de asociación"), .tabla_ui(ns("reglas")),
                  bs4Dash::tabsetPanel(panel("Ítems", .tabla_ui(ns("items"))),
-                                    panel("Conjuntos", .tabla_ui(ns("conjuntos"))),
-                                    panel("Combinaciones",
-                                          shiny::tagList(shiny::plotOutput(ns("matriz"), height = "500px"),
-                                                         .tabla_ui(ns("pares")))),
-                                    panel("Tamaños de cesta", .tabla_ui(ns("tamanos")))),
+                                      panel("Conjuntos", .tabla_ui(ns("conjuntos"))),
+                                      panel("Combinaciones",
+                                            shiny::tagList(shiny::plotOutput(ns("matriz"), height = "500px"),
+                                                           .tabla_ui(ns("pares")))),
+                                      panel("Tamaños de cesta", .tabla_ui(ns("tamanos")))),
                  .subtitulo("Recomendaciones de cross-selling"),
                  .selector_clientes(ns("cliente_basket"), "Cliente para recomendaciones"),
                  .tabla_ui(ns("recomendaciones")), shiny::uiOutput(ns("aceptacion")))),
@@ -90,6 +91,7 @@ ProductosUI <- function(id) {
 
 .HoyProductos <- function() as.Date(Sys.time(), tz = "America/Bogota")
 
+# Cuenta los atributos faltantes, duplicados y conflictos de los datos de producto.
 .prod_calidad <- function(datos, catalogo) {
   duplicados <- function(x) sum(duplicated(x[!is.na(x) & nzchar(x)]))
   lote <- !is.na(datos$lote)
@@ -121,6 +123,7 @@ ProductosUI <- function(id) {
   merge(resumen, do.call(rbind, salidas), by = "PerCod", all.x = TRUE, sort = FALSE)
 }
 
+# Servidor de productos: medidas, gráficas, asociaciones y descargas.
 ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
   shiny::moduleServer(id, function(input, output, session) {
     pendiente <- shiny::reactiveVal(NULL)
@@ -277,7 +280,7 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
         cestas <- muestra()
         if (length(cestas$ids) < input$minimo) stop("Cestas insuficientes para el mínimo elegido.")
         resultado <- .prod_analizar_cestas(cestas, input$soporte, input$minimo, input$longitud, input$confianza,
-                                            input$lift, input$temporal, input$estadistica)
+                                           input$lift, input$temporal, input$estadistica)
         d <- .prod_filtrar(base(), filtros(), periodo(), comparable = TRUE)
         resultado$pedidos <- c(cestas$pedidos, .prod_contar(d$pedido_id))
         resultado$clientes <- c(cestas$clientes, .prod_contar(d$PerCod))
@@ -302,7 +305,7 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
           !identical(a$filtros, filtros()[c("destino", "pais", "estado", "periodo", "creador", "embarque")]) ||
           !identical(a$comercial, input$comercial) ||
           !identical(a$parametros, c(input$cesta, input$soporte, input$minimo, input$longitud,
-                                    input$confianza, input$lift, input$temporal, input$estadistica))) {
+                                     input$confianza, input$lift, input$temporal, input$estadistica))) {
         return(simpleError("Vuelva a calcular para este corte, período y dimensión."))
       }
       a

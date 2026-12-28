@@ -4,7 +4,7 @@
   pedido_valido <- is.na(datos$sacos) | datos$sacos > 0
   datos <- datos[pedido_valido & !is.na(datos$fecha) & !is.na(datos$item) & !is.na(datos$PerCod), , drop = FALSE]
   llave <- switch(tipo, pedido = datos$pedido_id, mes = .prod_id(datos$PerCod, format(datos$fecha, "%Y-%m")),
-                   periodo = datos$PerCod, stop("Unidad de cesta inválida."))
+                  periodo = datos$PerCod, stop("Unidad de cesta inválida."))
   mapa <- sort(unique(datos$item))
   ids <- sort(unique(llave))
   membresia <- unique(data.frame(Cesta = match(llave, ids), Item = match(datos$item, mapa)))
@@ -22,8 +22,9 @@
        validar = racafeForecast::ValidarReglasAsociacion)
 }
 
+# Calcula conjuntos y reglas de asociación, con validación temporal opcional.
 .prod_analizar_cestas <- function(cestas, soporte, minimo, longitud, confianza, lift, temporal, estadistica,
-                                 motor = .prod_motor()) {
+                                  motor = .prod_motor()) {
   ids <- cestas$ids
   seg <- integer()
   corte <- as.Date(NA_character_)
@@ -67,6 +68,7 @@
        temporal = temporal, minimo = minimo)
 }
 
+# Propone productos que el cliente no ha comprado, a partir de las reglas aplicables.
 .prod_recomendar <- function(analisis, historial, percod, dimension, periodo) {
   compras <- unique(historial$item[historial$PerCod %in% percod])
   filas <- lapply(seq_len(nrow(analisis$reglas)), function(i) {
@@ -93,12 +95,12 @@
 
 .prod_contrato_oportunidad <- function() {
   prototipo <- data.frame(oportunidad_id = character(), PerCod = character(), tipo = character(),
-                         dimension = character(), item = character(), antecedente = character(),
-                         soporte = numeric(), confianza = numeric(), lift = numeric(), evidencia = integer(),
-                         cestas_modelo = integer(), desde = as.Date(character()), hasta = as.Date(character()),
-                         calculado = as.POSIXct(character()), lift_validacion = numeric(), q_valor = numeric(),
-                         usuario = character(), aceptada_en = as.POSIXct(character()), responsable = character(),
-                         estado = character())
+                          dimension = character(), item = character(), antecedente = character(),
+                          soporte = numeric(), confianza = numeric(), lift = numeric(), evidencia = integer(),
+                          cestas_modelo = integer(), desde = as.Date(character()), hasta = as.Date(character()),
+                          calculado = as.POSIXct(character()), lift_validacion = numeric(), q_valor = numeric(),
+                          usuario = character(), aceptada_en = as.POSIXct(character()), responsable = character(),
+                          estado = character())
   list(version = "v1", clave = "oportunidad_id", prototipo = prototipo)
 }
 
@@ -107,6 +109,7 @@
     usuario %in% trimws(strsplit(permitidos, ",", fixed = TRUE)[[1L]])
 }
 
+# Registra una recomendación aceptada como oportunidad, sin duplicarla.
 .prod_aceptar <- function(raiz, fila, usuario, motivo) {
   if (!.prod_autorizado(usuario)) stop("Su usuario no tiene permiso para aceptar recomendaciones.")
   id <- .prod_id(.prod_id(fila$PerCod, fila$dimension), fila$sugerido)

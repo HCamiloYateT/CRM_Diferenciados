@@ -27,14 +27,14 @@
     d[fechas] <- lapply(d[fechas], .formato_fecha_crm)
     etiquetas <- stats::setNames(.etiqueta_columna(names(d)), names(d))
     tabla <- racafeShiny::racafeTableVancouver(d, header_color = "#6B7280", decimals = decimales,
-      labels = etiquetas, total_rows = FALSE, total_columns = FALSE)
+                                               labels = etiquetas, total_rows = FALSE, total_columns = FALSE)
     return(gt::sub_missing(tabla, missing_text = "—"))
   }
   tags$table(class = "table table-sm",
-    tags$thead(tags$tr(lapply(names(d), tags$th))),
-    tags$tbody(lapply(seq_len(nrow(d)), function(i) {
-      tags$tr(lapply(d[i, ], function(x) tags$td(if (!is.na(x)) x)))
-    })))
+             tags$thead(tags$tr(lapply(names(d), tags$th))),
+             tags$tbody(lapply(seq_len(nrow(d)), function(i) {
+               tags$tr(lapply(d[i, ], function(x) tags$td(if (!is.na(x)) x)))
+             })))
 }
 
 .traza_eje_mercado <- function(desde, hasta) {
@@ -70,37 +70,39 @@
   tagList(div(class = "d-flex justify-content-end", uiOutput(paste0(id, "_excel"))), .tabla_ui(id))
 }
 
+# Interfaz de la consulta de pedido: selector, ficha y pestañas del ciclo.
 .TrazabilidadUI <- function(id) {
   ns <- NS(id)
   div(class = "crm-pedido-detalle",
-    div(class = "crm-pedido-selector", title = "Busca por número de pedido, referencia del cliente, código de cliente o razón social.",
-        .selector_clientes(ns("pedido"), "Pedido", placeholder = "Buscar por pedido o cliente")),
-    uiOutput(ns("ficha")),
-    do.call(bs4Dash::tabsetPanel, c(list(id = ns("pestana")), list(
-      tabPanel("Líneas de embarque", value = "lineas", div(
-        shiny::tagAppendChildren(uiOutput(ns("composicion_lineas")),
-          if (.disponible_api("racafeShiny", "racafePreloader")) {
-            racafeShiny::racafePreloader("calculando", "Preparando composición…", show_logo = FALSE)$html
+      div(class = "crm-pedido-selector",
+          title = "Busca por número de pedido, referencia del cliente, código de cliente o razón social.",
+          .selector_clientes(ns("pedido"), "Pedido", placeholder = "Buscar por pedido o cliente")),
+      uiOutput(ns("ficha")),
+      do.call(bs4Dash::tabsetPanel, c(list(id = ns("pestana")), list(
+        tabPanel("Líneas de embarque", value = "lineas", div(
+          shiny::tagAppendChildren(uiOutput(ns("composicion_lineas")),
+            if (.disponible_api("racafeShiny", "racafePreloader")) {
+              racafeShiny::racafePreloader("calculando", "Preparando composición…", show_logo = FALSE)$html
+            }))),
+        tabPanel("Mercado al crear el pedido", value = "mercado", shiny::tagAppendChildren(
+          uiOutput(ns("tablero_mercado")), if (.disponible_api("racafeShiny", "racafePreloader")) {
+            racafeShiny::racafePreloader("consultar", "Consultando histórico de mercado…", show_logo = FALSE)$html
           }))),
-      tabPanel("Mercado al crear el pedido", value = "mercado", shiny::tagAppendChildren(
-        uiOutput(ns("tablero_mercado")), if (.disponible_api("racafeShiny", "racafePreloader")) {
-          racafeShiny::racafePreloader("consultar", "Consultando histórico de mercado…", show_logo = FALSE)$html
-        }))),
-      list(tabPanel("Lotes", value = "lotes", uiOutput(ns("fichas_lotes"))),
-           tabPanel("Logística", value = "logistica", shiny::tagAppendChildren(uiOutput(ns("logistica")),
-             if (.disponible_api("racafeShiny", "racafePreloader")) {
-               racafeShiny::racafePreloader("calculando", "Preparando logística…", show_logo = FALSE)$html
-             }))),
-      list(tabPanel("Facturación", value = "facturacion",
-        racafeForms::racafeInputRadio(ns("vista_facturacion"), "Vista",
-          c("Por factura" = "factura", "Por lote" = "lote"), selected = "factura"),
-        shiny::tagAppendChildren(uiOutput(ns("fichas_facturacion")),
-          if (.disponible_api("racafeShiny", "racafePreloader")) {
-            racafeShiny::racafePreloader("calculando", "Preparando facturación…", show_logo = FALSE)$html
-          }))),
-      list(tabPanel("Cartera y pagos", value = "cartera", uiOutput(ns("detalle_cartera")))),
-      list(tabPanel("Cierre financiero", value = "cierre", uiOutput(ns("margen_total"))),
-      tabPanel("Cronología", value = "cronologia", uiOutput(ns("cronologia"))))))
+        list(tabPanel("Lotes", value = "lotes", uiOutput(ns("fichas_lotes"))),
+             tabPanel("Logística", value = "logistica", shiny::tagAppendChildren(uiOutput(ns("logistica")),
+               if (.disponible_api("racafeShiny", "racafePreloader")) {
+                 racafeShiny::racafePreloader("calculando", "Preparando logística…", show_logo = FALSE)$html
+               }))),
+        list(tabPanel("Facturación", value = "facturacion",
+                      racafeForms::racafeInputRadio(ns("vista_facturacion"), "Vista",
+                        c("Por factura" = "factura", "Por lote" = "lote"), selected = "factura"),
+                      shiny::tagAppendChildren(uiOutput(ns("fichas_facturacion")),
+                        if (.disponible_api("racafeShiny", "racafePreloader")) {
+                          racafeShiny::racafePreloader("calculando", "Preparando facturación…", show_logo = FALSE)$html
+                        }))),
+        list(tabPanel("Cartera y pagos", value = "cartera", uiOutput(ns("detalle_cartera")))),
+        list(tabPanel("Cierre financiero", value = "cierre", uiOutput(ns("margen_total"))),
+             tabPanel("Cronología", value = "cronologia", uiOutput(ns("cronologia"))))))
   )
 }
 
@@ -197,14 +199,15 @@
 
 .traza_atributos_linea <- list(
   "Características del producto" = c(procod = "Código de producto", LinProNom = "Producto de origen",
-    MrcNom = "Marca", MCNom = "Nombre comercial",
-    producto_homologado = "Producto", preparacion = "Preparación", calidad = "Calidad",
-    certificaciones = "Certificaciones"),
+                                     MrcNom = "Marca", MCNom = "Nombre comercial",
+                                     producto_homologado = "Producto", preparacion = "Preparación", calidad = "Calidad",
+                                     certificaciones = "Certificaciones"),
   "Cantidades y presentación" = c(cantidad = "Cantidad registrada", unidad_presentacion = "Unidad original",
-    factor_kg = "Peso unitario (kg)", kg = "Peso neto (kg)", sacos_70 = "Sacos de 70 kg", participacion = "Participación"),
+                                  factor_kg = "Peso unitario (kg)", kg = "Peso neto (kg)", sacos_70 = "Sacos de 70 kg",
+                                  participacion = "Participación"),
   "Condiciones de negociación" = c(moneda = "Moneda", precio_negociado = "Precio negociado",
-    unidad_negociacion = "Unidad de negociación", diferencial_venta = "Diferencial",
-    posicion_bolsa = "Posición de bolsa", valor = "Valor negociado"),
+                                   unidad_negociacion = "Unidad de negociación", diferencial_venta = "Diferencial",
+                                   posicion_bolsa = "Posición de bolsa", valor = "Valor negociado"),
   "Logística particular" = c(PaisOri = "País de origen", PuertoOri = "Puerto de origen", PaisDtn = "País de destino",
     PuertoDtn = "Puerto de destino", fecha_embarque_linea = "Embarque programado", fecha_estimada = "Fecha estimada")
 )
@@ -229,6 +232,7 @@
   list(datos = datos, kg = total_kg, sacos = total_sacos)
 }
 
+# Tarjetas de composición del pedido por línea de embarque.
 .traza_tarjetas_lineas <- function(composicion, id, descarga = NULL) {
   d <- composicion$datos
   if (!nrow(d)) return(.nota("El pedido no tiene líneas visibles.", "muted"))
@@ -236,8 +240,8 @@
   visibles <- intersect(unlist(lapply(.traza_atributos_linea, names)), names(d))
   particulares <- vapply(d[visibles], function(x) length(unique(x)) > 1L, logical(1))
   visibles <- setdiff(union(c("procod", "LinProNom", "preparacion", "calidad", "cantidad",
-                            "unidad_presentacion", "factor_kg"), visibles[particulares]),
-                     c("MrcNom", "MCNom", "kg", "sacos_70", "participacion"))
+                              "unidad_presentacion", "factor_kg"), visibles[particulares]),
+                      c("MrcNom", "MCNom", "kg", "sacos_70", "participacion"))
   items <- lapply(seq_len(nrow(d)), function(i) {
     fila <- d[i, , drop = FALSE]
     secciones <- lapply(.traza_atributos_linea, function(dimension) {
@@ -264,9 +268,9 @@
       metrics = c("Sacos" = fila$sacos_70, "kg netos" = fila$kg))
   })
   racafeShiny::racafeCompositionList(id, items, d$sacos_70, "Líneas de embarque", download = descarga,
-    totals = c("Sacos" = composicion$sacos, "kg netos" = composicion$kg),
-    total_title = "Total",
-    overview_title = "Composición del pedido")
+                                     totals = c("Sacos" = composicion$sacos, "kg netos" = composicion$kg),
+                                     total_title = "Total",
+                                     overview_title = "Composición del pedido")
 }
 
 .traza_mercado_principales <- c(TRM = "Tasa de cambio (TRM)", PrecioNY = "Cotización del café en Nueva York",
@@ -324,6 +328,7 @@
   if (is.finite(valor)) paste0(.traza_mercado_numero(100 * valor), "%") else "—"
 }
 
+# Resume por sucursal y lote las cantidades de cada etapa y los días de ciclo.
 .traza_resumen_lotes <- function(datos, lineas) {
   completos <- which(!is.na(datos$sucursal) & nzchar(trimws(datos$sucursal)) &
                        !is.na(datos$lote) & nzchar(trimws(datos$lote)) & datos$lote != "0")
@@ -338,15 +343,16 @@
     final <- despacho$fecha_despacho
     dias <- if (length(fechas) && length(final)) as.integer(max(final) - min(fechas)) else NA_integer_
     data.frame(sucursal = d$sucursal[1L], lote = d$lote[1L],
-      nombre_sucursal = .traza_campo(d, "sucursal_nombre"), lineas = .traza_campo(d, "PdcLin"),
-      asignados = .traza_lotes_70(d, lineas, "fecha_asignacion", "cantidad_asignada"),
-      producidos = .traza_lotes_70(d, lineas, "fecha_produccion", "sacos_produccion"),
-      despacho_pedido = .traza_lotes_70(d, lineas, "fecha_despacho", "sacos_despacho"),
-      despacho_registrado = registrado, ciclo_dias = dias)
+               nombre_sucursal = .traza_campo(d, "sucursal_nombre"), lineas = .traza_campo(d, "PdcLin"),
+               asignados = .traza_lotes_70(d, lineas, "fecha_asignacion", "cantidad_asignada"),
+               producidos = .traza_lotes_70(d, lineas, "fecha_produccion", "sacos_produccion"),
+               despacho_pedido = .traza_lotes_70(d, lineas, "fecha_despacho", "sacos_despacho"),
+               despacho_registrado = registrado, ciclo_dias = dias)
   }
   list(grupos = grupos, resumen = if (length(grupos)) do.call(rbind, lapply(grupos, calcular)) else data.frame())
 }
 
+# Servidor de la consulta de pedido: ficha, avance, conciliación y pestañas del ciclo.
 .TrazabilidadServer <- function(id, publicaciones, operativo, pedido_solicitado = NULL) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -539,15 +545,16 @@
       lineas_pedido <- lineas()
       f <- exterior()
       n <- ciclo("facturas_nacionales_lotes")
-      exterior_valido <- f[which(toupper(trimws(f$estado)) == "C" & !f$anulada_al_corte %in% TRUE & !is.na(f$fecha_factura)), ,
+      exterior_valido <- f[which(toupper(trimws(f$estado)) == "C" & !f$anulada_al_corte %in% TRUE &
+                                   !is.na(f$fecha_factura)), ,
                            drop = FALSE]
       nacional_valido <- n[which(toupper(trimws(n$estado)) == "C" & !toupper(trimws(n$lote_anulado)) %in% c("S", "SI") &
                                   !is.na(n$fecha_factura)), , drop = FALSE]
       totales_factura <- c(
         if (nrow(exterior_valido)) .traza_sumar_etapa(exterior_valido, c("prefijo", "factura"),
-                                                     exterior_valido$sacos_facturados_70),
+                                                      exterior_valido$sacos_facturados_70),
         if (nrow(nacional_valido)) .traza_sumar_etapa(nacional_valido, c("prefijo", "factura", "sucursal", "lote"),
-                                                     nacional_valido$sacos_facturados_70))
+                                                      nacional_valido$sacos_facturados_70))
       margen <- pyg()
       cerrados <- margen[which(is.finite(margen$MNFCC %||% numeric())), , drop = FALSE]
       completas <- recortar(.tabla_fuente(publicaciones(), "lineas_pedido"), ficha()$pedido$pedido_id)
@@ -570,13 +577,13 @@
       negociado <- is.finite(p$valor %||% NA_real_)
       data.frame(etiqueta = c("Sacos", "Peso neto (kg)", "Valor negociado",
                               "Líneas del pedido", "Mes programado"),
-        valor = c(cantidad(cantidades()[[1L]]), cantidad(if (length(kg())) .dp_suma(kg()) else NA_real_),
-                  if (negociado) paste(.formato_moneda_crm(p$valor), p$moneda) else "Sin información",
-                  as.character(nrow(lineas())), mes),
-        icono = c("boxes", "weight", "coins", "list", "calendar"),
-        detalle = c("Equivalentes de 70 kg", "Cantidad total",
-                    if (negociado) p$moneda else "Moneda sin información", "Líneas de embarque",
-                    "Compromiso de embarque"))
+                 valor = c(cantidad(cantidades()[[1L]]), cantidad(if (length(kg())) .dp_suma(kg()) else NA_real_),
+                           if (negociado) paste(.formato_moneda_crm(p$valor), p$moneda) else "Sin información",
+                           as.character(nrow(lineas())), mes),
+                 icono = c("boxes", "weight", "coins", "list", "calendar"),
+                 detalle = c("Equivalentes de 70 kg", "Cantidad total",
+                             if (negociado) p$moneda else "Moneda sin información", "Líneas de embarque",
+                             "Compromiso de embarque"))
     })
     pasos <- reactive({
       p <- ficha()$pedido
@@ -584,7 +591,8 @@
       l <- lotes()
       f <- exterior()
       fechas <- list(p$fecha_creacion, c(d$fecha_estimada, d$fecha_embarque_linea), l$fecha_asignacion,
-        l$fecha_produccion, l$fecha_despacho, c(f$fecha_factura, ciclo("facturas_nacionales_lotes")$fecha_factura), NULL)
+        l$fecha_produccion, l$fecha_despacho, c(f$fecha_factura, ciclo("facturas_nacionales_lotes")$fecha_factura),
+        NULL)
       detalle <- vapply(fechas, .traza_fechas, character(1))
       if (detalle[2L] == "Sin información" && !is.na(p$periodo_cabecera %||% NA_character_)) {
         detalle[2L] <- .formato_fecha_crm(p$periodo_cabecera, mes = TRUE)
@@ -609,9 +617,9 @@
       iconos <- ifelse(estado == "completed", "✓", ifelse(estado == "cancelled", "×", "?"))
       if (startsWith(detalle[2L], "Programado")) iconos[2L] <- "▦"
       data.frame(id = c("creacion", "programacion", "asignacion", "produccion", "despacho", "facturacion", "cierre"),
-        title = c("Creación", "Programación", "Asignación de lotes", "Producción", "Despacho",
-                  "Facturación", "Cierre financiero"),
-        status = estado, color = color, icon = iconos, description = detalle, tooltip = detalle)
+                 title = c("Creación", "Programación", "Asignación de lotes", "Producción", "Despacho",
+                           "Facturación", "Cierre financiero"),
+                 status = estado, color = color, icon = iconos, description = detalle, tooltip = detalle)
     })
     output$avance <- renderUI({
       req(ficha())
@@ -658,10 +666,10 @@
         filas <- if (!is.na(iso)) which(d$ISO2Dtn == iso) else which(d$PaisDtn == pais)
         puerto <- .traza_campo(d[filas, , drop = FALSE], "PuertoDtn")
         div(class = "crm-pedido-destino", .bandera_pais(iso),
-          div(tags$strong(if (is.na(pais)) iso else pais),
-              tags$small(class = "d-block text-muted", if (puerto == "No disponible") {
-                "Puerto no disponible"
-              } else puerto)))
+            div(tags$strong(if (is.na(pais)) iso else pais),
+                tags$small(class = "d-block text-muted", if (puerto == "No disponible") {
+                  "Puerto no disponible"
+                } else puerto)))
       })
       indicadores <- indicadores_pedido()
       moneda_negociacion <- .dp_numero(as.character(.dp_col(p, "PdcPrePes")))
@@ -677,21 +685,23 @@
       if (is.na(posiciones) || !nzchar(trimws(posiciones))) posiciones <- .dp_col(p, "PdcLotNyc")
       d$procod <- .prod_codigo(d)
       bloques <- list(
-        "Gestión comercial" = list("Asesor" = .traza_campo(p, "Asesor"), "Creado por" = .traza_campo(p, "UsuarioCreacion"),
+        "Gestión comercial" = list("Asesor" = .traza_campo(p, "Asesor"),
+                                   "Creado por" = .traza_campo(p, "UsuarioCreacion"),
           "Segmento" = .traza_campo(cliente, "Segmento"),
           "Creación" = .traza_fechas(p$fecha_creacion),
           "Cierre comercial" = if (cierre_con_margen()) "Cerrado · Margen registrado" else "Sin margen registrado"),
         "Producto" = list("Código de producto" = .traza_campo(d, "procod", por_linea = TRUE),
-          "Marcas" = .traza_campo(d, "MrcNom", por_linea = TRUE),
-          "Nombres comerciales" = .traza_campo(d, "MCNom", por_linea = TRUE),
-          "Origen" = .traza_campo(d, "PaisOri"),
-          "Unidades originales" = .traza_campo(d, "unidad_presentacion")),
+                          "Marcas" = .traza_campo(d, "MrcNom", por_linea = TRUE),
+                          "Nombres comerciales" = .traza_campo(d, "MCNom", por_linea = TRUE),
+                          "Origen" = .traza_campo(d, "PaisOri"),
+                          "Unidades originales" = .traza_campo(d, "unidad_presentacion")),
         "Logística y embarque" = list("Puerto de origen" = .traza_campo(d, "PuertoOri"),
           "Fecha estimada" = .traza_fechas(d$fecha_estimada), "Fecha del buque" = .traza_fechas(e$fecha_buque),
           "Zarpe efectivo" = .traza_fechas(e$fecha_zarpe_efectivo), "Naviera" = .traza_campo(e, "naviera"),
           "Reserva" = .traza_campo(e, "reserva")),
-        "Trilladora" = list("Sucursal" = .traza_campo(l, "sucursal_nombre"), "Producción" = .traza_fechas(l$fecha_produccion),
-          "Despacho" = .traza_fechas(l$fecha_despacho)),
+        "Trilladora" = list("Sucursal" = .traza_campo(l, "sucursal_nombre"),
+                            "Producción" = .traza_fechas(l$fecha_produccion),
+                            "Despacho" = .traza_fechas(l$fecha_despacho)),
         "Condiciones financieras" = list("Forma de pago" = .traza_campo(p, "ForPagNom"),
           "Moneda de negociación" = if (is.finite(moneda_negociacion)) {
             if (moneda_negociacion == 0) "USD" else "COP"
@@ -704,15 +714,15 @@
       )
       panel <- racafeForms::racafePanel(padding = "compact",
         div(class = "crm-pedido-identidad",
-          div(class = "crm-pedido-cliente", tags$span(class = "crm-pedido-icono", icon("ship")),
-            div(tags$span(class = "crm-pedido-numero", paste("Pedido", numero)),
-                tags$div(class = "crm-pedido-nombre", nombre),
-                tags$div(class = "crm-pedido-meta", p$PerCod),
-                if (!is.na(referencia) && nzchar(trimws(referencia))) {
-                  tags$div(class = "crm-pedido-meta", paste("Referencia", referencia))
-                },
-                tags$div(class = "crm-pedido-meta", paste("Estado ·", estado)))),
-          if (length(Filter(Negate(is.null), destinos))) destinos else tags$small("Puerto no disponible")),
+            div(class = "crm-pedido-cliente", tags$span(class = "crm-pedido-icono", icon("ship")),
+                div(tags$span(class = "crm-pedido-numero", paste("Pedido", numero)),
+                    tags$div(class = "crm-pedido-nombre", nombre),
+                    tags$div(class = "crm-pedido-meta", p$PerCod),
+                    if (!is.na(referencia) && nzchar(trimws(referencia))) {
+                      tags$div(class = "crm-pedido-meta", paste("Referencia", referencia))
+                    },
+                    tags$div(class = "crm-pedido-meta", paste("Estado ·", estado)))),
+            if (length(Filter(Negate(is.null), destinos))) destinos else tags$small("Puerto no disponible")),
         div(class = "crm-pedido-kpis", lapply(seq_len(nrow(indicadores)), function(i) {
           .traza_caja(paste0("valor_pedido_", i), ns, indicadores$etiqueta[i], indicadores$icono[i],
                       indicadores$valor[i], indicadores$detalle[i])
@@ -750,7 +760,7 @@
       data.frame(etiqueta = c("Ingresos netos", "Costos y gastos", "MNFCC", "MCFF", "Tasa financiera"),
         icono = c("coins", "receipt", "chart-line", "scale-balanced", "money-bill-transfer"),
         valor = c(.cierre_formato(m[["ingresos"]], "currency", 0L), .cierre_formato(m[["costos"]], "currency", 0L),
-          .cierre_formato(m[["reportado"]], "currency", 0L), .cierre_formato(mcff()), .cierre_formato(tasa)),
+                  .cierre_formato(m[["reportado"]], "currency", 0L), .cierre_formato(mcff()), .cierre_formato(tasa)),
         detalle = c("$COP", "$COP",
           paste(c("$COP", if (is.finite(usd)) paste(.cierre_formato(usd), "USD"),
             if (is.finite(ratio)) paste(.cierre_formato(ratio, "percent"), "de ingresos netos")), collapse = " · "),
@@ -760,7 +770,7 @@
       for (i in seq_len(5L)) local({
         fila <- i
         racafeModulos::cajaValor_server(paste0("valor_cierre_", fila), reactive(indicadores_cierre()$valor[fila]),
-          formato = NULL, formatear = function(valor) tags$span(valor))
+                                        formato = NULL, formatear = function(valor) tags$span(valor))
       })
     }
     output$margen_total <- renderUI({
@@ -778,19 +788,19 @@
       clave <- paste(as.character(charToRaw(enc2utf8(ficha()$pedido$pedido_id))), collapse = "")
       tagList(
         div(class = "d-flex justify-content-between flex-wrap align-items-center",
-          tags$h5("Rentabilidad y cierre financiero"),
-          tags$small(paste(c(if (length(origen) && !is.na(origen)) paste("Fuente", origen),
-            if (inherits(procedencia$corte, "Date")) paste("Corte", .formato_fecha_crm(procedencia$corte))),
-            collapse = " · "))),
+            tags$h5("Rentabilidad y cierre financiero"),
+            tags$small(paste(c(if (length(origen) && !is.na(origen)) paste("Fuente", origen),
+              if (inherits(procedencia$corte, "Date")) paste("Corte", .formato_fecha_crm(procedencia$corte))),
+                             collapse = " · "))),
         div(class = "crm-pedido-kpis", lapply(seq_len(nrow(indicadores)), function(i) {
           .traza_caja(paste0("valor_cierre_", i), ns, indicadores$etiqueta[i], indicadores$icono[i],
                       indicadores$valor[i], indicadores$detalle[i])
         })),
         fluidRow(
           column(9L, class = "mt-3 mb-3", tags$h6("Construcción del margen financiero"),
-            if (graficas) plotly::plotlyOutput(ns("cascada_cierre"), width = "100%", height = "350px")),
+                 if (graficas) plotly::plotlyOutput(ns("cascada_cierre"), width = "100%", height = "350px")),
           column(3L, class = "mt-3 mb-3", tags$h6("Estado de resultados del pedido"),
-            div(class = "table-responsive", .cierre_tabla_estado(m)))),
+                 div(class = "table-responsive", .cierre_tabla_estado(m)))),
         .cierre_lotes(d, lotes(), ns(paste0("rentabilidad_", clave)), if (requireNamespace("writexl", quietly = TRUE)) {
           racafeForms::racafeButtonDownload(ns("cierre_excel"), "Excel", size = "xs")
         }))
@@ -813,7 +823,8 @@
       d <- ciclo("ciclo_pedido_eventos")
       # Completa cortes anteriores con las mismas fuentes, ya limitadas al pedido y sus líneas.
       fuentes <- list(pedidos = pedido, lineas_pedido = lineas(), lotes = lotes(), embarques = embarques(),
-        facturas_exterior = exterior(), facturas_nacionales_lotes = ciclo("facturas_nacionales_lotes"), margenes = pyg())
+                      facturas_exterior = exterior(), facturas_nacionales_lotes = ciclo("facturas_nacionales_lotes"),
+                      margenes = pyg())
       campos <- c("fecha", "etapa", "PdcLin")
       publicados <- if (all(campos %in% names(d))) d[campos] else NULL
       disponibles <- .dp_eventos_ciclo(fuentes)
@@ -831,7 +842,7 @@
         filas <- d[which(d$etapa %in% grupos[[i]]), , drop = FALSE]
         filas <- filas[order(filas$fecha, filas$etapa, filas$PdcLin), , drop = FALSE]
         tabla <- data.frame(Fecha = .formato_fecha_crm(.dp_fecha(as.character(filas$fecha))),
-          Evento = unname(.traza_nombres_eventos[filas$etapa]), Línea = as.character(filas$PdcLin))
+                            Evento = unname(.traza_nombres_eventos[filas$etapa]), Línea = as.character(filas$PdcLin))
         racafeShiny::racafeCollapsibleListItem(paste0("evento_", i), names(grupos)[i],
           .traza_vancouver_completa(tabla), marker = i,
           subtitle = if (nrow(tabla)) .traza_fechas(filas$fecha) else "Sin registros")
@@ -843,7 +854,7 @@
       for (i in seq_len(5L)) local({
         fila <- i
         racafeModulos::cajaValor_server(paste0("valor_pedido_", fila), reactive(indicadores_pedido()$valor[fila]),
-          formato = NULL, formatear = function(valor) tags$span(valor))
+                                        formato = NULL, formatear = function(valor) tags$span(valor))
       })
     }
     resumen_lotes <- reactive(.traza_resumen_lotes(lotes(), lineas()))
@@ -878,7 +889,8 @@
                "Unidad registrada" = .traza_campo(li, "unidad_presentacion"),
                "Días desde la creación" = dias_entre(ficha()$pedido$fecha_creacion, filas$fecha_asignacion),
                "Sacos equivalentes" = mostrar(resumen$asignados), "Estado registrado" = .traza_campo(filas, "estado")),
-          list("Fecha" = .traza_fechas(filas$fecha_produccion), "Cantidad original" = .traza_campo(filas, "sacos_produccion"),
+          list("Fecha" = .traza_fechas(filas$fecha_produccion),
+               "Cantidad original" = .traza_campo(filas, "sacos_produccion"),
                "Sacos equivalentes" = mostrar(resumen$producidos),
                "Días desde la asignación" = dias_entre(filas$fecha_asignacion, filas$fecha_produccion)),
           list("Fecha" = .traza_fechas(filas$fecha_despacho),
@@ -945,7 +957,8 @@
           subtitle = titulo, download = descarga, total_title = "Total",
           totals = if (nrow(tabla)) stats::setNames(vapply(medidas, suma, numeric(1)), rotulos)),
         if (!nrow(tabla)) .nota("Sin lotes operativos identificados para el pedido.", "muted"),
-        .nota_pie_crm("El peso registrado en despacho corresponde al registro del lote. Puede diferir de los sacos atribuidos al pedido."))
+        .nota_pie_crm(paste("El peso registrado en despacho corresponde al registro del lote.",
+                            "Puede diferir de los sacos atribuidos al pedido.")))
     })
     if (requireNamespace("writexl", quietly = TRUE)) output$lotes_excel <- downloadHandler(
       filename = function() paste0("pedido-", ficha()$pedido$PdcCod, "-lotes.xlsx"),
@@ -980,7 +993,7 @@
       filename = function() paste0("pedido-", ficha()$pedido$PdcCod, "-facturacion.xlsx"),
       content = function(path) {
         writexl::write_xlsx(list(Facturas = exterior(), Lotes = facturas_lotes()),
-                           path)
+                            path)
       })
     cartera <- reactive({
       hoy <- as.Date(Sys.time(), tz = "America/Bogota")
@@ -1014,11 +1027,11 @@
       }
       tagList(descarga, .cartera_vista(modelo, indicadores_cartera(), ns),
         .nota_pie_crm(c("Los saldos son observaciones históricas. Sus variaciones no identifican pagos ni ajustes.",
-          "La fecha del Cuadro de embarques es una referencia operativa.",
-          "Cuando no hay pagos confirmados, se muestran como cero.",
-          if (any(modelo$facturas$desactualizada)) {
-            "Hay facturas con una última observación anterior al corte disponible."
-          })))
+                        "La fecha del Cuadro de embarques es una referencia operativa.",
+                        "Cuando no hay pagos confirmados, se muestran como cero.",
+                        if (any(modelo$facturas$desactualizada)) {
+                          "Hay facturas con una última observación anterior al corte disponible."
+                        })))
     })
     if (requireNamespace("writexl", quietly = TRUE)) output$cartera_excel <- downloadHandler(
       filename = function() paste0("pedido-", ficha()$pedido$PdcCod, "-cartera-", cartera()$corte, ".xlsx"),
@@ -1026,7 +1039,7 @@
         m <- cartera()
         f <- m$facturas
         referencias <- subconjunto(embarques(), c("fecha_pago_registrada", "referencia_pago"),
-          c("consecutivo", "factura_referenciada", "referencia_pago", "fecha_pago_registrada"))
+                                   c("consecutivo", "factura_referenciada", "referencia_pago", "fecha_pago_registrada"))
         referencias <- referencias[which(is.na(referencias$fecha_pago_registrada) |
           referencias$fecha_pago_registrada <= m$corte), , drop = FALSE]
         mov <- data.frame(Factura = .dp_col(f, "factura"), Fecha = f$emision, Movimiento = rep("Emisión", nrow(f)))
@@ -1034,9 +1047,9 @@
         anula$Fecha <- f$anulacion[f$anulada]
         anula$Movimiento <- rep("Anulación de factura", nrow(anula))
         writexl::write_xlsx(list(Resumen = resumen_cartera(), Facturas = f, Observaciones = m$observaciones,
-          Saldos_conciliados = m$historial, Movimientos_identificados = rbind(mov, anula),
-          Referencias_embarque = referencias,
-          Validaciones = f[c("clave", "validacion", "desactualizada")]), path)
+                                 Saldos_conciliados = m$historial, Movimientos_identificados = rbind(mov, anula),
+                                 Referencias_embarque = referencias,
+                                 Validaciones = f[c("clave", "validacion", "desactualizada")]), path)
       })
     operaciones_logisticas <- reactive({
       d <- embarques()
@@ -1070,7 +1083,8 @@
                      `Sacos registrados en embarque` = .dp_numero(.dp_col(registro, "sacos_operacion")),
                      Estado = .dp_col(registro, "estado"),
                      Validación = if (!nrow(asociados)) "Sin vínculo verificado con lote" else
-                       if (isTRUE(registro$clave_repetida) || any(asociados$clave_repetida %in% TRUE)) "Clave repetida" else
+                       if (isTRUE(registro$clave_repetida) || any(asociados$clave_repetida %in% TRUE))
+                         "Clave repetida" else
                        if (isTRUE(registro$clave_incompleta) || any(asociados$clave_incompleta %in% TRUE)) {
                          "Clave incompleta"
                        } else "",
@@ -1080,7 +1094,8 @@
                      } else "Sin información", check.names = FALSE)
         })
         list(registros = registros, lotes = unique(unlist(strsplit(
-               stats::na.omit(.dp_col(registros, "lotes_registrados")), "[,;/[:space:]]+"))), naviera = unique(naviera[filas]), vinculos = do.call(rbind, vinculos),
+               stats::na.omit(.dp_col(registros, "lotes_registrados")), "[,;/[:space:]]+"))),
+             naviera = unique(naviera[filas]), vinculos = do.call(rbind, vinculos),
              lineas = li[li$PdcLin %in% registros$PdcLin, , drop = FALSE])
       })
     })
@@ -1110,8 +1125,8 @@
         rutas <- unique(rutas)
         extremo <- function(ruta, lado) {
           div(class = "crm-pedido-destino", .bandera_pais(.dp_col(ruta, paste0("ISO2", lado))[1L]),
-            div(tags$strong(.traza_campo(ruta, paste0("Pais", lado))),
-                tags$small(class = "d-block", .traza_campo(ruta, paste0("Puerto", lado)))))
+              div(tags$strong(.traza_campo(ruta, paste0("Pais", lado))),
+                  tags$small(class = "d-block", .traza_campo(ruta, paste0("Puerto", lado)))))
         }
         ids <- c("despacho", "zarpe", "confirmacion", "documentos")
         zarpe <- fecha("fecha_zarpe_efectivo")
@@ -1124,8 +1139,9 @@
                         if (entrega != sin_fecha) paste("Entrega", entrega, sep = " · "))
         pasos <- data.frame(id = ids, title = c("Despacho", "Zarpe efectivo", "Confirmación de embarque", "Documentos"),
           description = c(if (length(despacho)) paste(despacho, collapse = " · ") else sin_fecha,
-            if (zarpe != sin_fecha) zarpe else if (embarque != sin_fecha) paste("Embarque registrado ·", embarque) else sin_fecha,
-            confirmacion, if (length(documentos)) paste(documentos, collapse = " | ") else sin_fecha),
+                          if (zarpe != sin_fecha) zarpe else
+                            if (embarque != sin_fecha) paste("Embarque registrado ·", embarque) else sin_fecha,
+                          confirmacion, if (length(documentos)) paste(documentos, collapse = " | ") else sin_fecha),
           status = ifelse(c(length(despacho) && all(v$despacho != sin_fecha), zarpe != sin_fecha,
                             confirmacion != sin_fecha, length(documentos) > 0L), "completed", "pending"),
           tooltip = c("Fecha de los lotes vinculados por línea, lote e instrucción.",
@@ -1143,40 +1159,44 @@
                "Estado registrado" = campo("estado")),
           list("Mes programado" = indicadores_pedido()$valor[5L],
                "Fecha estimada" = .traza_fechas(li$fecha_estimada), "Fecha del buque" = fecha("fecha_buque"),
-               "Embarque registrado" = fecha("fecha_embarque_registrada"), "Cierre en puerto" = fecha("fecha_cierre_puerto")),
+               "Embarque registrado" = fecha("fecha_embarque_registrada"),
+               "Cierre en puerto" = fecha("fecha_cierre_puerto")),
           list("Despacho" = pasos$description[1L], "Instrucciones de despacho" = campo("instruccion_despacho"),
-               "Zarpe efectivo" = zarpe, "Fecha del BL" = fecha("fecha_bl"), "Envío de confirmación" = fecha("fecha_envio_confirmacion")),
+               "Zarpe efectivo" = zarpe, "Fecha del BL" = fecha("fecha_bl"),
+               "Envío de confirmación" = fecha("fecha_envio_confirmacion")),
           list("Factura" = campo("factura_referenciada"), "Mensajería" = campo("mensajeria"),
                "Guía" = campo("guia"), "Envío de factura" = fecha("fecha_envio_documentos"),
-               "Entrega de factura" = fecha("fecha_entrega_documentos"), "Fecha de pago registrada" = fecha("fecha_pago_registrada"))
+               "Entrega de factura" = fecha("fecha_entrega_documentos"),
+               "Fecha de pago registrada" = fecha("fecha_pago_registrada"))
         )
         detalle <- v[setdiff(names(v), "despacho")]
         tabla <- .traza_vancouver_completa(detalle)
         navieras <- unique(operacion$naviera[!is.na(operacion$naviera) & nzchar(operacion$naviera)])
         div(class = "crm-pedido-ficha",
-          div(class = "text-right", tags$small(paste("Confirmación ·", campo("confirmacion")))),
-          lapply(seq_len(nrow(rutas)), function(j) {
-            ruta <- rutas[j, , drop = FALSE]
-            div(class = "crm-logistica-ruta", extremo(ruta, "Ori"),
-              div(class = "crm-logistica-buque", icon("ship"),
-                tags$small(if (length(navieras)) paste(navieras, collapse = " · ") else "Naviera no disponible"),
-                tags$strong(buque), tags$small(paste("Reserva", reserva))),
-              extremo(ruta, "Dtn"))
-          }),
-          tags$section(class = "crm-pedido-seccion", tags$h6("Ciclo logístico de la operación"), stepper),
-          racafeShiny::racafeDetailColumns(stats::setNames(atributos,
-            c("Operación marítima", "Programación", "Ejecución logística", "Fechas documentales")),
-            c("ship", "calendar", "truck", "file")),
-          tags$section(class = "crm-pedido-seccion", tags$h6("Líneas y lotes vinculados al embarque"),
-            tags$small(paste(length(unique(d$PdcLin)), "líneas ·", length(operacion$lotes), "lotes registrados ·",
-                             nrow(d), "registros de embarque")), tabla))
+            div(class = "text-right", tags$small(paste("Confirmación ·", campo("confirmacion")))),
+            lapply(seq_len(nrow(rutas)), function(j) {
+              ruta <- rutas[j, , drop = FALSE]
+              div(class = "crm-logistica-ruta", extremo(ruta, "Ori"),
+                  div(class = "crm-logistica-buque", icon("ship"),
+                      tags$small(if (length(navieras)) paste(navieras, collapse = " · ") else "Naviera no disponible"),
+                      tags$strong(buque), tags$small(paste("Reserva", reserva))),
+                  extremo(ruta, "Dtn"))
+            }),
+            tags$section(class = "crm-pedido-seccion", tags$h6("Ciclo logístico de la operación"), stepper),
+            racafeShiny::racafeDetailColumns(stats::setNames(atributos,
+              c("Operación marítima", "Programación", "Ejecución logística", "Fechas documentales")),
+                                             c("ship", "calendar", "truck", "file")),
+            tags$section(class = "crm-pedido-seccion", tags$h6("Líneas y lotes vinculados al embarque"),
+              tags$small(paste(length(unique(d$PdcLin)), "líneas ·", length(operacion$lotes), "lotes registrados ·",
+                               nrow(d), "registros de embarque")), tabla))
       }
       tagList(lapply(seq_along(operaciones), function(i) {
         operacion <- operaciones[[i]]
         contenido <- ficha_logistica(operacion, i)
         .traza_mercado_colapsable(ns(paste0("reserva_", prefijo, "_", i)),
-          paste("Reserva", .traza_campo(operacion$registros, "reserva"), "·", .traza_campo(operacion$registros, "buque")),
-          contenido)
+                                  paste("Reserva", .traza_campo(operacion$registros, "reserva"), "·",
+                                        .traza_campo(operacion$registros, "buque")),
+                                  contenido)
       }), .traza_mercado_colapsable(ns(paste0("cuadro_", prefijo)), "Detalle completo del Cuadro de embarques",
         if (requireNamespace("writexl", quietly = TRUE)) {
           div(class = "text-right", racafeForms::racafeButtonDownload(ns("logistica_excel"), "Excel", size = "xs"))
@@ -1191,10 +1211,11 @@
         vinculos <- lapply(operaciones_logisticas(), function(op) {
           cbind(Reserva = .dp_col(op$registros, "reserva"), op$vinculos)
         })
-        facturas_documentales <- subconjunto(exterior(), c("fecha_envio_documentos", "fecha_entrega_documentos", "guia"),
+        facturas_documentales <- subconjunto(exterior(),
+                                             c("fecha_envio_documentos", "fecha_entrega_documentos", "guia"),
           c("prefijo", "factura", "fecha_envio_documentos", "fecha_entrega_documentos", "guia"))
         writexl::write_xlsx(list(Embarques = embarques(), Vínculos = do.call(rbind, vinculos),
-          Facturas = facturas_documentales), path)
+                                 Facturas = facturas_documentales), path)
       })
     output$panel_oferta <- renderUI({
       d <- oferta()
@@ -1222,12 +1243,12 @@
       tiene_plot <- requireNamespace("plotly", quietly = TRUE)
       div(class = "crm-mercado-pedido",
         div(class = "d-flex justify-content-between flex-wrap",
-          tags$h5("Mercado al crear el pedido"),
-          tags$small(paste(.traza_fechas(p$fecha_creacion), "· Pedido", p$PdcCod))),
+            tags$h5("Mercado al crear el pedido"),
+            tags$small(paste(.traza_fechas(p$fecha_creacion), "· Pedido", p$PdcCod))),
         uiOutput(ns("kpis_mercado")), uiOutput(ns("contexto_mercado"), class = "crm-mercado-dimensiones"),
         div(class = "crm-mercado-pedido-grid crm-mercado-pedido-dos",
           racafeForms::racafePanel(title = "Offer List al crear el pedido", padding = "compact",
-            uiOutput(ns("panel_oferta"))),
+                                   uiOutput(ns("panel_oferta"))),
           racafeForms::racafePanel(title = "Comportamiento histórico", padding = "compact",
             racafeForms::racafeFormRow(
               racafeForms::racafeInputSelect(ns("indicador"), "Indicador",
@@ -1262,25 +1283,25 @@
       k <- clave
       if (.disponible_api("racafeModulos", "cajaValor_ui") && .disponible_api("racafeModulos", "cajaValor_server")) {
         racafeModulos::cajaValor_server(paste0("caja_mercado_", k),
-          reactive(.traza_moneda_indicador(indicadores_mercado()[k], k)), formato = NULL,
-          formatear = function(valor) tags$span(valor))
+                                        reactive(.traza_moneda_indicador(indicadores_mercado()[k], k)), formato = NULL,
+                                        formatear = function(valor) tags$span(valor))
       }
     })
     output$kpis_mercado <- renderUI({
       valores <- indicadores_mercado()
       div(class = "crm-mercado-pedido-grid crm-mercado-pedido-kpis",
-        lapply(names(.traza_mercado_principales), function(k) {
-          .traza_caja(paste0("caja_mercado_", k), ns, .traza_mercado_principales[[k]], "chart-line",
-                      .traza_moneda_indicador(valores[k], k), .IND_UNIDADES[[k]])
-        }))
+          lapply(names(.traza_mercado_principales), function(k) {
+            .traza_caja(paste0("caja_mercado_", k), ns, .traza_mercado_principales[[k]], "chart-line",
+                        .traza_moneda_indicador(valores[k], k), .IND_UNIDADES[[k]])
+          }))
     })
     output$contexto_mercado <- renderUI({
       d <- mercado()
       valores <- setNames(d$Valor %||% numeric(), if (is.null(d)) character() else .IND_CLAVES_CANON)
       valor <- function(k) valores[k]
       grupos <- list("Mercado internacional" = c("TRM", "PrecioNY", "PrecioBolsa", "Diferencial"),
-        "Mercado nacional" = c("PrecioCarga", "PrecioFNC", "UGCRacafe", "UGCFNC"),
-        "Consumos y coproductos" = setdiff(.IND_CLAVES_CANON, names(.traza_mercado_principales)))
+                     "Mercado nacional" = c("PrecioCarga", "PrecioFNC", "UGCRacafe", "UGCFNC"),
+                     "Consumos y coproductos" = setdiff(.IND_CLAVES_CANON, names(.traza_mercado_principales)))
       grupos[[3L]] <- setdiff(grupos[[3L]], c("PrecioBolsa", "PrecioFNC"))
       tagList(
         racafeShiny::racafeDetailColumns(lapply(grupos, function(claves) {
@@ -1301,11 +1322,11 @@
       desde <- fecha - dias
       hasta <- fecha + dias
       resumen_hover <- paste0("<br><b>Valor al crear</b> ", .traza_moneda_indicador(e$actual, k),
-        "<br>Media previa ", .traza_moneda_indicador(e$promedio, k),
-        "<br>Mínimo previo ", .traza_moneda_indicador(e$rango[1L], k),
-        "<br>Máximo previo ", .traza_moneda_indicador(e$rango[5L], k),
-        "<br>Percentil ", .traza_mercado_porcentaje(e$percentil),
-        "<br>Variación previa ", .traza_mercado_porcentaje(e$diferencia), "<extra></extra>")
+                              "<br>Media previa ", .traza_moneda_indicador(e$promedio, k),
+                              "<br>Mínimo previo ", .traza_moneda_indicador(e$rango[1L], k),
+                              "<br>Máximo previo ", .traza_moneda_indicador(e$rango[5L], k),
+                              "<br>Percentil ", .traza_mercado_porcentaje(e$percentil),
+                              "<br>Variación previa ", .traza_mercado_porcentaje(e$diferencia), "<extra></extra>")
       filas <- which(d$FechaActualizacion >= desde & d$FechaActualizacion <= hasta & is.finite(d[[k]]))
       validate(need(length(filas), "Sin observaciones históricas verificables en esta ventana."))
       p <- plotly::plot_ly(x = d$FechaActualizacion[filas], y = d[[k]][filas], type = "scatter",

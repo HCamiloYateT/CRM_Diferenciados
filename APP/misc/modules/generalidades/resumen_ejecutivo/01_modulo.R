@@ -13,9 +13,9 @@
     presupuesto_sacos = .resumen_caja("Cumplimiento de sacos", "weight-hanging",
       "Sacos contratados acumulados frente a la meta acumulada del tablero.", "presupuesto_cero", "porcentaje"),
     oportunidades = .resumen_caja("Oportunidades activas", "bullseye",
-      "Oportunidades abiertas para los clientes seleccionados.", "oportunidades"),
+                                  "Oportunidades abiertas para los clientes seleccionados.", "oportunidades"),
     tareas = .resumen_caja("Tareas pendientes", "tasks",
-      "Tareas abiertas y sin archivar visibles para la sesión.", "notas")
+                           "Tareas abiertas y sin archivar visibles para la sesión.", "notas")
   )),
   "Prospección" = list(icono = "filter", cajas = list(
     contactos = .resumen_caja("Contactos", "address-book", "Contactos de los clientes seleccionados.", "contactos"),
@@ -26,10 +26,11 @@
   )),
   "Cohortes de clientes" = list(icono = "chart-gantt", cajas = list(
     nuevos = .resumen_caja("Clientes nuevos en el período", "people-arrows",
-      "Clientes cuyo primer pedido observado se creó en el período.", "cohortes")
+                           "Clientes cuyo primer pedido observado se creó en el período.", "cohortes")
   ))
 )
 
+# Interfaz del resumen: una caja por indicador, agrupadas por sección.
 .ResumenEjecutivoUI <- function(id) {
   ns <- NS(id)
   bloques <- lapply(names(.resumen_secciones), function(titulo) {
@@ -37,7 +38,7 @@
     tagList(
       div(class = "re-seccion d-flex align-items-center border-bottom mt-3 mb-2 pb-1",
           icon(seccion$icono, class = "text-danger mr-2"),
-          tags$span(class = "small font-weight-bold text-secondary", titulo)),
+          tags$span(class = "small font-weight-bold text-secondary", style = "text-transform:none;", titulo)),
       fluidRow(lapply(names(seccion$cajas), function(clave) {
         caja <- seccion$cajas[[clave]]
         contenido <- if (.disponible_api("racafeModulos", "cajaValor_ui")) {
@@ -60,6 +61,7 @@
   div(class = "crm-vista resumen-ejecutivo", h1("Resumen ejecutivo"), bloques)
 }
 
+# Servidor del resumen: calcula los indicadores y abre la vista de cada caja.
 .ResumenEjecutivo <- function(id, publicaciones, operativo, filtros, navegar, cumplimiento = function() NA_real_) {
   moduleServer(id, function(input, output, session) {
     identidad <- .crm_identidad_notas(session)
@@ -83,7 +85,8 @@
         tareas = if (is.null(tablas)) NA_integer_ else sum(pendientes$Tipo == "list", na.rm = TRUE),
         contactos = contar(tabla("contactos")),
         leads = if (!"etapa" %in% names(empresas)) NA_integer_ else sum(empresas$etapa == "LEAD", na.rm = TRUE),
-        clientes = if (!"tiene_pedidos" %in% names(clientes)) NA_integer_ else sum(clientes$tiene_pedidos, na.rm = TRUE),
+        clientes = if (!"tiene_pedidos" %in% names(clientes)) NA_integer_ else
+          sum(clientes$tiene_pedidos, na.rm = TRUE),
         descartados = contar(tabla("descartados")),
         nuevos = contar(tabla("primer_pedido_cliente")))
     })

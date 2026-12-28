@@ -8,7 +8,7 @@
   "Generalidades" = list(resumen = .vista("Resumen ejecutivo", "pedidos")),
   "Gestión comercial" = list(
     oportunidades = .vista("Oportunidades", "oportunidades",
-      "Adquisición, cross-selling y up-selling. Las sugerencias requieren aceptación autorizada."),
+                           "Adquisición, cross-selling y up-selling. Las sugerencias requieren aceptación autorizada."),
     negociaciones = .vista("Negociaciones y ofertas", "ofertas"),
     notas = .vista("Notas y tareas", "tareas")
   ),
@@ -24,7 +24,7 @@
     prospectos_clientes = .vista("Clientes", "clientes_comerciales"),
     descartados = .vista("Descartados", "descartados"),
     conversiones = .vista("Conversión", "primer_pedido_cliente",
-                           "Primera creación observada de un pedido 20000.", "cohortes"),
+                          "Primera creación observada de un pedido 20000.", "cohortes"),
     embudo = .vista("Embudo comercial", "empresas")
   ),
   "Cohortes de clientes" = list(
@@ -44,21 +44,21 @@
     compromisos = .vista("Compromisos de embarque", "referencias_embarque",
       "Referencias candidatas de cabecera y línea. Su precedencia y cantidades comprometidas requieren validación."),
     ejecucion = .vista("Ejecución y cumplimiento", "embarques",
-      "El cumplimiento se calcula a partir del embarque efectivo conciliado con el compromiso.")
+                       "El cumplimiento se calcula a partir del embarque efectivo conciliado con el compromiso.")
   ),
   "Rentabilidad" = list(
     margenes = .vista("Márgenes", "margenes", "Margen anticipado y MNFCC se presentan en sus unidades respectivas."),
     margen_cliente = .vista("Rentabilidad por cliente", "margenes"),
     margen_pais = .vista("Rentabilidad por país", "margenes"),
     atributos = .vista("Atributos comerciales", "lineas_pedido",
-      "Productos identificados por código, marca y nombre comercial.")
+                       "Productos identificados por código, marca y nombre comercial.")
   ),
   "Potencial" = list(potencial = .vista("Potencial y penetración", "potencial")),
   "Mercados internacionales" = list(
     panorama = .vista("Panorama geográfico", "paises", "El mapa requiere equivalencias ISO verificadas."),
     paises = .vista("Países", "lineas_pedido", "País de destino y de origen según sus códigos fuente.", "destino"),
     evolucion = .vista("Evolución por mercado", "lineas_pedido",
-      "Pedidos distintos por mes de creación y código de destino.", "evolucion")
+                       "Pedidos distintos por mes de creación y código de destino.", "evolucion")
   ),
   "Administración" = list(
     catalogos = .vista("Catálogos", "unidades"), usuarios = .vista("Usuarios y comerciales", "responsables"),
@@ -73,7 +73,7 @@
 .grupos_navegacion <- setdiff(names(.grupos), c("Rentabilidad", "Potencial"))
 .consultas_comerciales <- names(.grupos[["Consultas individuales"]])
 .vistas_navegacion <- setdiff(names(do.call(c, unname(.grupos[.grupos_navegacion]))),
-                            c("detalle", "compromisos", "ejecucion"))
+                              c("detalle", "compromisos", "ejecucion"))
 .iconos <- c("clipboard-list", "briefcase", "magnifying-glass", "filter", "chart-gantt", "flask", "users", "ship",
              "chart-line", "calculator", "globe", "gear")
 
@@ -84,18 +84,18 @@
 .fuentes <- list(
   clientes = .fuente("operacional", "PerCod", c("PerCod", "PerRazSoc", "codigo_pais")),
   clientes_comerciales = .fuente("operacional", "PerCod",
-    c("PerCod", "PerRazSoc", "codigo_pais", "fecha_creacion", "tiene_pedidos")),
+                                 c("PerCod", "PerRazSoc", "codigo_pais", "fecha_creacion", "tiene_pedidos")),
   pedidos = .fuente("operacional", "pedido_id",
     c("pedido_id", "PdcCod", "PerCod", "fecha_creacion", "estado_original", "sacos", "valor", "moneda", "CiaCod")),
   lineas_pedido = .fuente("operacional", c("pedido_id", "PdcLin"),
     c("pedido_id", "PdcLin", "LinNegCod", "cantidad", "UMeCod", "sacos", "valor", "moneda", "PaiCodDtn", "PaiCodOri")),
   referencias_embarque = .fuente("operacional", c("pedido_id", "referencia"),
-    c("pedido_id", "referencia", "origen", "periodo", "fecha")),
+                                 c("pedido_id", "referencia", "origen", "periodo", "fecha")),
   primer_pedido_cliente = .fuente("operacional", "PerCod", c("PerCod", "pedido_id", "fecha_creacion", "cohorte")),
   cohortes_clientes = .fuente("operacional", "PerCod", c("PerCod", "cohorte")),
   volumen_cliente = .fuente("operacional", "PerCod", c("PerCod", "pedidos", "sacos")),
   offer_list = .fuente("operacional", c("CiaCod", "fecha", "secuencia"),
-    c("CiaCod", "fecha", "secuencia", "sacos", "calidad", "embarque", "precio", "notas")),
+                       c("CiaCod", "fecha", "secuencia", "sacos", "calidad", "embarque", "precio", "notas")),
   unidades = .fuente("operacional", "UMeCod"), calidad = .fuente("operacional", "incidencia"),
   productos = .fuente("crm", "producto_id", pendiente = "Pendiente de homologación"),
   tiers = .fuente("crm", "evaluacion_id", pendiente = "Pendiente de homologación"),
@@ -107,7 +107,8 @@
   facturas_nacionales_lotes = .fuente("operacional", "registro_id"),
   cartera_pedidos = .fuente("operacional", "registro_id"),
   cierres_financieros_ref = .fuente("operacional", "registro_id"),
-  ciclo_pedido_eventos = .fuente("operacional", "evento_id", c("evento_id", "pedido_id", "PdcLin", "fecha", "etapa", "tipo")),
+  ciclo_pedido_eventos = .fuente("operacional", "evento_id",
+                                 c("evento_id", "pedido_id", "PdcLin", "fecha", "etapa", "tipo")),
   margenes = .fuente("operacional", "margen_id"), presupuesto = .fuente("operacional", "meta_id"),
   potencial = .fuente("operacional", "potencial_id"), cartera = .fuente("operacional", "obligacion_id"),
   empresas = .fuente("crm", "empresa_id"), contactos = .fuente("crm", "contacto_id"),
@@ -130,7 +131,7 @@
 
 .dependencias_vista <- list(
   resumen = c("Clientes por cohorte" = "cohortes_clientes", "Distribución por comercial" = "responsables",
-             "Embudo de conversión" = "empresas", "Compromisos" = "referencias_embarque"),
+              "Embudo de conversión" = "empresas", "Compromisos" = "referencias_embarque"),
   embudo = c("Condición histórica de cliente" = "primer_pedido_cliente", "Descartes" = "descartados"),
   conversiones = c("Duración desde captación y origen" = "empresas", "Conversión por comercial" = "responsables"),
   muestras = c("Envíos" = "remisiones", "Evaluaciones" = "evaluaciones"),
@@ -152,7 +153,7 @@
 .acciones_pendientes <- list(
   kanban = c("Cambiar etapa", "Abrir detalle de empresa"),
   oportunidades = c("Editar", "Asignar responsable", "Registrar acción", "Aceptar sugerencia",
-                     "Descartar sugerencia", "Cerrar oportunidad", "Consultar historial"),
+                    "Descartar sugerencia", "Cerrar oportunidad", "Consultar historial"),
   tareas = c("Asignar tarea", "Marcar finalizada"),
   envios = c("Registrar envío"), evaluaciones = c("Registrar evaluación")
 )
@@ -160,11 +161,11 @@
 # Colores de etapa y prioridad ----
 
 .colores_etapa_crm <- c(CONTACTO = "#6C757D", PROSPECTO = "#E69F00", LEAD = "#0072B2",
-                       CLIENTE = "#009E73", DESCARTADO = "#CC79A7")
+                        CLIENTE = "#009E73", DESCARTADO = "#CC79A7")
 .colores_prioridad_crm <- c(URGENTE = "#D55E00", IMPORTANTE = "#E69F00", MEDIA = "#0072B2", BAJA = "#009E73")
 
 # Acciones de captura ----
 
 .acciones <- list(contacto = list(titulo = "Crear contacto"), gestion = list(titulo = "Nueva gestión"),
-                   oportunidad = list(titulo = "Nueva oportunidad"), muestra = list(titulo = "Nueva muestra"),
-                   tarea = list(titulo = "Tareas y notas"))
+                  oportunidad = list(titulo = "Nueva oportunidad"), muestra = list(titulo = "Nueva muestra"),
+                  tarea = list(titulo = "Tareas y notas"))

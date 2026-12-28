@@ -5,6 +5,7 @@
 
 .panel_vista <- function(titulo, ...) div(class = "mb-3", racafeForms::racafePanel(titulo, ...))
 
+# Interfaz común de las vistas del catálogo: título, gráfica, detalle y acciones.
 VistaUI <- function(id, vista) {
   ns <- NS(id)
   accion <- unname(.acciones_vista[id])
@@ -15,8 +16,8 @@ VistaUI <- function(id, vista) {
       uiOutput(ns("estado")),
       if (length(.acciones_pendientes[[id]])) {
         .panel_vista("Acciones del registro",
-            div(class = "crm-controles-registro", lapply(.acciones_pendientes[[id]], .boton_inactivo)),
-            tags$small("Pendiente de vínculo con el registro, permisos y servicio validado de gestión."))
+                     div(class = "crm-controles-registro", lapply(.acciones_pendientes[[id]], .boton_inactivo)),
+                     tags$small("Pendiente de vínculo con el registro, permisos y servicio validado de gestión."))
       },
       if (id == "directorio") .panel_vista("Clientes con menor volumen pedido",
         .nota("Compara los últimos 90 días del corte con los 90 días anteriores, sin el filtro de período."),
@@ -31,11 +32,12 @@ VistaUI <- function(id, vista) {
       if (!is.null(vista$grafico)) uiOutput(ns("panel_grafico")),
       if (id == "kanban") uiOutput(ns("tablero")),
       if (id != "individual") .panel_vista(if (id == "estado") "Registro de fuentes" else "Detalle",
-                                          .tabla_ui(ns("tabla"))),
+                                           .tabla_ui(ns("tabla"))),
       if (id %in% c("productos", "tier_admin")) uiOutput(ns("administrar")),
       uiOutput(ns("dependencias")), uiOutput(ns("nota")))
 }
 
+# Agrega los datos que necesita la gráfica de cada tipo de vista.
 .datos_grafico <- function(tipo, datos, operativo) {
   if (is.null(datos) || !nrow(datos)) return(NULL)
   if (tipo == "pedidos") {
@@ -68,10 +70,13 @@ VistaUI <- function(id, vista) {
 }
 
 .sin_filtros_vista <- function(filtros) {
-  !any(lengths(filtros[c("periodo", "pais", "destino", "cliente", "estado", "creador", "embarque")])) && !nzchar(filtros$percod %||% "")
+  !any(lengths(filtros[c("periodo", "pais", "destino", "cliente", "estado", "creador", "embarque")])) &&
+    !nzchar(filtros$percod %||% "")
 }
 
-VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_accion, cargando, navegar = function(id) NULL) {
+# Servidor común de las vistas del catálogo.
+VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_accion, cargando,
+                        navegar = function(id) NULL) {
   moduleServer(id, function(input, output, session) {
     datos <- reactive({
       tabla <- .vista_datos(publicaciones(), operativo(), vista$fuente, filtros())
@@ -290,13 +295,14 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
     })
     if (id %in% c("productos", "tier_admin")) output$administrar <- renderUI({
       campos <- switch(id,
-                       productos = c("Código original", "Descripción", "Marca", "Nombre comercial", "Producto", "Vigencia"),
+                       productos = c("Código original", "Descripción", "Marca", "Nombre comercial", "Producto",
+                                     "Vigencia"),
                        tier_admin = c("Código de cliente", "Versión de método", "Tier propuesto", "Vigencia"))
       .panel_vista("Propuesta y aprobación",
-          tags$fieldset(class = "crm-form-grid", disabled = NA, lapply(seq_along(campos), function(i) {
-            racafeForms::racafeInputText(paste0("campo_", i), campos[i], ns = session$ns)
-          })),
-          .bloqueado("Aprobar cambios", "Pendiente de contrato aprobado, permisos y servicio de escritura."))
+                   tags$fieldset(class = "crm-form-grid", disabled = NA, lapply(seq_along(campos), function(i) {
+                     racafeForms::racafeInputText(paste0("campo_", i), campos[i], ns = session$ns)
+                   })),
+                   .bloqueado("Aprobar cambios", "Pendiente de contrato aprobado, permisos y servicio de escritura."))
     })
     if (id %in% names(.acciones_vista)) observeEvent(input$accion, abrir_accion(unname(.acciones_vista[id])))
   })

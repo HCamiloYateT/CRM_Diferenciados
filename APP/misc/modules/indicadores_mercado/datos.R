@@ -32,6 +32,8 @@
     )
   })
 }
+
+# Consulta TRM, precios y compras en los sistemas internos.
 .GetSystemData <- function(consulta = racafeBD::ConsultaSistema) {
   `%>%` <- dplyr::`%>%`
   # Cada consulta falla por separado: sin cafesys se conservan la TRM y los precios de SysCafe.
@@ -138,6 +140,8 @@
 
   valor
 }
+
+# Reúne los indicadores vigentes de la FNC y de los sistemas internos.
 .ObtenerIndicadoresActuales <- function(fnc = .GetFncData, sistema = .GetSystemData) {
   fnc_data <- fnc()
   system_data <- sistema()
@@ -243,6 +247,7 @@
              Diferencia_Absoluta = diferencia, Variacion_Porcentual = variacion, row.names = NULL)
 }
 
+# Compara los indicadores de dos fechas; si la final es hoy, usa los vigentes.
 .ConsultarComparacionIndicadores <- function(inicio, fin, hoy = .HoyIndicadores(),
                                              leer = .LeerHistoricoIndicadores,
                                              vigentes = .ObtenerIndicadoresActuales) {

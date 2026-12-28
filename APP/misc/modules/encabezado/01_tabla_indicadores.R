@@ -19,6 +19,7 @@ TablaIndicadoresUI <- function(id) {
   .CargaIndicadoresUI(ns, contenido)
 }
 
+# Servidor del menú de indicadores: consulta los valores vigentes y muestra su tendencia.
 TablaIndicadores <- function(id, abierto, vigentes) {
   shiny::moduleServer(id, function(input, output, session) {
     resultado <- shiny::reactiveVal(NULL)

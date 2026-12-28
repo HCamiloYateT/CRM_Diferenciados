@@ -20,14 +20,13 @@
   paste0(dimension, "<br><b>", medida, "</b> ", valor, "<extra></extra>")
 }
 
-
 .etiquetas_crm_ui <- function(etiquetas) {
   etiquetas <- unique(trimws(as.character(etiquetas)))
   etiquetas <- etiquetas[!is.na(etiquetas) & nzchar(etiquetas)]
   if (!length(etiquetas)) return(NULL)
   tags$ul(class = "crm-etiquetas list-unstyled d-flex flex-wrap mb-0", lapply(etiquetas, function(etiqueta) {
     tags$li(class = "mr-1 mb-1", tags$span(class = "badge font-weight-normal",
-      style = "background:#e1ecf4;color:#284f6c;font-size:.78rem;", etiqueta))
+                                           style = "background:#e1ecf4;color:#284f6c;font-size:.78rem;", etiqueta))
   }))
 }
 
@@ -38,7 +37,8 @@
 
 .boton <- function(id, etiqueta, simbolo) {
   if (.disponible_api("racafeForms", "racafeButton")) {
-    return(racafeForms::racafeButton(id, etiqueta, icon = simbolo, size = "xxs", variant = "secondary", title = etiqueta))
+    return(racafeForms::racafeButton(id, etiqueta, icon = simbolo, size = "xxs", variant = "secondary",
+                                     title = etiqueta))
   }
   actionButton(id, etiqueta, icon = icon(simbolo), class = "btn-sm btn-outline-secondary", title = etiqueta)
 }
@@ -54,7 +54,9 @@
 }
 
 .tabla_ui <- function(id) {
-  if (.disponible_api("racafeModulos", "TablaVancouverUI")) return(racafeModulos::TablaVancouverUI(id, descargable = FALSE))
+  if (.disponible_api("racafeModulos", "TablaVancouverUI")) {
+    return(racafeModulos::TablaVancouverUI(id, descargable = FALSE))
+  }
   div(class = "crm-tabla table-responsive", tableOutput(id))
 }
 
@@ -141,6 +143,7 @@
   Filter(Negate(is.null), stats::setNames(formatos, names(tabla)))
 }
 
+# Presenta una tabla con encabezados legibles, formatos y mensaje cuando no hay datos.
 .tabla_server <- function(id, datos, output) {
   corporativa <- .disponible_api("racafeModulos", "TablaVancouverServer")
   presentacion <- reactive({
@@ -218,6 +221,7 @@
   } else contenido
 }
 
+# Resume cada cliente con sus pedidos, sacos, margen y último pedido.
 .clientes_vista <- function(clientes, pedidos = NULL, margenes = NULL) {
   if (is.null(clientes)) return(NULL)
   ids <- clientes$PerCod
@@ -227,11 +231,12 @@
   grupos <- if (is.null(pedidos)) list() else split(pedidos$fecha_creacion, pedidos$PerCod)
   ultima <- vapply(grupos, function(x) if (all(is.na(x))) NA_real_ else as.numeric(max(x, na.rm = TRUE)), numeric(1))
   datos <- data.frame(Cliente = .cliente_etiqueta(ids, clientes$PerRazSoc), Estado = rep("Cliente", length(ids)),
-             Pedidos = conteo,
-             Sacos = if (is.null(pedidos)) rep(NA_real_, length(ids)) else .dp_agregar(pedidos$PerCod, pedidos$sacos, ids),
-             MNFCC_COP = if (is.null(margenes)) rep(NA_real_, length(ids)) else
-               .dp_agregar(margenes$PerCod, margenes$MNFCC, ids),
-             UltimoPedido = as.Date(unname(ultima[match(ids, names(ultima))]), origin = "1970-01-01"))
+                      Pedidos = conteo,
+                      Sacos = if (is.null(pedidos)) rep(NA_real_, length(ids)) else
+                        .dp_agregar(pedidos$PerCod, pedidos$sacos, ids),
+                      MNFCC_COP = if (is.null(margenes)) rep(NA_real_, length(ids)) else
+                        .dp_agregar(margenes$PerCod, margenes$MNFCC, ids),
+                      UltimoPedido = as.Date(unname(ultima[match(ids, names(ultima))]), origin = "1970-01-01"))
   extras <- c(pais = "País", CiuExtNom = "Ciudad", CliCont = "Contacto", CliTel = "Teléfono",
               CliConCom = "Contacto comercial", CliTelCom = "Teléfono comercial", CliEmlCom = "Correo comercial")
   for (campo in intersect(names(extras), names(clientes))) datos[[extras[[campo]]]] <- clientes[[campo]]

@@ -27,6 +27,7 @@ GestionUI <- function(id, titulo) {
          drop = FALSE]
 }
 
+# Servidor de las vistas de gestión: filtro por cliente, tabla y acciones del registro.
 GestionServer <- function(id, publicaciones, operativo, abrir) {
   shiny::moduleServer(id, function(input, output, session) {
     tipo <- unname(.gestion_vistas[id])
@@ -123,12 +124,12 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
     pedidos <- isolate(publicaciones())$operacional$tablas$pedidos
     cargar <- function(id, choices, seleccionado) {
       updateSelectizeInput(session, id, choices = c("Sin vínculo" = "", choices),
-                            selected = if (is.na(seleccionado %||% NA_character_)) "" else seleccionado, server = TRUE)
+                           selected = if (is.na(seleccionado %||% NA_character_)) "" else seleccionado, server = TRUE)
     }
     cargar("gestion_oportunidad_id", opciones(.gestion_oportunidades(t), "oportunidad_id", "asunto", cliente),
-            valores$oportunidad_id)
+           valores$oportunidad_id)
     cargar("gestion_muestra_id", opciones(.gestion_filas(t, "muestras"), "muestra_id", "producto", cliente),
-            valores$muestra_id)
+           valores$muestra_id)
     if (!is.null(pedidos)) {
       cargar("gestion_pedido_id", opciones(pedidos, "pedido_id", "PdcCod", cliente), valores$pedido_id)
     }
@@ -244,8 +245,8 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
         texto("condiciones", "Condiciones comerciales"), fecha("fecha", "Fecha de oferta", hoy),
         fecha("embarque", "Embarque estimado", origen = "embarque_estimado")),
       muestra = tagList(texto("producto", "Producto"), texto("calidad", "Calidad"),
-        fecha("fecha", "Fecha de solicitud", hoy), texto("resultado", "Respuesta o resultado"),
-        vinculo("pedido_id", "Pedido vinculado")),
+                        fecha("fecha", "Fecha de solicitud", hoy), texto("resultado", "Respuesta o resultado"),
+                        vinculo("pedido_id", "Pedido vinculado")),
       tarea = tagList(texto("asunto", "Asunto"),
         if (personal) elegir("tipo", "Tipo", if (nota) "NOTA" else "SEGUIMIENTO") else
           elegir("tipo", "Tipo", c("LLAMADA", "REUNION", "COMPROMISO", "SEGUIMIENTO", "NOTA")),
@@ -254,12 +255,14 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
         texto("resultado", "Resultado"), vinculo("oportunidad_id", "Oportunidad"), vinculo("muestra_id", "Muestra")))
     estado <- .gestion_estados[[tipo]]
     cliente <- if (nota && is.null(origen)) NA_character_ else .gestion_texto(cliente)
-    contexto(list(tipo = tipo, origen = origen, cliente = cliente, nota = personal, valores = valores, esperado = esperado))
+    contexto(list(tipo = tipo, origen = origen, cliente = cliente, nota = personal, valores = valores,
+                  esperado = esperado))
     cuerpo <- div(class = "crm-form-grid",
-                 if (!personal) .selector_clientes("gestion_cliente", "Cliente"), controles,
-                 if (length(estado)) elegir("estado", "Estado", estado,
-                                           if (isTRUE(vista %in% c("actividades", "notas"))) "REALIZADA" else estado[[1L]]),
-                 racafeForms::racafeInputText("gestion_motivo", "Motivo del registro"))
+                  if (!personal) .selector_clientes("gestion_cliente", "Cliente"), controles,
+                  if (length(estado)) elegir("estado", "Estado", estado,
+                                             if (isTRUE(vista %in% c("actividades", "notas"))) "REALIZADA" else
+                                                estado[[1L]]),
+                  racafeForms::racafeInputText("gestion_motivo", "Motivo del registro"))
     showModal(racafeForms::racafeModalDetail(
       title = if (is.null(origen)) "Registrar gestión" else "Actualizar gestión", size = "subventana3",
       racafeForms::racafeForm(cuerpo, variant = "plain"),

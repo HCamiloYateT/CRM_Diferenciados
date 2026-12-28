@@ -10,6 +10,7 @@
   list(operacional = leer("operacional"), crm = leer("crm"))
 }
 
+# Clasifica una fuente como disponible, pendiente, sin información o con esquema incompatible.
 .estado_fuente <- function(publicaciones, nombre) {
   fuente <- .fuentes[[nombre]]
   pub <- publicaciones[[fuente$dominio]]
@@ -38,6 +39,7 @@
   publicaciones[[.fuentes[[nombre]]$dominio]]$tablas[[nombre]]
 }
 
+# Describe cada fuente publicada: archivo, corte, versión, calidad y vistas que la consumen.
 .registro_fuentes <- function(publicaciones) {
   filas <- lapply(names(.fuentes), function(nombre) {
     fuente <- .fuentes[[nombre]]
@@ -63,6 +65,7 @@
   do.call(rbind, filas)
 }
 
+# Aplica los filtros globales a clientes, pedidos y líneas, y agrega los nombres de asesor.
 .filtrar_operacional <- function(publicaciones, filtros) {
   clientes <- .tabla_fuente(publicaciones, "clientes")
   pedidos <- .tabla_fuente(publicaciones, "pedidos")
@@ -118,6 +121,7 @@
   list(clientes = clientes, pedidos = pedidos, lineas_pedido = lineas)
 }
 
+# Entrega los datos de una vista, limitados al universo que dejan los filtros globales.
 .vista_datos <- function(publicaciones, operativo, nombre, filtros) {
   if (nombre == "registro") return(.registro_fuentes(publicaciones))
   if (nombre %in% names(operativo)) return(operativo[[nombre]])

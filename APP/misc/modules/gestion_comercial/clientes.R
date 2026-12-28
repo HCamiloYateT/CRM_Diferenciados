@@ -2,13 +2,14 @@
 
 .comercial_potencial <- "Potencial comercial en construcción con datos de SICEX"
 
+# Calcula recencia, frecuencia y margen por cliente al corte, y su segmento RFM.
 .comercial_rfm <- function(margenes, corte) {
   d <- margenes[which(margenes$fecha <= corte & !is.na(margenes$PerCod)), , drop = FALSE]
   dias <- dplyr::summarise(dplyr::group_by(d, PerCod, fecha),
-    sacos = .dp_suma(sacos_cierre_70), margen = .dp_suma(MNFCC), .groups = "drop")
+                           sacos = .dp_suma(sacos_cierre_70), margen = .dp_suma(MNFCC), .groups = "drop")
   compras <- dias[which(dias$sacos > 0), , drop = FALSE]
   rfm <- dplyr::summarise(dplyr::group_by(compras, PerCod),
-    Primera = min(fecha), Ultima = max(fecha), Compras = dplyr::n(), .groups = "drop")
+                          Primera = min(fecha), Ultima = max(fecha), Compras = dplyr::n(), .groups = "drop")
   margen <- .dp_agregar(dias$PerCod, dias$margen, rfm$PerCod)
   puntaje <- function(x) ceiling(rank(x, na.last = "keep", ties.method = "average") / max(1L, sum(is.finite(x))) * 5)
   rfm$RecenciaDias <- as.integer(corte - rfm$Ultima)
@@ -26,6 +27,7 @@
   rfm
 }
 
+# Reúne cohorte, segmento, tier y CLV por cliente; informa lo que falta para el CLV.
 .comercial_segmentos <- function(publicaciones) {
   clientes <- .tabla_fuente(publicaciones, "clientes")
   d <- data.frame(PerCod = as.character(clientes$PerCod))
@@ -84,6 +86,7 @@
       .panel_vista("Potencial comercial", .nota(.comercial_potencial)))
 }
 
+# Servidor de la segmentación de clientes con filtro por cohorte.
 .SegmentacionComercialServer <- function(id, operativo, segmentos) {
   moduleServer(id, function(input, output, session) {
     datos <- reactive({
