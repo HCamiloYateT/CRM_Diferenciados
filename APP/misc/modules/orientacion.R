@@ -10,7 +10,7 @@
     "Cohortes de clientes" = paste("Identifica clientes nuevos por la fecha de su primera compra observada.",
                                    "Una cobertura histórica incompleta limita esta identificación."),
     "Productos" = paste(
-      "Código de producto, marca y nombre comercial como dimensiones independientes, ventas cruzadas y calidad.",
+      "Marca y nombre comercial como dimensiones independientes, ventas cruzadas y calidad.",
                         "El volumen sin atribución se conserva y las asociaciones requieren revisión comercial."),
     "Muestras" = "En construcción.",
     "Clientes" = "Directorio, segmentación, CLV de margen y potencial comercial en construcción con datos de SICEX.",

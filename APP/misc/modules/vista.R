@@ -223,7 +223,10 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
         nombre <- unname(.ficha[i])
         datos <- .vista_datos(publicaciones(), operativo(), nombre, filtros())
         if (nombre == "oportunidades" && !is.null(datos)) {
-          datos <- .gestion_oportunidades(publicaciones()$crm$tablas)
+          datos <- .oportunidades_publicadas(publicaciones())$datos
+          datos$CumplSacos <- vapply(datos$CumplSacos, .presupuesto_formato, character(1), "percent")
+          datos <- datos[c("PerCod", "Oportunidad", "Elemento", "Tipo", "Estado", "Registro", "Limite", "Sacos",
+                           "SacosPedidos", "CumplSacos")]
         }
         if (nombre == "tareas" && !is.null(datos)) {
           estado <- if (names(.ficha)[i] == "Actividades") "REALIZADA" else "PENDIENTE"

@@ -72,16 +72,15 @@
       tabla <- function(nombre) .vista_datos(pub, operacion, nombre, seleccion)
       contar <- function(d) if (is.null(d)) NA_integer_ else nrow(d)
       tablas <- pub$crm$tablas
-      oportunidades <- tabla("oportunidades")
+      oportunidades <- if (!is.null(tabla("oportunidades"))) .oportunidades_publicadas(pub)$datos
       empresas <- tabla("empresas")
       clientes <- tabla("clientes_comerciales")
       pendientes <- .notas_header_registros(tablas, identidad)
       c(pedidos = contar(operacion$pedidos),
         sacos = if (!is.null(operacion$pedidos)) .dp_suma(operacion$pedidos$sacos) else NA_real_,
         presupuesto_sacos = cumplimiento(),
-        # Una venta cruzada aceptada nace PENDIENTE y la vista de Oportunidades la presenta como ABIERTA.
         oportunidades = if (is.null(oportunidades)) NA_integer_ else
-          sum(oportunidades$estado %in% c("ABIERTA", "PENDIENTE")),
+          sum(oportunidades$activa & oportunidades$PerCod %in% operacion$clientes$PerCod),
         tareas = if (is.null(tablas)) NA_integer_ else sum(pendientes$Tipo == "list", na.rm = TRUE),
         contactos = contar(tabla("contactos")),
         leads = if (!"etapa" %in% names(empresas)) NA_integer_ else sum(empresas$etapa == "LEAD", na.rm = TRUE),

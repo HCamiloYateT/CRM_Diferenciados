@@ -128,7 +128,7 @@
   SacosRecientes = "Sacos recientes", VariacionPct = "Variación (%)", MNFCC_COP = "MNFCC ($COP)",
   UltimoPedido = "Último pedido", oportunidad_id = "Oportunidad", oferta_id = "Oferta", contacto_id = "Contacto",
   tarea_id = "Tarea", muestra_id = "Muestra", tipo = "Tipo", estado = "Estado", responsable = "Responsable",
-  asunto = "Asunto", producto = "Producto", embarque_estimado = "Embarque estimado", motivo = "Motivo",
+  asunto = "Asunto", producto = "Marca o nombre comercial", embarque_estimado = "Embarque estimado", motivo = "Motivo",
   proxima_accion = "Próxima acción", fecha_proxima = "Fecha próxima",
   fecha_proxima_accion = "Fecha de la próxima acción", UsuarioCreacion = "Creado por", item = "Elemento",
   codigo = "Código", periodo = "Mes", grupo = "Elemento", pais = "País", marca = "Marca",
@@ -140,8 +140,9 @@
   telefono = "Teléfono", preferencia_calidad = "Preferencia de calidad", unidad = "Unidad",
   condiciones = "Condiciones", fecha = "Fecha", calidad = "Calidad", resultado = "Resultado",
   actualizada = "Actualizada", seguimiento = "Seguimiento", iso2 = "País (ISO)", pedidos = "Pedidos",
-  clientes = "Clientes", creada = "Fecha de registro", margen_kg = "Margen por kilo ($COP)",
-  frecuencia_dias = "Frecuencia (días)", MargenCOP = "Margen ($COP)"
+  clientes = "Clientes", creada = "Fecha de registro", Limite = "Fecha límite",
+  Elemento = "Marca o nombre comercial", SacosPedidos = "Sacos pedidos", CumplSacos = "Cumplimiento",
+  MargenCOP = "Margen ($COP)"
 )
 
 .etiqueta_columna <- function(campos) {

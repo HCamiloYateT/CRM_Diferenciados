@@ -1,6 +1,6 @@
 # Contratos y operaciones comerciales ----
 
-.gestion_estados <- list(oportunidad = c("ABIERTA", "CONCRETADA", "APLAZADA", "NO_PROSPERO"),
+.gestion_estados <- list(oportunidad = c("ABIERTA", "NO_PROSPERO"),
                          oferta = c("ABIERTA", "CONCRETADA", "APLAZADA", "NO_PROSPERO"),
                          muestra = c("SOLICITADA", "EN_PREPARACION", "ENVIADA", "PENDIENTE_RESPUESTA",
                                      "APROBADA", "RECHAZADA"),
@@ -31,8 +31,12 @@
       data.frame(oportunidad_id = ch, PerCod = ch, asunto = ch, producto = ch, sacos = numeric(),
                  embarque_estimado = fecha, pedido_id = ch, motivo = ch),
       list(ref("oportunidades", "oportunidad_id"))),
+    # margen_kg quedó sin uso: se conserva para poder leer los registros guardados con esa columna.
     oportunidad_objetivo = contrato("oportunidad_id",
       data.frame(oportunidad_id = ch, PerCod = ch, margen_kg = numeric(), frecuencia_dias = numeric()),
+      list(ref("oportunidades", "oportunidad_id"))),
+    oportunidad_meta = contrato("oportunidad_id",
+      data.frame(oportunidad_id = ch, PerCod = ch, cantidad = numeric(), unidad = ch, margen_usc_lb = numeric()),
       list(ref("oportunidades", "oportunidad_id"))),
     ofertas = contrato("oferta_id", data.frame(oferta_id = ch, oportunidad_id = ch, PerCod = ch,
       producto = ch, sacos = numeric(), valor = numeric(), unidad = ch, condiciones = ch, embarque_estimado = fecha,
@@ -80,22 +84,22 @@
   if (is.null(tabla)) .gestion_contratos()[[nombre]]$prototipo else tabla
 }
 
-# Une cada oportunidad con su detalle y su objetivo comercial.
+# Une cada oportunidad con su detalle, su frecuencia y su meta.
 .gestion_oportunidades <- function(tablas) {
   oportunidades <- .gestion_filas(tablas, "oportunidades")
-  campos <- c("oportunidad_id", "PerCod", "tipo", "item", "estado", "responsable", "aceptada_en")
+  campos <- c("oportunidad_id", "PerCod", "dimension", "item", "estado", "responsable", "aceptada_en")
   oportunidades <- oportunidades[campos]
   detalle <- .gestion_filas(tablas, "oportunidad_detalle")
-  detalle$PerCod <- NULL
   objetivo <- .gestion_filas(tablas, "oportunidad_objetivo")
-  objetivo$PerCod <- NULL
-  salida <- merge(oportunidades, detalle, by = "oportunidad_id", all.x = TRUE, sort = FALSE)
-  salida <- merge(salida, objetivo, by = "oportunidad_id", all.x = TRUE, sort = FALSE)
+  meta <- .gestion_filas(tablas, "oportunidad_meta")
+  salida <- oportunidades
+  for (tabla in list(detalle, objetivo, meta)) {
+    tabla$PerCod <- tabla$margen_kg <- NULL
+    salida <- merge(salida, tabla, by = "oportunidad_id", all.x = TRUE, sort = FALSE)
+  }
   salida$creada <- as.Date(salida$aceptada_en, tz = "America/Bogota")
   salida$aceptada_en <- NULL
   salida$asunto <- ifelse(is.na(salida$asunto), salida$item, salida$asunto)
-  salida$estado[salida$estado == "PENDIENTE"] <- "ABIERTA"
-  salida$item <- NULL
   salida
 }
 
@@ -207,10 +211,10 @@
   estado <- if (tipo != "contacto") .gestion_dominio(campos$estado, .gestion_estados[[tipo]])
   pedido <- .gestion_texto(campos$pedido_id)
   if (!is.na(pedido)) .gestion_vinculo(pedidos, "pedido_id", pedido, cliente)
-  if (tipo == "oportunidad" && estado == "CONCRETADA" && is.na(pedido)) {
-    stop("Vincule el pedido para marcar la oportunidad como concretada.", call. = FALSE)
-  }
-  motivo <- .gestion_campo(campos$motivo, "motivo del registro")
+  # El estado de una oportunidad sale de los pedidos: solo el descarte se decide y se justifica a mano.
+  abierta <- tipo == "oportunidad" && estado == "ABIERTA"
+  motivo <- if (!abierta) .gestion_campo(campos$motivo, "motivo del registro") else
+    if (is.null(origen)) "Registro de la oportunidad" else "Edición de la oportunidad"
   .gestion_actualizar(raiz, function(t) {
     ahora <- Sys.time()
     tabla <- switch(tipo, oportunidad = "oportunidades", oferta = "ofertas", muestra = "muestras",
@@ -227,8 +231,10 @@
       }
       detalle <- t$oportunidad_detalle[t$oportunidad_detalle$oportunidad_id == id, , drop = FALSE]
       objetivo <- t$oportunidad_objetivo[t$oportunidad_objetivo$oportunidad_id == id, , drop = FALSE]
+      meta <- t$oportunidad_meta[t$oportunidad_meta$oportunidad_id == id, , drop = FALSE]
       if (!identical(actual, esperado$fila) || (tipo == "oportunidad" &&
-          (!identical(detalle, esperado$detalle) || !identical(objetivo, esperado$objetivo)))) {
+          (!identical(detalle, esperado$detalle) || !identical(objetivo, esperado$objetivo) ||
+           !identical(meta, esperado$meta)))) {
         stop("El registro cambió desde que abrió el formulario. Vuelva a consultarlo.", call. = FALSE)
       }
     }
@@ -244,32 +250,50 @@
       fila <- if (is.null(origen)) t[[tabla]][NA_integer_, , drop = FALSE] else actual
       fila$oportunidad_id <- id
       fila$PerCod <- cliente
-      fila$tipo <- .gestion_dominio(campos$tipo, c("ADQUISICION", "CROSS_SELLING", "UP_SELLING"))
       fila$estado <- estado
       if (is.null(origen)) {
         fila$usuario <- usuario
         fila$responsable <- usuario
         fila$aceptada_en <- ahora
       }
+      producto <- .gestion_texto(campos$producto)
+      cantidad <- .gestion_numero(campos$cantidad, "volumen esperado", TRUE)
+      unidad <- .gestion_texto(campos$unidad)
+      limite <- .gestion_fecha(campos$embarque, "fecha límite", abierta)
+      # Sin estos datos no se puede medir; un registro antiguo incompleto sí se puede descartar.
+      if (abierta) {
+        fila$dimension <- .gestion_dominio(campos$dimension, .oportunidad_elementos)
+        .gestion_campo(producto, if (fila$dimension == "marca") "marca" else "nombre comercial")
+        .gestion_campo(cantidad, "volumen esperado")
+        .gestion_dominio(unidad, names(.oportunidad_unidades))
+        if (isTRUE(limite < as.Date(fila$aceptada_en, tz = "America/Bogota"))) {
+          stop("La fecha límite no puede ser anterior al registro de la oportunidad.", call. = FALSE)
+        }
+      }
       nueva <- data.frame(oportunidad_id = id, PerCod = cliente, asunto = .gestion_campo(campos$asunto, "asunto"),
-        producto = .gestion_texto(campos$producto), sacos = .gestion_numero(campos$sacos, "sacos", TRUE),
-        embarque_estimado = .gestion_fecha(campos$embarque, "embarque"), pedido_id = pedido, motivo = motivo)
+        producto = producto, sacos = cantidad * unname(.oportunidad_unidades[unidad]) / 70,
+        embarque_estimado = limite, pedido_id = pedido, motivo = motivo)
       t$oportunidad_detalle <- .gestion_upsert(t$oportunidad_detalle, nueva, "oportunidad_id")
       nuevo <- data.frame(oportunidad_id = id, PerCod = cliente,
-                          margen_kg = .gestion_numero(campos$margen_kg, "margen por kilo", TRUE),
+                          margen_kg = NA_real_,
                           frecuencia_dias = .gestion_numero(campos$frecuencia_dias, "frecuencia", TRUE))
       t$oportunidad_objetivo <- .gestion_upsert(t$oportunidad_objetivo, nuevo, "oportunidad_id")
+      meta <- data.frame(oportunidad_id = id, PerCod = cliente, cantidad = cantidad, unidad = unidad,
+                         margen_usc_lb = .gestion_numero(campos$margen_usc_lb, "margen esperado", TRUE))
+      t$oportunidad_meta <- .gestion_upsert(t$oportunidad_meta, meta, "oportunidad_id")
     } else if (tipo == "oferta") {
       opp <- .gestion_campo(opp, "oportunidad asociada")
       fila <- data.frame(oferta_id = id, oportunidad_id = opp, PerCod = cliente,
-        producto = .gestion_campo(campos$producto, "producto"), sacos = .gestion_numero(campos$sacos, "sacos", TRUE),
+        producto = .gestion_campo(campos$producto, "marca o nombre comercial"),
+        sacos = .gestion_numero(campos$sacos, "sacos", TRUE),
         valor = .gestion_numero(campos$valor, "precio o diferencial"), unidad = .gestion_campo(campos$unidad, "unidad"),
         condiciones = .gestion_texto(campos$condiciones),
         embarque_estimado = .gestion_fecha(campos$embarque, "embarque"),
         estado = estado, motivo = motivo, fecha = .gestion_fecha(campos$fecha, "fecha de oferta", TRUE),
         responsable = if (is.null(origen)) usuario else actual$responsable)
     } else if (tipo == "muestra") {
-      fila <- data.frame(muestra_id = id, PerCod = cliente, producto = .gestion_campo(campos$producto, "producto"),
+      fila <- data.frame(muestra_id = id, PerCod = cliente,
+        producto = .gestion_campo(campos$producto, "marca o nombre comercial"),
         calidad = .gestion_texto(campos$calidad), fecha = .gestion_fecha(campos$fecha, "fecha de solicitud", TRUE),
         estado = estado, pedido_id = pedido, resultado = .gestion_texto(campos$resultado),
         responsable = if (is.null(origen)) usuario else actual$responsable, actualizada = ahora)

@@ -8,14 +8,14 @@
   "Generalidades" = list(resumen = .vista("Resumen ejecutivo", "pedidos")),
   "Gestión comercial" = list(
     oportunidades = .vista("Oportunidades", "oportunidades",
-                           "Adquisición, cross-selling y up-selling. Las sugerencias requieren aceptación autorizada."),
+                           "Negocios esperados por cliente, medidos contra los pedidos registrados."),
     negociaciones = .vista("Negociaciones y ofertas", "ofertas"),
     notas = .vista("Notas y tareas", "tareas")
   ),
   "Consultas individuales" = list(
     consulta_cliente = .vista("Clientes", "clientes"),
     consulta_pedido = .vista("Pedido", "pedidos"),
-    consulta_producto = .vista("Producto", "lineas_pedido"),
+    consulta_producto = .vista("Marca o nombre comercial", "lineas_pedido"),
     consulta_pais = .vista("País", "lineas_pedido")
   ),
   "Prospección" = list(
@@ -51,7 +51,7 @@
     margen_cliente = .vista("Rentabilidad por cliente", "margenes"),
     margen_pais = .vista("Rentabilidad por país", "margenes"),
     atributos = .vista("Atributos comerciales", "lineas_pedido",
-                       "Productos identificados por código, marca y nombre comercial.")
+                       "Líneas identificadas por marca y nombre comercial.")
   ),
   "Potencial" = list(potencial = .vista("Potencial y penetración", "potencial")),
   "Mercados internacionales" = list(

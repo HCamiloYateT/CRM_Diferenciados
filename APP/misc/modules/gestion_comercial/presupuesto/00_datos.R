@@ -75,7 +75,6 @@
   }
   salida <- data.frame(llave = .prod_id(d$pedido_id, d$PdcLin), pedido_id = d$pedido_id, linea = d$PdcLin,
     compania = p$CiaCod[i], pedido = p$PdcCod[i], PerCod = per, Cliente = .cliente_etiqueta(per, nombre),
-    Producto = .prod_coalesce(.prod_nombre_codigo(d), .prod_codigo(d)), producto_codigo = .prod_codigo(d),
     Asesor = .presupuesto_texto(p, "Asesor")[i], Segmento = segmento,
     País = .presupuesto_texto(d, "PaisDtn"),
     Marca = .presupuesto_texto(d, "MrcNom"), `Nombre comercial` = .presupuesto_texto(d, "MCNom"),
@@ -88,7 +87,7 @@
   # El saldo sin reparto conserva la cabecera y evita atribuir volumen a una línea arbitraria.
   if (length(sin_peso) && !isTRUE(operativo$destino_filtrado)) {
     saldo <- salida[sin_peso, , drop = FALSE]
-    for (campo in c("linea", "Producto", "producto_codigo", "País", "Marca", "Nombre comercial", "Preparación")) {
+    for (campo in c("linea", "País", "Marca", "Nombre comercial", "Preparación")) {
       saldo[[campo]] <- NA_character_
     }
     saldo$llave <- .prod_id(saldo$pedido_id, "sin_reparto")
@@ -99,20 +98,6 @@
     salida <- rbind(salida, saldo)
   }
   salida[salida$estado %in% "A" & !is.na(salida$creacion) & salida$creacion <= corte, , drop = FALSE]
-}
-
-.presupuesto_grupos_producto <- function(d) {
-  llave <- .prod_id(d$compania, d$producto_codigo)
-  filas <- split(seq_len(nrow(d)), llave)
-  nombres <- vapply(filas, function(i) {
-    etiquetas <- sort(unique(stats::na.omit(d$Producto[i])))
-    if (length(etiquetas)) paste(etiquetas, collapse = " / ") else d$producto_codigo[i[1L]]
-  }, character(1))
-  repetidos <- duplicated(nombres) | duplicated(nombres, fromLast = TRUE)
-  nombres[repetidos] <- vapply(filas[repetidos], function(i) {
-    paste(d$Producto[i[1L]], d$producto_codigo[i[1L]], d$compania[i[1L]], sep = " · ")
-  }, character(1))
-  .prod_coalesce(unname(nombres[match(llave, names(nombres))]), d$Producto)
 }
 
 # Reasigna contratos y cierres al mes de la fecha de factura.
