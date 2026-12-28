@@ -338,7 +338,8 @@
   cop_minimo <- serie$meta["cop"] / 12
   unidad_al_corte <- .presupuesto_finanzas(f[which(substr(f$mes, 6L, 7L) %in% periodos[al_corte]), , drop = FALSE])
   list(sacos = resumen(fin["sacos"], meta["sacos"], acumulado(serie$mes$sacos_acum),
-                       .presupuesto_ritmo(fin["sacos"], meta["sacos"], restantes)),
+                       .presupuesto_ritmo_minimo(fin["sacos"], meta["sacos"], restantes,
+                                                 serie$meta["sacos"] / 12)),
        cop = resumen(fin["cop"], meta["cop"], acumulado(serie$mes$cop_acum),
                      .presupuesto_ritmo_minimo(fin["cop"], meta["cop"], restantes, cop_minimo)),
        unitario = unname(c(fin["convertibles"], fin["tasa"], meta["unitario"], fin["unitario"])),
