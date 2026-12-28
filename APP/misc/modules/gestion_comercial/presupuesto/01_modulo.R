@@ -11,21 +11,84 @@
                             "Presupuesto acum.", "MNFCC cerrado acum.", "Cumplimiento acum.",
                             "Tasa ponderada ($COP/USD)", "Presupuesto", "Margen cerrado", "Cumplimiento")
 .presupuesto_columnas_dimension <- list(
-  sacos = c("Sacos contratados", "Presupuesto anual", "Cumplimiento anual", "Brecha anual", "Sacos requeridos al mes"),
-  cop = c("MNFCC cerrado acumulado", "Presupuesto anual", "Cumplimiento anual", "Brecha anual",
-          "MNFCC requerido al mes"),
-  unitario = c("Sacos cerrados", "Tasa ponderada ($COP/USD)", "Presupuesto (US¢/lb)", "Margen cerrado (US¢/lb)"))
+  sacos = c("Sacos contratados", "Participación", "Presupuesto", "Cumplimiento", "Brecha", "Sacos al mes"),
+  cop = c("MNFCC", "Presupuesto", "Cumplimiento", "Brecha", "MNFCC al mes"),
+  unitario = c("Sacos cerrados", "Tasa ponderada ($COP/USD)", "Presupuesto (US¢/lb)", "Margen (US¢/lb)"))
 
-# Fondo de cada grupo de columnas y color de su encabezado: grises, rojo y negro corporativos.
-.presupuesto_colores_tabla <- c(anterior = "#F1F3F5", sacos_mes = "#FDF1F0", sacos_acum = "#FAE3E1",
-                                margen_mes = "#E9ECEF", margen_acum = "#DEE2E6", unitario = "#F8F9FA")
-.presupuesto_colores_encabezado <- c(anterior = "#6C757D", sacos_mes = "#DA291C", sacos_acum = "#A71D13",
-                                     margen_mes = "#212529", margen_acum = "#000000", unitario = "#495057")
+# Fondo de cada grupo de columnas. Los acumulados usan un tono más intenso del mismo color.
+.presupuesto_colores_tabla <- c(anterior = "#F1F3F5", sacos_mes = "#FBDDDA", sacos_acum = "#F5BDB8",
+                                margen_mes = "#D3D8DD", margen_acum = "#B9C0C7", unitario = "#F6EAD2")
+.presupuesto_grupos_tabla <- c(anterior = "Año anterior", sacos_mes = "Sacos del mes",
+                               sacos_acum = "Sacos acumulados", margen_mes = "MNFCC del mes",
+                               margen_acum = "MNFCC acumulado", unitario = "Margen US¢/lb")
+
+# Semáforo del cumplimiento y color de las cifras negativas. Usa los mismos límites que la gráfica de ritmo.
+.presupuesto_semaforo <- c(alto = "#146C2E", medio = "#7A4B00", bajo = "#B3180D")
+.presupuesto_color_cumplimiento <- function(x) {
+  x <- round(x, 3)
+  unname(.presupuesto_semaforo[ifelse(x >= 1, "alto", ifelse(x >= 0.7, "medio", "bajo"))])
+}
+.presupuesto_color_cifra <- function(x, tipo) {
+  if (tipo == "percent") return(.presupuesto_color_cumplimiento(x))
+  if (!tipo %in% c("currency", "moneda_unitaria", "moneda_entera")) return(rep(NA_character_, length(x)))
+  ifelse(x < 0, .presupuesto_semaforo[["bajo"]], NA_character_)
+}
+
+# Aplica a una tabla gt el color de cada cifra de una columna.
+.presupuesto_colorear <- function(tabla, valores, columna, tipo) {
+  colores <- .presupuesto_color_cifra(valores, tipo)
+  for (color in unique(stats::na.omit(colores))) {
+    tabla <- gt::tab_style(tabla, gt::cell_text(color = color, weight = "bold"),
+                           gt::cells_body(columns = tidyselect::all_of(columna), rows = which(colores == color)))
+  }
+  tabla
+}
+
+# Convenciones del semáforo, comunes a las dos pestañas.
+.presupuesto_convencion_cumplimiento <- function() {
+  .nota_pie_crm(c("100 % o más", "Entre 70 % y 99,9 %", "Menos de 70 % y cifras negativas"), title = "Cumplimiento",
+                variant = "footnote", inline = TRUE, swatches = unname(.presupuesto_semaforo))
+}
+
 .presupuesto_ayuda <- paste0(
   "<b>Activado:</b> cada operación cuenta en el mes en que se facturó. Solo suman los sacos con cierre financiero.",
   "<br><b>Desactivado:</b> cuenta en el último mes de embarque pactado. Suman todos los sacos contratados.",
   "<br><b>Implicación:</b> cambian los indicadores, las tablas y las gráficas de ambas pestañas. También cambia el ",
   "presupuesto mientras sea provisional. Con mes de factura, lo contratado sin cierre no aparece.")
+
+# Metodología de cada sección, visible desde el icono que acompaña al título.
+.presupuesto_metodologia <- function(seccion) {
+  item <- function(nombre, ...) tags$span(tags$strong(paste0(nombre, ". ")), ...)
+  margen <- item("Margen US¢/lb", "MNFCC en $COP ÷ (sacos × tasa ponderada × 1,54322).",
+                 "El factor 1,54322 son las libras de un saco de 70 kg divididas entre 100.")
+  tasa <- item("Tasa ponderada ($COP/USD)", "Σ(sacos de cada cierre × tasa de su factura) ÷ Σ(sacos).",
+               "Los cierres con más sacos pesan más. Solo incluye cierres con peso y tasa.")
+  requeridos <- item("Requerido al mes", "(presupuesto del año − ejecutado) ÷ meses restantes. Es 0 si ya se cumplió.",
+                     "En MNFCC nunca es menor que el presupuesto del año ÷ 12.")
+  provisional <- item("Presupuesto provisional", "Mientras no haya uno oficial se toma la misma ejecución del año.",
+                      "Por eso el cumplimiento anual da 100 %.")
+  switch(seccion,
+         indicadores = list(item("Cumplimiento en sacos", "Sacos ejecutados ÷ presupuesto de sacos del año."),
+                            item("Cumplimiento en MNFCC", "MNFCC de los cierres ÷ presupuesto de MNFCC del año."),
+                            requeridos, margen, tasa, provisional),
+         tabla = list(item("Sacos", "Por factura, los sacos con cierre financiero en el mes de facturación.",
+                           "Por embarque, los sacos contratados en el último mes pactado."),
+                      item("Presupuesto del mes", "Presupuesto del año ÷ 12 en sacos y MNFCC.",
+                           "El de margen US¢/lb es igual todos los meses."),
+                      item("Cumplimiento", "Ejecución ÷ presupuesto del mismo período."),
+                      tasa, margen,
+                      item("Total anual", "La tasa y el margen se recalculan con todo el año, sin promediar meses.")),
+         dimension = list(item("Participación", "Sacos de cada fila ÷ total de sacos."),
+                          item("Cumplimiento", "Ejecución ÷ presupuesto del período."),
+                          item("Brecha", "Ejecución − presupuesto."), requeridos, tasa, margen, provisional),
+         graficas = list(item("Cumplimiento acumulado", "Ejecutado hasta el mes de corte ÷ presupuesto de esos meses."),
+                         item("Cumplimiento del período", "Ejecutado ÷ presupuesto de todo el año."),
+                         item("Ritmo actual", "Promedio mensual de los últimos tres meses completos.",
+                              "El más reciente pesa más."),
+                         requeridos,
+                         item("Franjas del ritmo", "Hasta 70 %, 100 % y 125 % del ritmo requerido.",
+                              "Si no falta nada por ejecutar, usan el presupuesto mensual.")))
+}
 
 .presupuesto_vancouver <- function() {
   .disponible_api("racafeModulos", "TablaVancouverUI") && .disponible_api("racafeModulos", "TablaVancouverServer")
@@ -68,13 +131,15 @@
   # Pestaña de seguimiento mensual ----
   seguimiento <- tagList(
     .titulo_seccion("Tabla mensual",
-                    racafeForms::racafeInputSwitch(ns("tabla_acumulados"), "Mostrar acumulados", value = FALSE),
-                    "Presupuesto, ejecución y cumplimiento de cada mes frente al año anterior."),
+                    .interruptor_titulo(ns("tabla_acumulados"), "Mostrar acumulados", FALSE),
+                    "Presupuesto, ejecución y cumplimiento de cada mes frente al año anterior.",
+                    .presupuesto_metodologia("tabla")),
     if (.disponible_api("racafeShiny", "racafeTableVancouver") && requireNamespace("gt", quietly = TRUE)) {
       gt::gt_output(ns("seguimiento"))
     } else uiOutput(ns("seguimiento")),
+    uiOutput(ns("convenciones")),
     .titulo_seccion("Gráficas mensuales",
-                    racafeForms::racafeInputSwitch(ns("acumulado"), "Vista acumulada", value = TRUE),
+                    .interruptor_titulo(ns("acumulado"), "Vista acumulada", TRUE),
                     "Ejecución frente al presupuesto. El margen en US¢/lb siempre se muestra por mes."),
     fluidRow(lapply(names(.presupuesto_medidas), function(clave) {
       altura <- paste0(.presupuesto_altura_grafica, "px")
@@ -87,16 +152,23 @@
     div(class = "col-12 col-md-4 px-0 mt-3",
         racafeForms::racafeInputSelect(ns("dimension"), "Dimensión", .presupuesto_dimensiones, selected = "Producto",
                                        uppercase = FALSE, empty = FALSE)),
-    .titulo_seccion("Tablas por medida", descripcion = "Seleccione una fila para ver sus registros."),
+    .titulo_seccion("Tablas por medida", descripcion = "Haga clic en un nombre para ver sus registros.",
+                    metodologia = .presupuesto_metodologia("dimension")),
     lapply(names(.presupuesto_medidas), function(clave) {
       tags$section(class = "mb-3",
                    div(class = "d-flex justify-content-between",
                        .subtitulo(.presupuesto_medidas[[clave]], tags$h3),
                        if (!.presupuesto_vancouver()) descarga(paste0("excel_", clave))),
-                   tabla(clave),
+                   div(class = "row",
+                       div(class = "col-12 col-xl-8", tabla(clave)),
+                       div(class = "col-12 col-xl-4",
+                           div(style = "height:300px;overflow:hidden;", grafica(paste0("arbol_", clave), "300px")))),
                    if (!.presupuesto_vancouver()) uiOutput(ns(paste0("detalle_", clave))))
     }),
-    .titulo_seccion("Comparación gráfica"),
+    .presupuesto_convencion_cumplimiento(),
+    .nota_pie_crm(paste("En los mapas, el área indica el tamaño y el tono más oscuro, el valor más alto.",
+                        "El rojo indica un valor negativo. En margen, el área son los sacos."), variant = "footnote"),
+    .titulo_seccion("Comparación gráfica", metodologia = .presupuesto_metodologia("graficas")),
     div(class = "col-12 col-md-4 px-0",
         racafeForms::racafeInputSelect(ns("medida_dimension"), "Medida", setNames(names(medidas), medidas),
                                        uppercase = FALSE, empty = FALSE)),
@@ -106,45 +178,15 @@
   div(class = "crm-vista",
       div(class = "d-flex flex-wrap align-items-start justify-content-between",
           uiOutput(ns("titulo")),
-          bs4Dash::popover(
-            div(id = ns("ayuda_calendario"), class = "d-flex align-items-center ml-auto", `data-trigger` = "hover",
-                `data-html` = "true",
-                racafeForms::racafeInputSwitch(ns("fecha_factura"), "Usar mes de factura", value = TRUE),
-                tags$span(class = "ml-2 text-muted", role = "img", icon("circle-info"),
-                          `aria-label` = gsub("<[^>]+>", " ", .presupuesto_ayuda))),
-            content = .presupuesto_ayuda, title = NULL, placement = "bottom")),
+          div(class = "d-flex align-items-center ml-auto",
+              .interruptor_titulo(ns("fecha_factura"), "Usar mes de factura", TRUE),
+              .ayuda_crm(HTML(.presupuesto_ayuda), label = "Qué cambia al usar el mes de factura", align = "left"))),
       uiOutput(ns("estado")),
-      .titulo_seccion("Indicadores del año"),
+      .titulo_seccion("Indicadores del año", metodologia = .presupuesto_metodologia("indicadores")),
       uiOutput(ns("kpis")),
       racafeForms::racafeTabs(id = ns("pestana"), engine = "bs4dash",
                               tabPanel("Seguimiento presupuestal", seguimiento),
-                              tabPanel("Cumplimiento presupuestal por dimensión", dimension)),
-      tags$details(class = "mt-3", tags$summary("Metodología"),
-                   .nota_pie_crm(list(
-                     paste("Por embarque, los sacos se cuentan en el último mes pactado.",
-                           "Por factura, se cuentan los sacos con cierre financiero en el mes de facturación."),
-                     "El margen corresponde a operaciones con cierre financiero.",
-                     "Se muestran los doce meses del año y se comparan con los mismos meses del año anterior.",
-                     paste("La meta anual de sacos y pesos se reparte en doce partes iguales.",
-                           "Las metas de margen por libra y tasa de cambio se mantienen durante el año."),
-                     paste("El ritmo de ejecución da más peso a los meses más recientes,",
-                           "hasta un máximo de tres meses completos."),
-                     paste("Los sacos requeridos al mes reparten lo que falta para cumplir la meta",
-                           "entre los meses restantes."),
-                     "El MNFCC requerido al mes tiene como mínimo la meta mensual.",
-                     tags$span(tags$strong("Tasa ponderada ($COP/USD). "),
-                               "Σ(sacos por cierre × tasa de factura del cierre) ÷ Σ(sacos por cierre)."),
-                     tags$span(tags$strong("Margen en centavos de dólar por libra (US¢/lb). "),
-                               "MNFCC en $COP ÷ [Σ(sacos por cierre) × tasa ponderada × 1,54322].",
-                               "El factor 1,54322 equivale a las libras de un saco de 70 kg divididas entre 100."),
-                     "Para ambos cálculos se incluyen los cierres con peso y tasa disponibles."))))
-}
-
-# Color del encabezado de un grupo de columnas, con texto blanco y una línea que lo separa del anterior.
-.presupuesto_encabezado_grupo <- function(tabla, grupo, color) {
-  gt::tab_style(tabla, list(gt::cell_fill(color = color), gt::cell_text(color = "#FFFFFF", weight = "bold"),
-                            gt::cell_borders(sides = "left", color = "#FFFFFF", weight = gt::px(2))),
-                gt::cells_column_spanners(spanners = tidyselect::all_of(grupo)))
+                              tabPanel("Cumplimiento presupuestal por dimensión", dimension)))
 }
 
 # Tabla mensual con el año anterior, la meta, la ejecución y el cumplimiento.
@@ -176,8 +218,7 @@
     for (grupo in names(grupos)) {
       nivel <- if (grupo == "anterior") 2L else 1L
       tabla <- gt::tab_spanner(tabla, titulos[[grupo]], columns = tidyselect::all_of(grupos[[grupo]]),
-                               level = nivel, id = grupo)
-      tabla <- .presupuesto_encabezado_grupo(tabla, grupo, .presupuesto_colores_encabezado[[grupo]])
+                               level = nivel)
       tabla <- gt::tab_style(tabla, gt::cell_fill(color = colores[[grupo]]),
                              gt::cells_body(columns = tidyselect::all_of(grupos[[grupo]])))
     }
@@ -191,6 +232,7 @@
                             decimals = 0L, locale = "es-CO")
     tabla <- gt::fmt_currency(tabla, columns = tidyselect::all_of(names(tipos)[tipos == "moneda_unitaria"]),
                               currency = "COP", decimals = 2L, locale = "es-CO")
+    for (columna in columnas) tabla <- .presupuesto_colorear(tabla, d[[columna]], columna, tipos[[columna]])
     return(gt::sub_missing(tabla, missing_text = "—"))
   }
   fondos <- setNames(rep(colores[names(grupos)], lengths(grupos)), columnas)
@@ -202,28 +244,39 @@
                tags$tr(lapply(etiquetas[columnas], tags$th))),
     tags$tbody(lapply(seq_len(nrow(d)), function(i) tags$tr(
       class = if (i == nrow(d)) "font-weight-bold", tags$th(d$Mes[i]),
-      lapply(columnas, function(j) tags$td(class = "text-right", style = paste0("background-color:", fondos[j]),
-                                           .presupuesto_formato(d[[j]][i], tipos[j]))))))))
+      lapply(columnas, function(j) {
+        color <- .presupuesto_color_cifra(d[[j]][i], tipos[[j]])
+        tags$td(class = "text-right",
+                style = paste0("background-color:", fondos[j], if (!is.na(color)) paste0(";color:", color)),
+                .presupuesto_formato(d[[j]][i], tipos[j]))
+      }))))))
 }
 
 .presupuesto_grupos_dimension <- function(medida) {
-  switch(medida, sacos = list("Sacos realizados" = 2L, "Presupuesto y cumplimiento" = 3:5, "Ritmo requerido" = 6L),
+  switch(medida,
+         sacos = list("Sacos realizados" = 2:3, "Presupuesto y cumplimiento" = 4:6, "Ritmo requerido" = 7L),
          cop = list("MNFCC cerrado" = 2L, "Presupuesto y cumplimiento" = 3:5, "Ritmo requerido" = 6L),
          unitario = list("Sacos y tasa" = 2:3, "Presupuesto y margen cerrado" = 4:5))
 }
-.presupuesto_colores_dimension <- c("#E9ECEF", "#FDF1F0", "#F1F3F5")
-.presupuesto_encabezado_dimension <- c("#212529", "#DA291C", "#6C757D")
 
+# Tipo de cifra de una columna de las tablas por dimensión.
+.presupuesto_tipo_columna <- function(campo, medida) {
+  if (grepl("^Cumplimiento|^Participación", campo)) return("percent")
+  if (medida == "cop") return("moneda_entera")
+  if (medida == "unitario" && grepl("US¢|COP/USD", campo)) return("moneda_unitaria")
+  "entero"
+}
+
+# Tabla por dimensión con grupos de columnas, semáforo de cumplimiento y negativos en rojo.
 .presupuesto_tabla_dimension <- function(d, medida, ...) {
   tabla <- racafeShiny::racafeTableVancouver(d, header_color = "#6B7280", decimals = NULL,
                                              max_height = "400px", total_columns = FALSE, ...)
   grupos <- .presupuesto_grupos_dimension(medida)
   for (i in seq_along(grupos)) {
-    columnas <- names(d)[grupos[[i]]]
-    tabla <- gt::tab_spanner(tabla, names(grupos)[i], columns = tidyselect::all_of(columnas))
-    tabla <- .presupuesto_encabezado_grupo(tabla, names(grupos)[i], .presupuesto_encabezado_dimension[i])
-    tabla <- gt::tab_style(tabla, gt::cell_fill(color = .presupuesto_colores_dimension[i]),
-                           gt::cells_body(columns = tidyselect::all_of(columnas)))
+    tabla <- gt::tab_spanner(tabla, names(grupos)[i], columns = tidyselect::all_of(names(d)[grupos[[i]]]))
+  }
+  for (campo in setdiff(names(d)[-1L], "Participación")) {
+    tabla <- .presupuesto_colorear(tabla, d[[campo]], campo, .presupuesto_tipo_columna(campo, medida))
   }
   tabla
 }
@@ -352,8 +405,11 @@
       datos <- lapply(filas, function(fila) switch(clave, sacos = fila$sacos[1:5],
                                                    cop = fila$cop[1:5], unitario = fila$unitario))
       d <- as.data.frame(do.call(rbind, datos))
-      nombres <- sub("anual", "del período", .presupuesto_columnas_dimension[[clave]])
-      if (clave == "sacos" && por_factura()) nombres[1L] <- "Sacos facturados con cierre"
+      if (clave == "sacos") {
+        d <- data.frame(d[1L], participacion = .presupuesto_razon(d[[1L]], d[[1L]][nrow(d)]), d[-1L])
+      }
+      nombres <- .presupuesto_columnas_dimension[[clave]]
+      if (clave == "sacos" && por_factura()) nombres[1L] <- "Sacos facturados"
       names(d) <- nombres
       d <- data.frame(Dimensión = names(filas), d, row.names = NULL, check.names = FALSE)
       valor <- if (clave == "unitario") d[[5L]] else d[[2L]]
@@ -412,12 +468,15 @@
                         paste(restantes(), "meses restantes"),
                         paste("Mínimo mensual", .presupuesto_formato(a$m_meta / 12, "moneda_entera")),
                         paste("Meta", .presupuesto_formato(a$u_meta, "unit"))),
-           pies = c("Año completo.",
-                    paste0("En $COP. ", if (ultimo) paste("Cierres hasta", .presupuesto_meses[ultimo]) else
-                      "Sin meses cerrados", ". Actualizado al ", fecha_financiera(), "."),
-                    "Sacos faltantes para alcanzar el presupuesto, divididos entre los meses restantes.",
-                    "En $COP. Nunca es menor que la meta mensual.",
-                    "Margen de los cierres con peso y tasa disponibles."))
+           pies = list(paste(if (por_factura()) "Facturado" else "Contratado", "/ presupuesto del año"),
+                       c("Cerrado / presupuesto del año, en $COP",
+                         if (ultimo) paste("Cierres hasta", .presupuesto_meses[ultimo]) else "Sin meses cerrados",
+                         if (ultimo) paste("Actualizado al", sub(" [(].*", "", fecha_financiera()))),
+                       "Faltante ÷ meses restantes",
+                       c("Faltante ÷ meses restantes, en $COP", "Nunca menor que el mínimo mensual"),
+                       "Ponderado por sacos y tasa"),
+           colores = c(.presupuesto_color_cumplimiento(c(a$sa_pct, a$ma_pct)), NA, NA,
+                       .presupuesto_color_cifra(a$u_real, "moneda_unitaria")))
     })
     output$kpis <- renderUI({
       d <- indicadores()
@@ -426,16 +485,26 @@
       iconos <- c("boxes-stacked", "coins", "bullseye", "chart-line", "scale-balanced")
       div(class = "crm-pedido-kpis mb-2", lapply(seq_along(titulos), function(i) {
         .traza_caja(paste0("valor_presupuesto_", i), ns, titulos[i], iconos[i], d$valores[i], d$detalles[i],
-                    d$pies[i])
+                    tagList(lapply(d$pies[[i]], div)))
       }))
     })
     if (.disponible_api("racafeModulos", "cajaValor_ui") && .disponible_api("racafeModulos", "cajaValor_server")) {
       for (i in seq_len(5L)) local({
         fila <- i
         racafeModulos::cajaValor_server(paste0("valor_presupuesto_", fila), reactive(indicadores()$valores[fila]),
-                                        formato = NULL, formatear = function(valor) tags$span(valor))
+                                        formato = NULL, formatear = function(valor) {
+                                          color <- indicadores()$colores[fila]
+                                          tags$span(style = if (!is.na(color)) paste0("color:", color), valor)
+                                        })
       })
     }
+    output$convenciones <- renderUI({
+      grupos <- .presupuesto_grupos_tabla
+      if (!isTRUE(input$tabla_acumulados)) grupos <- grupos[!grepl("_acum$", names(grupos))]
+      tagList(.nota_pie_crm(unname(grupos), title = "Columnas", variant = "footnote", inline = TRUE,
+                            swatches = unname(.presupuesto_colores_tabla[names(grupos)])),
+              .presupuesto_convencion_cumplimiento())
+    })
     tabla_visible <- reactive({
       .presupuesto_tabla_principal(seguimiento(), anio(), isTRUE(input$tabla_acumulados), por_factura())
     })
@@ -511,9 +580,7 @@
         especificacion <- reactive({
           etiquetas <- names(datos())[-1L]
           stats::setNames(lapply(etiquetas, function(campo) {
-            tipo <- if (grepl("^%|^Cumplimiento", campo)) "percent" else
-              if (id_tabla == "cop" || campo == "MNFCC COP válido") "moneda_entera" else
-                if (id_tabla == "unitario" && grepl("US¢|COP/USD", campo)) "moneda_unitaria" else "entero"
+            tipo <- .presupuesto_tipo_columna(campo, id_tabla)
             list(cell = function(valor) .presupuesto_formato(valor, tipo))
           }), etiquetas)
         })
@@ -563,6 +630,12 @@
           prefijo <- switch(medida, sacos = if (acum) "sa" else "s", cop = if (acum) "ma" else "m",
                             unitario = "u")
           .presupuesto_grafica(d, prefijo, medida, acum, series()$actual$mes)
+        })
+      })
+      for (clave in names(.presupuesto_medidas)) local({
+        medida <- clave
+        output[[paste0("arbol_", medida)]] <- plotly::renderPlotly({
+          .presupuesto_arbol(datos_dimension()$filas, medida)
         })
       })
       output$cuadrantes <- plotly::renderPlotly(.presupuesto_cuadrantes(datos_dimension()$filas,

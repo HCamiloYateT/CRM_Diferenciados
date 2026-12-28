@@ -106,6 +106,40 @@
                  range = c(0.5, length(meses) + 0.5)), yaxis = eje))
 }
 
+# Mapa de árbol por dimensión. El área mide el tamaño, el gris la magnitud y el rojo los valores negativos.
+.presupuesto_arbol <- function(filas, medida) {
+  filas <- head(filas, -1L)
+  serie <- function(campo, posicion) vapply(filas, function(x) as.numeric(x[[campo]][[posicion]]), numeric(1))
+  valor <- if (medida == "unitario") serie("unitario", 4L) else serie(medida, "ejecucion")
+  area <- if (medida == "unitario") serie("unitario", 1L) else abs(valor)
+  visibles <- which(is.finite(valor) & is.finite(area) & area > 0)
+  validate(need(length(visibles) > 0L, "Sin registros disponibles para esta medida."))
+  # Sin nombres: plotly convertiría un vector con nombres en objeto y perdería las áreas.
+  valor <- unname(valor[visibles])
+  area <- unname(area[visibles])
+  tipo <- switch(medida, sacos = "entero", cop = "moneda_entera", unitario = "moneda_unitaria")
+  tono <- pmax(valor, 0) / max(valor, 1e-9)
+  color <- grDevices::rgb(grDevices::colorRamp(c("#DEE2E6", "#343A40"))(pmin(tono, 1)), maxColorValue = 255)
+  color[valor < 0] <- .presupuesto_colores_grafica[["real"]]
+  cifra <- vapply(valor, .presupuesto_formato, character(1), tipo)
+  # Solo los sacos tienen participación: en MNFCC los negativos impiden sumar partes de un total.
+  if (medida == "sacos") {
+    cifra <- paste(cifra, "·", vapply(area / sum(area), .presupuesto_formato, character(1), "percent"))
+  }
+  detalle <- if (medida == "unitario") paste("<br>Sacos cerrados:",
+                                             vapply(area, .presupuesto_formato, character(1), "entero"))
+  # Las listas conservan la forma de arreglo aunque haya un solo elemento.
+  texto <- ifelse(valor < 0 | tono > 0.45, "#FFFFFF", "#212529")
+  p <- plotly::plot_ly(type = "treemap", height = 300L, textfont = list(color = as.list(texto)),
+                       labels = as.list(htmltools::htmlEscape(names(filas)[visibles])),
+                       parents = as.list(rep("", length(visibles))), values = as.list(area),
+                       text = as.list(paste0(cifra, detalle)), texttemplate = as.list(paste0("%{label}<br>", cifra)),
+                       hovertemplate = "<b>%{label}</b><br>%{text}<extra></extra>", tiling = list(pad = 2),
+                       pathbar = list(visible = FALSE), marker = list(colors = as.list(color), line = list(width = 0)))
+  .presupuesto_plot(p, list(hovermode = "closest", margin = list(l = 0, r = 0, t = 4, b = 4),
+                            uniformtext = list(minsize = 10, mode = "hide")))
+}
+
 # Compara el cumplimiento acumulado y el anual de cada valor de la dimensión.
 .presupuesto_cuadrantes <- function(filas, medida) {
   filas <- head(filas, -1L)
