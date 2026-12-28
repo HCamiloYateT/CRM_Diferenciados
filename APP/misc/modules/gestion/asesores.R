@@ -2,6 +2,8 @@
 
 .asesor_usuario <- function(x) toupper(trimws(as.character(x)))
 
+.asesor_correo_valido <- function(correo) grepl("^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$", correo)
+
 .asesor_correo <- function(usuario) if (length(usuario)) paste0(tolower(usuario), "@racafe.com") else character()
 
 # Asignación provisional de cartera ----
@@ -34,6 +36,9 @@
   catalogo <- .asesores_catalogo(tablas)
   encontrado <- match(elegido, catalogo$usuario)
   if (!is.na(encontrado) && isTRUE(catalogo$vigente[encontrado])) return(elegido)
+  if (is.null(seleccionado)) {
+    stop("Su usuario no está activo en el catálogo de Personas. Solicite su activación.", call. = FALSE)
+  }
   stop("Seleccione un responsable vigente.", call. = FALSE)
 }
 
@@ -45,7 +50,7 @@
   clave <- .asesor_usuario(.gestion_campo(clave, "usuario"))
   nombre <- .gestion_campo(nombre, "nombre del asesor")
   correo <- tolower(.gestion_campo(correo, "correo"))
-  if (!grepl("^[A-Z0-9._-]+$", clave) || !grepl("^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$", correo)) {
+  if (!grepl("^[A-Z0-9._-]+$", clave) || !.asesor_correo_valido(correo)) {
     stop("Indique un usuario válido y un correo electrónico válido.", call. = FALSE)
   }
   .gestion_actualizar(raiz, function(tablas) {
@@ -134,7 +139,8 @@
       valor <- jsonlite::toJSON(list(usuario = clave, tipo = accion), auto_unbox = TRUE)
       onclick <- sprintf("Shiny.setInputValue(%s,%s,{priority:'event'});", evento, valor)
       if (accion == "editar") {
-        return(tags$button(type = "button", class = "rm-action-option", style = "--rm-action-color:#495057;",
+        return(tags$button(type = "button", class = "rm-action-option",
+                           style = "--rm-action-color:var(--color-gray-920);",
                            title = titulo, `aria-label` = titulo, onclick = onclick, icon(icono)))
       }
       variante <- if (accion == "eliminar") "danger" else "secondary"
@@ -217,9 +223,7 @@
         if (is.null(registro$clave) && clave %in% filas()$usuario) stop("El usuario ya está en el catálogo.")
         correo <- .gestion_campo(input$correo, "correo")
         nombre <- .gestion_campo(input$nombre, "nombre de la persona")
-        if (!grepl("^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$", correo)) {
-          stop("Indique un correo electrónico válido.")
-        }
+        if (!.asesor_correo_valido(correo)) stop("Indique un correo electrónico válido.")
         posicion <- if (!is.null(registro$clave)) input$posicion %||% NA_real_
         pedidos <- .tabla_fuente(publicaciones(), "pedidos")
         pendiente(list(clave = clave, nombre = nombre, correo = correo, vigente = isTRUE(input$vigente),

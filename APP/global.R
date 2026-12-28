@@ -13,25 +13,22 @@ library(bs4Dash)
 .ruta_app <- normalizePath(if (file.exists("global.R")) "." else "APP", mustWork = TRUE)
 .raiz_crm <- dirname(.ruta_app)
 .url_compartido <- paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
-                          "f95a29a33f3d2b36d19bae5a46bb89a01f61381e")
-.url_compartido_pedidos <- paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
-                                  "78e6a22f97b9228b291558efaa37bc4776b89b54")
+                          "d9b77e42e9754b8555c32e5b14757c152f97d04d")
 .compartido_local <- Sys.getenv("CRM_COMPARTIDO_DIR")
-.banderas_locales <- nzchar(.compartido_local) && dir.exists(file.path(.compartido_local, "img", "banderas"))
-.url_banderas <- if (.banderas_locales) "crm-marca/banderas" else paste0(.url_compartido_pedidos, "/img/banderas")
-.logo_crm <- paste0(.url_compartido, "/img/logo2.png")
+.url_imagenes <- paste0(.url_compartido, "/img")
 if (nzchar(.compartido_local)) {
-  if (!file.exists(file.path(.compartido_local, "img", "logo2.png")) ||
-      !file.exists(file.path(.compartido_local, "Styles", "style.css"))) {
+  if (!all(file.exists(file.path(.compartido_local, c("img/logo2.png", "img/banderas", "Styles/style.css"))))) {
     stop("CRM_COMPARTIDO_DIR debe señalar un checkout de Compartido.", call. = FALSE)
   }
   shiny::addResourcePath("crm-marca", file.path(.compartido_local, "img"))
-  .logo_crm <- "crm-marca/logo2.png"
+  .url_imagenes <- "crm-marca"
 }
+.url_banderas <- paste0(.url_imagenes, "/banderas")
+.logo_crm <- paste0(.url_imagenes, "/logo2.png")
 
-.incluir_recurso <- function(recurso, incluir, origen = .url_compartido, local = nzchar(.compartido_local)) {
-  ruta <- if (local) file.path(.compartido_local, recurso) else
-    paste0(origen, "/", recurso)
+.incluir_recurso <- function(recurso) {
+  incluir <- if (endsWith(recurso, ".css")) shiny::includeCSS else shiny::includeScript
+  ruta <- paste0(if (nzchar(.compartido_local)) .compartido_local else .url_compartido, "/", recurso)
   tryCatch(shiny::tags$head(incluir(ruta)), error = function(e) {
     message("Recurso de Compartido no disponible: ", recurso)
     NULL
@@ -70,32 +67,10 @@ for (.archivo in c("config/vistas.R", "compartido/componentes.R", "datos/publica
   tags$span(hidden = NA, `data-rf-interactions` = "true"),
   if (.disponible_api("racafeForms", "racafeFormsDependencies")) racafeForms::racafeFormsDependencies(),
   if (.disponible_api("racafeModulos", "MenuAccionesDependencies")) racafeModulos::MenuAccionesDependencies(),
-  .incluir_recurso("Styles/style.css", shiny::includeCSS),
-  .incluir_recurso("Scripts/clipboard.js", shiny::includeScript),
-  .incluir_recurso("Scripts/forms.js", shiny::includeScript),
-  .incluir_recurso("Scripts/controlbar.js", shiny::includeScript),
-  .incluir_recurso("Scripts/interactions.js", shiny::includeScript),
-  .incluir_recurso("Scripts/crm-kanban.js", shiny::includeScript),
-  .incluir_recurso("Styles/crm-nacional.css", shiny::includeCSS),
-  .incluir_recurso("Styles/crm-diferenciados.css", shiny::includeCSS,
-    origen = .url_compartido_pedidos, local = .banderas_locales),
-  .incluir_recurso("Scripts/crm-diferenciados.js", shiny::includeScript),
-  .incluir_recurso("Styles/mercado-pedido.css", shiny::includeCSS,
-    origen = paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
-                    "d9b77e42e9754b8555c32e5b14757c152f97d04d"),
-    local = {
-      css <- file.path(.compartido_local, "Styles/mercado-pedido.css")
-      nzchar(.compartido_local) && file.exists(css) &&
-        any(grepl(".crm-mercado-dimensiones", readLines(css, warn = FALSE), fixed = TRUE))
-    }),
-  lapply(c("Styles/composicion-lineas.css", "Scripts/controles-colapsables.js"), function(recurso) {
-    incluir <- if (endsWith(recurso, ".css")) shiny::includeCSS else shiny::includeScript
-    css_local <- file.path(.compartido_local, "Styles/composicion-lineas.css")
-    local <- nzchar(.compartido_local) && file.exists(file.path(.compartido_local, recurso)) &&
-      file.exists(css_local) && any(grepl(".crm-lineas-toggle", readLines(css_local, warn = FALSE), fixed = TRUE))
-    .incluir_recurso(recurso, incluir, origen = paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
-      "a3abde6c1e36fb3c1c72b5d108b39cc20839b7a0"), local = local)
-  })
+  lapply(c("Styles/style.css", "Scripts/clipboard.js", "Scripts/forms.js", "Scripts/controlbar.js",
+           "Scripts/interactions.js", "Scripts/crm-kanban.js", "Styles/crm-nacional.css",
+           "Styles/crm-diferenciados.css", "Scripts/crm-diferenciados.js", "Styles/mercado-pedido.css",
+           "Styles/composicion-lineas.css", "Scripts/controles-colapsables.js"), .incluir_recurso)
 ))
 
 # Interfaz ----

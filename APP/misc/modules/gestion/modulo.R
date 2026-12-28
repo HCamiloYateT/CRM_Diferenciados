@@ -72,8 +72,8 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
       asociados <- !is.na(d$PerCod)
       rotulo[asociados] <- paste(d$PerCod[asociados], rotulo[asociados], sep = " · ")
       opciones <- stats::setNames(d[[llave]], rotulo)
-      selectInput(session$ns("registro"), "Registro", c("Seleccione…" = "", opciones),
-                  selected = isolate(input$registro))
+      racafeForms::racafeInputSelect("registro", "Registro", opciones, selected = isolate(input$registro),
+                                     empty_label = "Seleccione…", uppercase = FALSE, ns = session$ns)
     })
     output$estado <- renderUI({
       if (inherits(publicaciones()$crm, "error")) return(.nota("No se pudo leer la gestión comercial.", "error"))
@@ -117,9 +117,10 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
     tabla <- tabla[which(tabla$PerCod == cliente), , drop = FALSE]
     stats::setNames(tabla[[clave]], paste(tabla[[clave]], tabla[[etiqueta]], sep = " · "))
   }
+  # Se invoca también desde onFlushed, que no tiene contexto reactivo.
   actualizar_vinculos <- function(cliente, valores = list()) {
-    t <- publicaciones()$crm$tablas
-    pedidos <- publicaciones()$operacional$tablas$pedidos
+    t <- isolate(publicaciones())$crm$tablas
+    pedidos <- isolate(publicaciones())$operacional$tablas$pedidos
     cargar <- function(id, choices, seleccionado) {
       updateSelectizeInput(session, id, choices = c("Sin vínculo" = "", choices),
                             selected = if (is.na(seleccionado %||% NA_character_)) "" else seleccionado, server = TRUE)
@@ -211,7 +212,7 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
       valor <- valores[[nombre]]
       if (is.null(valor) || is.na(valor)) "" else valor
     }
-    texto <- function(id, label) textInput(paste0("gestion_", id), label, value = campo(id))
+    texto <- function(id, label) racafeForms::racafeInputText(paste0("gestion_", id), label, value = campo(id))
     numero <- function(id, label) {
       valor <- campo(id)
       numericInput(paste0("gestion_", id), label, value = if (identical(valor, "")) NA_real_ else valor)
@@ -220,14 +221,17 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
       id <- paste0("gestion_", id)
       valor <- campo(origen)
       if (identical(valor, "")) valor <- inicial
-      textInput(id, label, value = as.character(valor %||% ""), placeholder = "AAAA-MM-DD")
+      racafeForms::racafeInputText(id, label, value = as.character(valor %||% ""), placeholder = "AAAA-MM-DD")
     }
     elegir <- function(id, label, choices, inicial = choices[[1L]]) {
       valor <- campo(id)
-      selectInput(paste0("gestion_", id), label, choices,
-                  selected = if (identical(valor, "")) inicial else valor, selectize = FALSE)
+      racafeForms::racafeInputSelect(paste0("gestion_", id), label, choices,
+                                     selected = if (identical(valor, "")) inicial else valor,
+                                     empty = FALSE, search = FALSE, uppercase = FALSE)
     }
-    vinculo <- function(id, label) selectizeInput(paste0("gestion_", id), label, choices = NULL)
+    vinculo <- function(id, label) {
+      tagAppendAttributes(selectizeInput(paste0("gestion_", id), label, choices = NULL), class = "crm-pedido-selector")
+    }
     hoy <- .HoyProductos()
     controles <- switch(tipo,
       contacto = tagList(texto("asunto", "Nombre del contacto"), texto("correo", "Correo"),
@@ -255,11 +259,15 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
                  if (!personal) .selector_clientes("gestion_cliente", "Cliente"), controles,
                  if (length(estado)) elegir("estado", "Estado", estado,
                                            if (isTRUE(vista %in% c("actividades", "notas"))) "REALIZADA" else estado[[1L]]),
-                 textInput("gestion_motivo", "Motivo del registro"))
-    if (.disponible_api("racafeForms", "racafeForm")) cuerpo <- racafeForms::racafeForm(cuerpo, variant = "plain")
-    showModal(modalDialog(title = if (is.null(origen)) "Registrar gestión" else "Actualizar gestión",
-                          cuerpo, footer = tagList(modalButton("Cancelar"),
-                                                    .boton("gestion_guardar", "Confirmar registro", "check"))))
+                 racafeForms::racafeInputText("gestion_motivo", "Motivo del registro"))
+    showModal(racafeForms::racafeModalDetail(
+      title = if (is.null(origen)) "Registrar gestión" else "Actualizar gestión", size = "subventana3",
+      racafeForms::racafeForm(cuerpo, variant = "plain"),
+      footer = racafeForms::racafeModalFooter(
+        modalButton("Cancelar"),
+        racafeForms::racafeButton("gestion_guardar", "Confirmar registro", icon = "check")
+      )
+    ))
     session$onFlushed(function() {
       if (!personal) {
         .actualizar_selector_clientes(session, "gestion_cliente", clientes, cliente)

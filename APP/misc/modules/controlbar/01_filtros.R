@@ -38,14 +38,15 @@ Filtros <- function(id, publicaciones) {
       periodo <- input$periodo
       limitar_creacion <- identical(input$creacion_todas, FALSE)
       if (limitar_creacion && (length(periodo) != 2L || anyNA(periodo) || periodo[1L] > periodo[2L])) {
-        return(showNotification("Seleccione un intervalo válido de creación.", type = "warning"))
+        return(racafeForms::racafeNotify(session, "Seleccione un intervalo válido de creación.", type = "warning"))
       }
       embarque <- NULL
       if (identical(input$embarque_todos, FALSE)) {
         fechas <- .dp_fecha(as.character(c(input$embarque_desde, input$embarque_hasta)))
         limites <- as.Date(format(fechas, "%Y-%m-01"))
         if (length(limites) != 2L || anyNA(limites) || limites[1L] > limites[2L]) {
-          return(showNotification("Seleccione un rango válido de meses de embarque.", type = "warning"))
+          return(racafeForms::racafeNotify(session, "Seleccione un rango válido de meses de embarque.",
+                                          type = "warning"))
         }
         embarque <- format(seq(limites[1L], limites[2L], by = "month"), "%Y-%m")
       }

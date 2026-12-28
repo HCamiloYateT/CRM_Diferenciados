@@ -121,9 +121,8 @@ CrearNotasUI <- function(id, en_modal = FALSE) {
 }
 
 .enviar_asignacion_nota <- function(campos, creador, responsable, catalogo) {
-  correo <- catalogo$correo[match(responsable, catalogo$usuario)]
-  para <- if (is.na(correo)) .asesor_correo(responsable) else correo
-  if (!grepl("^[a-z0-9._%+-]+@racafe[.]com$", para)) stop("El responsable no tiene un correo válido.")
+  para <- catalogo$correo[match(responsable, catalogo$usuario)]
+  if (!.asesor_correo_valido(para)) stop("El responsable no tiene un correo válido.")
   tarea <- identical(campos$tipo, "SEGUIMIENTO")
   asignado <- .asesor_nombre(responsable, catalogo)
   descripcion <- .gestion_texto(campos$resultado)

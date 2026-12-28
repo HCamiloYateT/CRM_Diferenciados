@@ -292,7 +292,7 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
                        tier_admin = c("Código de cliente", "Versión de método", "Tier propuesto", "Vigencia"))
       div(class = "crm-panel", h2("Propuesta y aprobación"),
           tags$fieldset(class = "crm-form-grid", disabled = NA, lapply(seq_along(campos), function(i) {
-            textInput(session$ns(paste0("campo_", i)), campos[i])
+            racafeForms::racafeInputText(paste0("campo_", i), campos[i], ns = session$ns)
           })),
           .bloqueado("Aprobar cambios", "Pendiente de contrato aprobado, permisos y servicio de escritura."))
     })

@@ -97,14 +97,15 @@
     output$clasificaciones <- renderUI({
       d <- datos()
       disponibles <- intersect(clasificaciones, names(d))
-      div(class = "crm-indicadores-filtros", lapply(disponibles, function(campo) {
+      campos <- lapply(disponibles, function(campo) {
         valores <- sort(unique(stats::na.omit(d[[campo]])))
         valores <- valores[nzchar(valores)]
         if (length(valores)) {
-          selectInput(session$ns(campo), campo, c("Todos" = "", valores),
-                      selected = isolate(input[[campo]]) %||% "")
+          racafeForms::racafeInputSelect(campo, campo, valores, selected = isolate(input[[campo]]) %||% "",
+                                         empty_label = "Todos", uppercase = FALSE, ns = session$ns)
         }
-      }))
+      })
+      do.call(racafeForms::racafeFormRow, c(Filter(Negate(is.null), campos), columns = 4))
     })
     output$estado <- renderUI(.nota(segmentos()$estado))
     .tabla_server("tabla", reactive({
