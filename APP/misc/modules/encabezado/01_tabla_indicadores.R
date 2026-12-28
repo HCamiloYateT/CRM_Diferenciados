@@ -84,14 +84,10 @@ TablaIndicadores <- function(id, abierto, vigentes) {
 # Indicadores vigentes y comparación ----
 
 .IndicadoresHeaderServer <- function(input, session) {
-  mercado <- reactiveVal(NULL)
   vigentes <- function(refrescar = FALSE) {
-    valor <- isolate(mercado())
-    hoy <- .HoyIndicadores()
-    if (!refrescar && !is.null(valor) && identical(valor$fecha, hoy)) return(valor$datos)
-    datos <- .ObtenerIndicadoresActuales()
-    mercado(if (any(is.finite(datos$Valor))) list(fecha = hoy, datos = datos) else NULL)
-    datos
+    # Una consulta fallida se reintenta al minuto para no detener cada sesión nueva durante una caída.
+    .CompartirIndicadores("vigentes", .ObtenerIndicadoresActuales(), refrescar,
+                          vigencia = function(datos) if (any(is.finite(datos$Valor))) 600 else 60)
   }
   abrir_comparacion <- function() {
     updatebs4TabItems(session, "navegacion", selected = "comparacion_indicadores")

@@ -19,8 +19,9 @@ server <- function(input, output, session) {
   filtros <- Filtros("Filtros", publicaciones)
   operativo <- reactive(.filtrar_operacional(publicaciones(), filtros()))
 
-  usuario <- reactive(toupper(session$user %||% "HCYATE"))
-  grupo <- reactive(toupper(session$groups %||% "ANALÍTICA"))
+  identidad <- .crm_identidad_notas(session)
+  usuario <- reactive(toupper(identidad$usuario %||% ""))
+  grupo <- reactive(toupper(identidad$grupos))
 
   refrescar_gestion <- function() {
     actualizado <- isolate(publicaciones())
@@ -61,8 +62,9 @@ server <- function(input, output, session) {
 
   output$identidad_header <- renderUI({
     catalogo <- .asesores_catalogo(publicaciones()$crm$tablas)
+    nombre <- if (nzchar(usuario())) .asesor_nombre(usuario(), catalogo) else "Sin usuario"
     tags$span(class = "crm-identidad",
-              tags$span(class = "badge badge-secondary", .asesor_nombre(usuario(), catalogo)),
+              tags$span(class = "badge badge-secondary", nombre),
               if (length(grupo())) tags$span(`aria-hidden` = "true", "|"),
               lapply(grupo(), function(nombre) tags$span(class = "badge badge-light text-dark", nombre)))
   })
