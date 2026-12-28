@@ -36,25 +36,24 @@ CapturaOportunidadUI <- function(id, en_modal = FALSE) {
   racafeForms::racafePanel(title = NULL, formulario, padding = "compact", bordered = FALSE)
 }
 
-# Detalle de la oportunidad para revisarla antes de guardar.
+# Detalle de la oportunidad para revisarla antes de guardar, con la misma tabla de su ficha.
 .oportunidad_confirmacion <- function(campos, meta, clientes, responsable, registro) {
   coma <- racafeShiny::ObtenerFormato("coma")
   margen <- .gestion_numero(campos$margen_usc_lb, "margen esperado", TRUE)
-  detalle <- list(
+  unidad <- names(.oportunidad_unidad_opciones)[match(meta$unidad, .oportunidad_unidad_opciones)]
+  volumen <- paste(coma(meta$cantidad), tolower(unidad))
+  if (meta$unidad != "SACO_70") volumen <- paste0(volumen, " (", coma(meta$sacos), " sacos de 70 kg)")
+  dinero <- function(x, decimales) {
+    if (is.na(x)) "Sin información" else paste("$", formatC(x, digits = decimales, format = "f", big.mark = ","))
+  }
+  detalle <- c(
     Cliente = .cliente_etiqueta(campos$PerCod, clientes$PerRazSoc[match(campos$PerCod, clientes$PerCod)]),
-    `Medir por` = names(.oportunidad_elementos)[match(meta$dimension, .oportunidad_elementos)],
-    `Marca o nombre comercial` = meta$producto,
-    `Volumen esperado` = paste(coma(meta$cantidad),
-                               tolower(names(.oportunidad_unidad_opciones)[match(meta$unidad,
-                                                                                 .oportunidad_unidad_opciones)])),
-    `Equivalencia en sacos de 70 kg` = coma(meta$sacos),
-    `Margen esperado (US¢/lb)` = if (!is.na(margen)) paste("$", formatC(margen, digits = 2, format = "f",
-                                                                        big.mark = ",")),
-    `MNFCC esperado (US$)` = if (!is.na(margen)) paste("$", coma(meta$sacos * .presupuesto_factor * margen)),
+    stats::setNames(meta$producto, names(.oportunidad_elementos)[match(meta$dimension, .oportunidad_elementos)]),
+    `Volumen esperado` = volumen, `Margen esperado (US¢/lb)` = dinero(margen, 2),
+    `MNFCC esperado (US$)` = dinero(meta$sacos * .presupuesto_factor * margen, 0),
     `Fecha de registro` = .formato_fecha_crm(registro), `Fecha límite` = .formato_fecha_crm(meta$limite),
     Responsable = responsable)
-  # racafeConfirmation() omite los campos nulos: el margen sin dato debe verse.
-  lapply(detalle, function(x) x %||% "Sin información")
+  .traza_vancouver_completa(data.frame(Campo = names(detalle), Valor = unname(detalle)))
 }
 
 # Servidor de captura. En modal devuelve la función que abre el formulario, nuevo o con un registro.
@@ -125,7 +124,7 @@ CapturaOportunidad <- function(id, publicaciones, raiz, al_guardar, en_modal = F
       })
       req(detalle)
       borrador(campos)
-      showModal(racafeForms::racafeConfirmation("confirmar", detalle, title = "Confirmar oportunidad",
+      showModal(racafeForms::racafeConfirmation("confirmar", list(), detalle, title = "Confirmar oportunidad",
                                                 cancel_label = "Volver", cancel_id = "volver", ns = ns))
     })
     observeEvent(input$volver, if (en_modal) mostrar(borrador()))
