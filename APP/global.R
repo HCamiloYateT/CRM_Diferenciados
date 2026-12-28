@@ -13,7 +13,7 @@ library(bs4Dash)
 .ruta_app <- normalizePath(if (file.exists("global.R")) "." else "APP", mustWork = TRUE)
 .raiz_crm <- dirname(.ruta_app)
 .url_compartido <- paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
-                          "7aab178c47821fd72b019add63012521c69aeec1")
+                          "435c4733fb11ec5e9b9fd543e0c5f0476bbf71b7")
 # Vista de logística y mercado del pedido, aún sin integrar en main de Compartido (PR 106).
 .compartido_pedido <- "d9b77e42e9754b8555c32e5b14757c152f97d04d"
 .compartido_local <- Sys.getenv("CRM_COMPARTIDO_DIR")
