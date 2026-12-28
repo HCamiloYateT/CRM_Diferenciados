@@ -77,7 +77,6 @@ TableroTareasUI <- function(id) {
   d$Prioridad[d$Prioridad %in% "ALTA"] <- "IMPORTANTE"
   d$Prioridad[!d$Prioridad %in% names(.colores_prioridad_crm)] <- "MEDIA"
   catalogo <- .asesores_catalogo(tablas)
-  d <- d[!.asesor_usuario(d$responsable) %in% catalogo$usuario[!catalogo$vigente], , drop = FALSE]
   indice <- match(d$tarea_id, creacion$tarea_id)
   d$Creador <- creacion$autor[indice]
   d$Creador[is.na(indice)] <- d$responsable[is.na(indice)]

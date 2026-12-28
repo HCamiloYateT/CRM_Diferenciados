@@ -33,123 +33,102 @@
   })
 }
 .GetSystemData <- function(consulta = racafeBD::ConsultaSistema) {
-  tryCatch({
-    `%>%` <- dplyr::`%>%`
-    cons_main <- consulta(
-      "syscafe",
-      paste0(
-        "SELECT (SELECT MedTRM FROM EXPMECAF ",
-        "WHERE MedFec = (SELECT MAX(MedFec) FROM EXPMECAF)) AS TRM"
-      )
+  `%>%` <- dplyr::`%>%`
+  # Cada consulta falla por separado: sin cafesys se conservan la TRM y los precios de SysCafe.
+  intentar <- function(nombre, expresion) {
+    tryCatch(expresion, error = function(e) {
+      warning("Error obteniendo ", nombre, ": ", conditionMessage(e), call. = FALSE)
+      NULL
+    })
+  }
+
+  cons_main <- intentar("la TRM", consulta(
+    "syscafe",
+    paste0(
+      "SELECT (SELECT MedTRM FROM EXPMECAF ",
+      "WHERE MedFec = (SELECT MAX(MedFec) FROM EXPMECAF)) AS TRM"
     )
+  ))
 
-    ny <- consulta(
-      "syscafe",
-      paste0(
-        "WITH Futuros AS (",
-        "SELECT InFuFch AS Fecha, ",
-        "DATEFROMPARTS(CAST(AnoBol AS INT), CAST(MesBolCod AS INT), 1) AS Date, ",
-        "AVG(InFuCieVr) AS InFuCieVr, ",
-        "ROW_NUMBER() OVER (PARTITION BY InFuFch ",
-        "ORDER BY DATEFROMPARTS(CAST(AnoBol AS INT), CAST(MesBolCod AS INT), 1)) AS Posicion ",
-        "FROM INFFUT1 ",
-        "WHERE CiaCod = 10 AND TipCFCod = 'A' ",
-        "AND InFuFch >= (SELECT MAX(InFuFch) FROM INFFUT1 ",
-        "WHERE CiaCod = 10 AND TipCFCod = 'A') ",
-        "AND InFuCieVr > 0 ",
-        "GROUP BY InFuFch, AnoBol, MesBolCod",
-        ") ",
-        "SELECT Fecha, InFuCieVr AS NY ",
-        "FROM Futuros ",
-        "WHERE Posicion = 2"
-      )
+  ny <- intentar("el precio de Nueva York", consulta(
+    "syscafe",
+    paste0(
+      "WITH Futuros AS (",
+      "SELECT InFuFch AS Fecha, ",
+      "DATEFROMPARTS(CAST(AnoBol AS INT), CAST(MesBolCod AS INT), 1) AS Date, ",
+      "AVG(InFuCieVr) AS InFuCieVr, ",
+      "ROW_NUMBER() OVER (PARTITION BY InFuFch ",
+      "ORDER BY DATEFROMPARTS(CAST(AnoBol AS INT), CAST(MesBolCod AS INT), 1)) AS Posicion ",
+      "FROM INFFUT1 ",
+      "WHERE CiaCod = 10 AND TipCFCod = 'A' ",
+      "AND InFuFch >= (SELECT MAX(InFuFch) FROM INFFUT1 ",
+      "WHERE CiaCod = 10 AND TipCFCod = 'A') ",
+      "AND InFuCieVr > 0 ",
+      "GROUP BY InFuFch, AnoBol, MesBolCod",
+      ") ",
+      "SELECT Fecha, InFuCieVr AS NY ",
+      "FROM Futuros ",
+      "WHERE Posicion = 2"
     )
+  ))
 
-    precio_carga_raw <- consulta(
-      "syscafe",
-      paste0(
-        "SELECT h2.HTFec, ",
-        "SUM(CASE WHEN h2.HTComEsp = 'S' THEN 0 ELSE h2.HTKilCom END) AS KilTo, ",
-        "SUM(CASE WHEN h2.HTComEsp = 'S' THEN 0 ELSE ",
-        "((h2.HTPreCom * (f.FactRen / 125.0) - ",
-        "(f.FactRen * ((h.HTPreCon * f.PorCon / 100.0) + ",
-        "(h.HTPrePas * f.PorPas / 100.0) + ",
-        "(h.HTPreRip * f.PorRip / 100.0))) + ",
-        "(f.FactBas * ((h.HTPreCon * f.PorCon / 100.0) + ",
-        "(h.HTPrePas * f.PorPas / 100.0) + ",
-        "(h.HTPreRip * f.PorRip / 100.0)))) * ",
-        "(125.0 / f.FactBas) * h2.HTKilCom) END) AS PreTo ",
-        "FROM EXPHOTR2 h2 ",
-        "LEFT JOIN EXPFACON f ON h2.FactSec = f.FactSec ",
-        "LEFT JOIN EXPHOTRA h ON h2.HTFec = h.HTFec ",
-        "WHERE h2.HTFec = (SELECT MAX(HTFec) FROM EXPHOTR2) ",
-        "GROUP BY h2.HTFec ",
-        "HAVING SUM(CASE WHEN h2.HTComEsp = 'S' THEN 0 ELSE h2.HTKilCom END) > 0"
-      )
+  precio_carga <- intentar("el precio de carga", consulta(
+    "syscafe",
+    paste0(
+      "SELECT h2.HTFec, ",
+      "SUM(CASE WHEN h2.HTComEsp = 'S' THEN 0 ELSE h2.HTKilCom END) AS KilTo, ",
+      "SUM(CASE WHEN h2.HTComEsp = 'S' THEN 0 ELSE ",
+      "((h2.HTPreCom * (f.FactRen / 125.0) - ",
+      "(f.FactRen * ((h.HTPreCon * f.PorCon / 100.0) + ",
+      "(h.HTPrePas * f.PorPas / 100.0) + ",
+      "(h.HTPreRip * f.PorRip / 100.0))) + ",
+      "(f.FactBas * ((h.HTPreCon * f.PorCon / 100.0) + ",
+      "(h.HTPrePas * f.PorPas / 100.0) + ",
+      "(h.HTPreRip * f.PorRip / 100.0)))) * ",
+      "(125.0 / f.FactBas) * h2.HTKilCom) END) AS PreTo ",
+      "FROM EXPHOTR2 h2 ",
+      "LEFT JOIN EXPFACON f ON h2.FactSec = f.FactSec ",
+      "LEFT JOIN EXPHOTRA h ON h2.HTFec = h.HTFec ",
+      "WHERE h2.HTFec = (SELECT MAX(HTFec) FROM EXPHOTR2) ",
+      "GROUP BY h2.HTFec ",
+      "HAVING SUM(CASE WHEN h2.HTComEsp = 'S' THEN 0 ELSE h2.HTKilCom END) > 0"
     )
+  ) %>%
+    dplyr::group_by(Fecha = as.Date(HTFec)) %>%
+    dplyr::summarise(PrecioCarga = mean(PreTo / KilTo, na.rm = TRUE), .groups = "drop"))
 
-    precio_carga <- precio_carga_raw %>%
-      dplyr::group_by(Fecha = as.Date(HTFec)) %>%
-      dplyr::summarise(PrecioCarga = mean(PreTo / KilTo, na.rm = TRUE), .groups = "drop")
-
-    precios_adicionales <- consulta(
-      "syscafe",
-      paste0(
-        "SELECT HTPreRip, HTPrePas, HTPreCon, ",
-        "CASE WHEN HTSigno = '+' THEN HTPtos ELSE -HTPtos END AS Diferencial ",
-        "FROM EXPHOTRA ",
-        "WHERE HTFec = (SELECT MAX(HTFec) FROM EXPHOTR2);"
-      )
+  precios_adicionales <- intentar("los precios adicionales", consulta(
+    "syscafe",
+    paste0(
+      "SELECT HTPreRip, HTPrePas, HTPreCon, ",
+      "CASE WHEN HTSigno = '+' THEN HTPtos ELSE -HTPtos END AS Diferencial ",
+      "FROM EXPHOTRA ",
+      "WHERE HTFec = (SELECT MAX(HTFec) FROM EXPHOTR2);"
     )
+  ))
 
-    compras_arenales <- consulta(
-      "cafesys",
-      paste0(
-        "SELECT r.ResFch, r.TipCaf, r.CalCod, r.TotKls, r.ResVlrNeg, ",
-        "c.CalNom AS Producto ",
-        "FROM RESDIA r ",
-        "LEFT JOIN CALTRN c ON r.TipCaf = c.TipCaf AND r.CalCod = c.CalCod ",
-        "WHERE r.CiaCod = 10 AND r.SucCod = 32 ",
-        "AND r.ResFch >= DATEADD(month, -1, GETDATE()) ",
-        "AND r.TMoDes = 'COMPRAS        '"
-      )
-    ) %>%
-      dplyr::mutate(VlrKilo = ResVlrNeg / TotKls) %>%
-      dplyr::group_by(Producto) %>%
-      dplyr::summarise(VlrKilo = stats::weighted.mean(VlrKilo, TotKls, na.rm = TRUE),
-                       .groups = "drop") %>%
-      tidyr::pivot_wider(names_from = Producto, values_from = VlrKilo)
-
-    list(
-      trm = cons_main$TRM,
-      ny = ny$NY,
-      precio_carga = precio_carga$PrecioCarga,
-      precios_adicionales = precios_adicionales,
-      precios_compras = compras_arenales
+  compras_arenales <- intentar("las compras de Arenales", consulta(
+    "cafesys",
+    paste0(
+      "SELECT r.ResFch, r.TipCaf, r.CalCod, r.TotKls, r.ResVlrNeg, ",
+      "c.CalNom AS Producto ",
+      "FROM RESDIA r ",
+      "LEFT JOIN CALTRN c ON r.TipCaf = c.TipCaf AND r.CalCod = c.CalCod ",
+      "WHERE r.CiaCod = 10 AND r.SucCod = 32 ",
+      "AND r.ResFch >= DATEADD(month, -1, GETDATE()) ",
+      "AND r.TMoDes = 'COMPRAS        '"
     )
-  }, error = function(e) {
-    warning("Error obteniendo datos del sistema: ", e$message)
+  ) %>%
+    dplyr::mutate(VlrKilo = ResVlrNeg / TotKls) %>%
+    dplyr::group_by(Producto) %>%
+    dplyr::summarise(VlrKilo = stats::weighted.mean(VlrKilo, TotKls, na.rm = TRUE),
+                     .groups = "drop") %>%
+    tidyr::pivot_wider(names_from = Producto, values_from = VlrKilo))
 
-    list(
-      trm = NA_real_,
-      ny = NA_real_,
-      precio_carga = NA_real_,
-      precios_adicionales = data.frame(
-        HTPreRip = NA_real_,
-        HTPrePas = NA_real_,
-        HTPreCon = NA_real_,
-        Diferencial = NA_real_
-      ),
-      precios_compras = data.frame(
-        CONSUMO = NA_real_,
-        MOLIDOS = NA_real_,
-        SOLUBLE = NA_real_,
-        RIPIO = NA_real_,
-        ROBUSTA = NA_real_
-      )
-    )
-  })
+  list(trm = cons_main$TRM, ny = ny$NY, precio_carga = precio_carga$PrecioCarga,
+       precios_adicionales = precios_adicionales, precios_compras = compras_arenales)
 }
+
 .ValorColumnaIndicador <- function(datos, columna) {
   if (is.null(datos) || nrow(datos) == 0L || !columna %in% names(datos)) return(NA_real_)
 
@@ -194,7 +173,20 @@
 
 .HoyIndicadores <- function() as.Date(Sys.time(), tz = "America/Bogota")
 
-.LeerHistoricoIndicadores <- function() racafeBD::CargarDatos("CRMINDICADORES")
+# Las sesiones de un mismo proceso comparten la última lectura mientras siga vigente.
+.indicadores_compartidos <- new.env(parent = emptyenv())
+
+.CompartirIndicadores <- function(clave, leer, refrescar = FALSE, vigencia = function(datos) 600) {
+  guardado <- .indicadores_compartidos[[clave]]
+  if (!refrescar && !is.null(guardado) && Sys.time() < guardado$vence) return(guardado$datos)
+  datos <- leer
+  .indicadores_compartidos[[clave]] <- list(datos = datos, vence = Sys.time() + vigencia(datos))
+  datos
+}
+
+.LeerHistoricoIndicadores <- function() {
+  .CompartirIndicadores("historico", racafeBD::CargarDatos("CRMINDICADORES"))
+}
 
 .CargarHistoricoIndicadores <- function(fecha, historico = .LeerHistoricoIndicadores()) {
   if (!is.data.frame(historico) || !"FechaActualizacion" %in% names(historico)) {

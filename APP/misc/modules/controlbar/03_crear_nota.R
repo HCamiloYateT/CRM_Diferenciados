@@ -121,9 +121,8 @@ CrearNotasUI <- function(id, en_modal = FALSE) {
 }
 
 .enviar_asignacion_nota <- function(campos, creador, responsable, catalogo) {
-  correo <- catalogo$correo[match(responsable, catalogo$usuario)]
-  para <- if (is.na(correo)) .asesor_correo(responsable) else correo
-  if (!grepl("^[a-z0-9._%+-]+@racafe[.]com$", para)) stop("El responsable no tiene un correo válido.")
+  para <- catalogo$correo[match(responsable, catalogo$usuario)]
+  if (!.asesor_correo_valido(para)) stop("El responsable no tiene un correo válido.")
   tarea <- identical(campos$tipo, "SEGUIMIENTO")
   asignado <- .asesor_nombre(responsable, catalogo)
   descripcion <- .gestion_texto(campos$resultado)
@@ -185,13 +184,8 @@ CrearNotas <- function(id, publicaciones, raiz, al_guardar, usuario = NULL, abri
     })
 
     responsables <- reactive({
-      tablas <- publicaciones()$crm$tablas
-      d <- .asesores_catalogo(tablas)
-      orden <- .gestion_filas(tablas, "asesores_orden")
-      actual <- .asesor_usuario(identidad$usuario)
-      claves <- d$usuario[d$vigente]
-      claves <- unique(c(claves, setdiff(actual, c(d$usuario, orden$usuario[orden$eliminado]))))
-      stats::setNames(claves, .asesor_nombre(claves, d))
+      d <- .asesores_catalogo(publicaciones()$crm$tablas, solo_activos = TRUE)
+      stats::setNames(d$usuario, .asesor_nombre(d$usuario, d))
     })
     output$asignacion <- renderUI({
       opciones <- responsables()

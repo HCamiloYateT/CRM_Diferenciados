@@ -12,18 +12,23 @@ ProductosUI <- function(id) {
   ns <- shiny::NS(id)
   panel <- function(titulo, contenido) shiny::tabPanel(titulo, div(class = "crm-panel", contenido))
   shiny::div(class = "crm-vista", shiny::h1("Productos"),
-             shiny::div(class = "crm-indicadores-filtros",
-                        shiny::selectInput(ns("dimension"), "Dimensión",
-                                           c("Código de producto (procod)" = "producto", "Marca comercial" = "marca", "Nombre comercial" = "nombre")),
-                        shiny::dateRangeInput(ns("periodo"), "Período", start = .HoyProductos() - 365,
-                                              end = .HoyProductos(), format = "dd/mm/yyyy", language = "es"),
+             racafeForms::racafeFormRow(columns = 3,
+                        racafeForms::racafeInputSelect(ns("dimension"), "Dimensión",
+                                                       c("Código de producto (procod)" = "producto",
+                                                         "Marca comercial" = "marca", "Nombre comercial" = "nombre"),
+                                                       empty = FALSE, search = FALSE, uppercase = FALSE),
+                        racafeForms::racafeInputDateRange(ns("periodo"), "Período", start = .HoyProductos() - 365,
+                                                          end = .HoyProductos()),
                         shiny::uiOutput(ns("filtro_comercial")),
-                        shiny::numericInput(ns("top"), "Elementos del ranking", 10, min = 1, max = 50),
-                        shiny::selectInput(ns("medida"), "Medida",
-                                           c("Sacos pedidos" = "Sacos", "Sacos embarcados" = "Embarcado",
-                                             "Clientes" = "Clientes", "Pedidos" = "Pedidos",
-                                             "Frecuencia" = "Frecuencia", "Lotes" = "Lotes",
-                                             "Margen total ($COP)" = "MargenCOP", "MNFCC ($COP/kg)" = "MNFCC"))),
+                        racafeForms::racafeInputNumeric(ns("top"), "Elementos del ranking", 10, format = "integer",
+                                                        min = 1, max = 50),
+                        racafeForms::racafeInputSelect(ns("medida"), "Medida",
+                                                       c("Sacos pedidos" = "Sacos", "Sacos embarcados" = "Embarcado",
+                                                         "Clientes" = "Clientes", "Pedidos" = "Pedidos",
+                                                         "Frecuencia" = "Frecuencia", "Lotes" = "Lotes",
+                                                         "Margen total ($COP)" = "MargenCOP",
+                                                         "MNFCC ($COP/kg)" = "MNFCC"),
+                                                       empty = FALSE, search = FALSE, uppercase = FALSE)),
              shiny::uiOutput(ns("estado")),
              bs4Dash::tabsetPanel(
                panel("Tablero de ejecución", shiny::tagList(shiny::uiOutput(ns("kpis")), shiny::h2("Ranking y Pareto"),
@@ -33,15 +38,21 @@ ProductosUI <- function(id) {
                      shiny::h2("Crecimiento entre mitades del período"), .tabla_ui(ns("crecimiento")))),
                panel("Market Basket", shiny::tagList(
                  div(class = "crm-form-grid",
-                     shiny::selectInput(ns("cesta"), "Unidad de cesta", c("Pedido" = "pedido",
-                       "Cliente y mes" = "mes", "Cliente y período" = "periodo")),
-                     shiny::numericInput(ns("soporte"), "Soporte mínimo", .03, min = 0, max = 1, step = .01),
-                     shiny::numericInput(ns("confianza"), "Confianza mínima", .5, min = 0, max = 1, step = .05),
-                     shiny::numericInput(ns("lift"), "Lift mínimo", 1, min = 0, step = .1),
-                     shiny::numericInput(ns("minimo"), "Cestas mínimas con el conjunto", 3, min = 1, step = 1),
-                     shiny::numericInput(ns("longitud"), "Longitud máxima", 3, min = 2, max = 5, step = 1),
-                     shiny::checkboxInput(ns("temporal"), "Validación temporal (pedido o cliente–mes)"),
-                     shiny::checkboxInput(ns("estadistica"), "Fisher con ajuste BH", TRUE)),
+                     racafeForms::racafeInputSelect(ns("cesta"), "Unidad de cesta",
+                                                    c("Pedido" = "pedido", "Cliente y mes" = "mes",
+                                                      "Cliente y período" = "periodo"),
+                                                    empty = FALSE, search = FALSE, uppercase = FALSE),
+                     racafeForms::racafeInputNumeric(ns("soporte"), "Soporte mínimo", .03, decimals = 3,
+                                                     min = 0, max = 1),
+                     racafeForms::racafeInputNumeric(ns("confianza"), "Confianza mínima", .5, decimals = 3,
+                                                     min = 0, max = 1),
+                     racafeForms::racafeInputNumeric(ns("lift"), "Lift mínimo", 1, decimals = 2, min = 0),
+                     racafeForms::racafeInputNumeric(ns("minimo"), "Cestas mínimas con el conjunto", 3,
+                                                     format = "integer", min = 1),
+                     racafeForms::racafeInputNumeric(ns("longitud"), "Longitud máxima", 3, format = "integer",
+                                                     min = 2, max = 5),
+                     racafeForms::racafeInputSwitch(ns("temporal"), "Validación temporal (pedido o cliente–mes)"),
+                     racafeForms::racafeInputSwitch(ns("estadistica"), "Fisher con ajuste BH", TRUE)),
                  .boton(ns("calcular"), "Calcular Market Basket", "calculator"), shiny::uiOutput(ns("evidencia")),
                  shiny::h2("Reglas de asociación"), .tabla_ui(ns("reglas")),
                  bs4Dash::tabsetPanel(panel("Ítems", .tabla_ui(ns("items"))),
@@ -62,12 +73,13 @@ ProductosUI <- function(id) {
                      shiny::h2("Catálogo por código de origen"), .tabla_ui(ns("catalogo")),
                      .nota("Las dimensiones se pueden consultar por código de producto, marca o nombre comercial.")))
              ),
-             div(class = "crm-panel", shiny::selectInput(ns("descarga_tipo"), "Resultado para descargar",
+             div(class = "crm-panel", racafeForms::racafeInputSelect(ns("descarga_tipo"), "Resultado para descargar",
                  c("Ranking" = "ranking", "Evolución" = "evolucion", "Países" = "paises",
                    "Relaciones" = "relaciones", "Compradores" = "compradores", "Penetración" = "penetracion",
                    "Crecimiento" = "crecimiento", "Operaciones" = "traza", "Calidad" = "calidad",
                    "Reglas" = "reglas", "Ítems" = "items", "Conjuntos" = "conjuntos",
-                   "Combinaciones" = "pares", "Tamaños" = "tamanos", "Recomendaciones" = "recomendaciones")),
+                   "Combinaciones" = "pares", "Tamaños" = "tamanos", "Recomendaciones" = "recomendaciones"),
+                 empty = FALSE, uppercase = FALSE),
                  shiny::uiOutput(ns("descarga_ui"))))
 }
 
@@ -402,12 +414,14 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
       d <- usar()
       opciones <- sort(unique(d$comercial[!is.na(d$comercial)]))
       if (!length(opciones)) return(.nota("Comercial: pendiente de asignación verificable.", "muted"))
-      shiny::selectInput(session$ns("comercial"), "Comercial", opciones, multiple = TRUE)
+      racafeForms::racafeInputSelect("comercial", "Comercial", opciones, multiple = TRUE, empty_label = "Todos",
+                                     uppercase = FALSE, ns = session$ns)
     })
     output$seleccionar_item <- shiny::renderUI({
       c <- catalogo()
       opciones <- stats::setNames(c$item, paste(c$CiaCod, c$codigo, c$nombre, sep = " · "))
-      shiny::selectizeInput(session$ns("item"), "Consultar compradores", c("Seleccione…" = "", opciones))
+      racafeForms::racafeInputSelect("item", "Consultar compradores", opciones, empty_label = "Seleccione…",
+                                     uppercase = FALSE, ns = session$ns)
     })
     shiny::observeEvent(publicaciones()$operacional, {
       clientes <- .tabla_fuente(publicaciones(), "clientes")
@@ -417,7 +431,8 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
       r <- recomendaciones()
       if (is.null(r) || !nrow(r)) return(NULL)
       if (!.prod_autorizado(session$user)) return(.nota("La aceptación requiere un usuario autorizado.", "muted"))
-      shiny::tagList(shiny::selectInput(session$ns("sugerida"), "Ítem sugerido", r$sugerido),
+      shiny::tagList(racafeForms::racafeInputSelect("sugerida", "Ítem sugerido", r$sugerido, empty = FALSE,
+                                                    uppercase = FALSE, ns = session$ns),
                      .boton(session$ns("aceptar"), "Revisar y aceptar", "check"))
     })
     shiny::observeEvent(input$aceptar, {
@@ -426,11 +441,14 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
       fila <- r[which(r$sugerido == input$sugerida), , drop = FALSE]
       shiny::req(nrow(fila) == 1L)
       pendiente(list(fila = fila, analisis = vigente()))
-      shiny::showModal(shiny::modalDialog(title = "Aceptar oportunidad de cross-selling",
+      shiny::showModal(racafeForms::racafeModalDetail(title = "Aceptar oportunidad de cross-selling",
+        size = "subventana3",
         shiny::tags$p(paste("PerCod", fila$PerCod, "· Ítem", fila$sugerido, "· Responsable", session$user)),
-        shiny::textInput(session$ns("motivo"), "Motivo de aceptación"),
-        footer = shiny::tagList(shiny::modalButton("Cancelar"),
-                                 .boton(session$ns("confirmar"), "Confirmar aceptación", "check"))))
+        racafeForms::racafeInputText("motivo", "Motivo de aceptación", required = TRUE, ns = session$ns),
+        footer = racafeForms::racafeModalFooter(
+          shiny::modalButton("Cancelar"),
+          racafeForms::racafeButton("confirmar", "Confirmar aceptación", icon = "check", ns = session$ns)
+        )))
     })
     shiny::observeEvent(input$confirmar, {
       solicitud <- pendiente()
@@ -442,13 +460,17 @@ ProductosServer <- function(id, publicaciones, filtros, raiz, al_aceptar) {
         pendiente(NULL)
         shiny::removeModal()
         al_aceptar()
-        shiny::showNotification("Oportunidad registrada en Gestión Comercial.", type = "message")
-      }, error = function(e) shiny::showNotification(conditionMessage(e), type = "error"))
+        racafeForms::racafeNotify(session, "Oportunidad registrada en Gestión Comercial.", type = "success")
+      }, error = function(e) {
+        racafeForms::racafeNotify(session, "No se pudo registrar la oportunidad", conditionMessage(e), type = "error")
+      })
     })
     output$descarga_ui <- shiny::renderUI({
       shiny::req(input$descarga_tipo %in% names(salidas))
       datos <- salidas[[input$descarga_tipo]]()
-      if (!is.null(datos) && nrow(datos)) shiny::downloadButton(session$ns("descarga"), "Descargar CSV")
+      if (!is.null(datos) && nrow(datos)) {
+        racafeForms::racafeButtonDownload("descarga", "Descargar CSV", size = "xs", ns = session$ns)
+      }
     })
     output$descarga <- shiny::downloadHandler(
       filename = function() paste0("productos-", input$dimension, "-", input$descarga_tipo, ".csv"),

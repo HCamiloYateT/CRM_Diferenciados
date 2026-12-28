@@ -77,7 +77,9 @@
       c(pedidos = contar(operacion$pedidos),
         sacos = if (!is.null(operacion$pedidos)) .dp_suma(operacion$pedidos$sacos) else NA_real_,
         presupuesto_sacos = cumplimiento(),
-        oportunidades = if (is.null(oportunidades)) NA_integer_ else sum(oportunidades$estado == "ABIERTA", na.rm = TRUE),
+        # Una venta cruzada aceptada nace PENDIENTE y la vista de Oportunidades la presenta como ABIERTA.
+        oportunidades = if (is.null(oportunidades)) NA_integer_ else
+          sum(oportunidades$estado %in% c("ABIERTA", "PENDIENTE")),
         tareas = if (is.null(tablas)) NA_integer_ else sum(pendientes$Tipo == "list", na.rm = TRUE),
         contactos = contar(tabla("contactos")),
         leads = if (!"etapa" %in% names(empresas)) NA_integer_ else sum(empresas$etapa == "LEAD", na.rm = TRUE),

@@ -38,7 +38,7 @@
   shiny::div(class = "crm-tabla table-responsive",
              html$table(class = "table table-sm",
                         if (encabezado) html$thead(html$tr(lapply(names(datos), function(nombre) {
-                          html$th(style = "border-bottom:1px solid #495057;", nombre)
+                          html$th(style = "border-bottom:1px solid var(--color-gray-920);", nombre)
                         }))),
                         html$tbody(lapply(seq_len(nrow(datos)), function(i) {
                           html$tr(lapply(seq_len(ncol(datos)), function(j) {
