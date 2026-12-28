@@ -1,21 +1,9 @@
-# Geografía, cohortes y pedido ----
+# Banderas y cohortes ----
 
 .bandera_pais <- function(iso) {
   if (length(iso) != 1L || is.na(iso) || !grepl("^[A-Z]{2}$", iso)) return(NULL)
   tags$img(src = paste0(.url_banderas, "/", tolower(iso), ".svg"), alt = "",
            width = 24, height = 18, loading = "lazy")
-}
-
-.destinos_operacion <- function(lineas, pedidos) {
-  if (is.null(lineas) || is.null(pedidos) || !"ISO2Dtn" %in% names(lineas)) return(NULL)
-  d <- lineas[!is.na(lineas$ISO2Dtn) & grepl("^[A-Z]{2}$", lineas$ISO2Dtn), , drop = FALSE]
-  filas <- lapply(split(d, d$ISO2Dtn), function(x) {
-    ids <- unique(x$pedido_id)
-    data.frame(iso2 = x$ISO2Dtn[1L], pedidos = length(ids),
-               clientes = length(unique(pedidos$PerCod[match(ids, pedidos$pedido_id)])),
-               sacos = .dp_suma(x$sacos))
-  })
-  do.call(rbind, filas)
 }
 
 .cohortes_operacion <- function(primeros, pedidos) {

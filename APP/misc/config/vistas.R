@@ -11,12 +11,6 @@
                            "Negocios esperados por cliente, medidos contra los pedidos registrados."),
     notas = .vista("Notas y tareas", "tareas")
   ),
-  "Consultas individuales" = list(
-    consulta_cliente = .vista("Clientes", "clientes"),
-    consulta_pedido = .vista("Pedido", "pedidos"),
-    consulta_producto = .vista("Marca o nombre comercial", "lineas_pedido"),
-    consulta_pais = .vista("País", "lineas_pedido")
-  ),
   "Prospección" = list(
     kanban = .vista("Kanban", "empresas"), contactos = .vista("Contactos", "contactos"),
     prospectos = .vista("Prospectos", "empresas"), leads = .vista("Leads", "empresas"),
@@ -32,19 +26,6 @@
       "cohortes")
   ),
   "Muestras" = list(muestras = .vista("Muestras", "muestras")),
-  "Clientes" = list(
-    directorio = .vista("Directorio comercial", "clientes_comerciales"),
-    individual = .vista("Consulta individual", "clientes_comerciales"),
-    segmentacion = .vista("Segmentación", "tiers", "La consulta se realiza por cuenta individual.")
-  ),
-  "Pedidos y embarques" = list(
-    pedidos = .vista("Pedidos", "pedidos", "Volumen y valor derivados de líneas elegibles.", "pedidos"),
-    detalle = .vista("Detalle de pedidos", "lineas_pedido"),
-    compromisos = .vista("Compromisos de embarque", "referencias_embarque",
-      "Referencias candidatas de cabecera y línea. Su precedencia y cantidades comprometidas requieren validación."),
-    ejecucion = .vista("Ejecución y cumplimiento", "embarques",
-                       "El cumplimiento se calcula a partir del embarque efectivo conciliado con el compromiso.")
-  ),
   "Rentabilidad" = list(
     margenes = .vista("Márgenes", "margenes", "Margen anticipado y MNFCC se presentan en sus unidades respectivas."),
     margen_cliente = .vista("Rentabilidad por cliente", "margenes"),
@@ -53,11 +34,15 @@
                        "Líneas identificadas por marca y nombre comercial.")
   ),
   "Potencial" = list(potencial = .vista("Potencial y penetración", "potencial")),
-  "Mercados internacionales" = list(
-    panorama = .vista("Panorama geográfico", "paises", "El mapa requiere equivalencias ISO verificadas."),
-    paises = .vista("Países", "lineas_pedido", "País de destino y de origen según sus códigos fuente.", "destino"),
-    evolucion = .vista("Evolución por mercado", "lineas_pedido",
-                       "Pedidos distintos por mes de creación y código de destino.", "evolucion")
+  "Consultas individuales" = list(
+    consulta_pedido = .vista("Consulta por pedido", "pedidos"),
+    consulta_cliente = .vista("Consulta por cliente", "clientes_comerciales")
+  ),
+  "Consultas históricas" = list(
+    historico_producto = .vista("Producto", "lineas_pedido"),
+    historico_pais = .vista("País de destino", "lineas_pedido"),
+    historico_cliente = .vista("Cliente", "lineas_pedido"),
+    historico_creador = .vista("Usuario creador", "lineas_pedido")
   ),
   "Administración" = list(
     catalogos = .vista("Catálogos", "unidades"), usuarios = .vista("Usuarios y comerciales", "responsables"),
@@ -71,10 +56,10 @@
 .vistas <- do.call(c, unname(.grupos))
 .grupos_navegacion <- setdiff(names(.grupos), c("Rentabilidad", "Potencial"))
 .consultas_comerciales <- names(.grupos[["Consultas individuales"]])
-.vistas_navegacion <- setdiff(names(do.call(c, unname(.grupos[.grupos_navegacion]))),
-                              c("detalle", "compromisos", "ejecucion"))
-.iconos <- c("clipboard-list", "briefcase", "magnifying-glass", "filter", "chart-gantt", "flask", "users", "ship",
-             "chart-line", "calculator", "globe", "gear")
+.consultas_historicas <- names(.grupos[["Consultas históricas"]])
+.vistas_navegacion <- names(do.call(c, unname(.grupos[.grupos_navegacion])))
+.iconos <- c("clipboard-list", "briefcase", "filter", "chart-gantt", "flask", "chart-line", "calculator",
+             "magnifying-glass", "clock-rotate-left", "gear")
 
 .fuente <- function(dominio, clave, campos = clave, pendiente = "Pendiente de fuente") {
   list(dominio = dominio, clave = clave, campos = campos, pendiente = pendiente)
@@ -120,7 +105,7 @@
   auditoria = .fuente("crm", "evento_id")
 )
 
-.ficha <- c("Identificación" = "clientes_comerciales", "Contactos" = "contactos",
+.ficha <- c("Contactos" = "contactos",
             "Historial comercial" = "primer_pedido_cliente", "Pedidos" = "pedidos", "Embarques" = "embarques",
             "Productos" = "hechos_productos", "Volumen histórico" = "volumen_cliente",
             "Muestras" = "muestras", "Oportunidades" = "oportunidades", "Ofertas" = "ofertas",
@@ -135,18 +120,12 @@
   conversiones = c("Duración desde captación y origen" = "empresas", "Conversión por comercial" = "responsables"),
   muestras = c("Envíos" = "remisiones", "Evaluaciones" = "evaluaciones"),
   seguimiento = c("Historial de envío" = "remisiones", "Resultados" = "evaluaciones"),
-  directorio = c("Responsable" = "responsables", "Tier" = "tiers", "Presupuesto" = "presupuesto"),
   cohortes = c("Parámetros de retención y reactivación" = "parametros"),
-  detalle = c("Trazabilidad por lote" = "lotes"),
-  ejecucion = c("Compromisos conciliables" = "referencias_embarque"),
   margen_cliente = c("Identidad comercial" = "clientes"),
   margen_pais = c("Homologación ISO" = "paises"),
   atributos = c("Homologación de productos" = "productos"),
   cumplimiento = c("Embarques efectivos" = "embarques"),
-  potencial = c("Producto homologado" = "productos"),
-  panorama = c("Clientes por país" = "clientes", "Destinos operacionales" = "lineas_pedido",
-               "Margen por país" = "margenes"),
-  paises = c("Equivalencias ISO" = "paises")
+  potencial = c("Producto homologado" = "productos")
 )
 
 .acciones_pendientes <- list(

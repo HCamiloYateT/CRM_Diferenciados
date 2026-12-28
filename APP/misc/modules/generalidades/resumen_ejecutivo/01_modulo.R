@@ -6,8 +6,10 @@
 
 .resumen_secciones <- list(
   "Generalidades" = list(icono = "clipboard-list", cajas = list(
-    pedidos = .resumen_caja("Pedidos creados", "file-circle-check", "Pedidos creados en el período.", "pedidos"),
-    sacos = .resumen_caja("Sacos pedidos", "weight-hanging", "Volumen de los pedidos del período.", "pedidos")
+    pedidos = .resumen_caja("Pedidos creados", "file-circle-check", "Pedidos creados en el período.",
+                            "historico_cliente"),
+    sacos = .resumen_caja("Sacos pedidos", "weight-hanging", "Volumen de los pedidos del período.",
+                          "historico_producto")
   )),
   "Gestión comercial" = list(icono = "briefcase", cajas = list(
     presupuesto_sacos = .resumen_caja("Cumplimiento de sacos", "weight-hanging",

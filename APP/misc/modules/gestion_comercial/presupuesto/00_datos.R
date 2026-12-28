@@ -169,6 +169,22 @@
   d
 }
 
+# Fecha de corte de la publicación, sin pasar de hoy.
+.presupuesto_corte <- function(pub) {
+  corte <- .dp_fecha(as.character(pub$operacional$manifiesto$procedencia$corte))
+  if (length(corte) == 1L && !is.na(corte)) min(corte, .HoyProductos()) else .HoyProductos()
+}
+
+# Pedidos vigentes y cierres del PyG vinculados a sus líneas, para un universo ya filtrado.
+.presupuesto_base <- function(pub, operativo) {
+  corte <- .presupuesto_corte(pub)
+  contratos <- .presupuesto_contratos(operativo, corte, pub$operacional$tablas)
+  financiero <- .presupuesto_pyg(.margenes_filtrados(pub, operativo$pedidos), contratos,
+                                 .tabla_fuente(pub, "lineas_pedido"), .tabla_fuente(pub, "facturas_exterior_lotes"),
+                                 .tabla_fuente(pub, "lotes"), corte)
+  list(contratos = contratos, financiero = financiero, corte = corte)
+}
+
 .presupuesto_convertible <- function(d) {
   is.finite(d$sacos_cierre) & d$sacos_cierre > 0 & is.finite(d$tasa_factura) &
     d$tasa_factura > 0 & is.finite(d$MNFCC)

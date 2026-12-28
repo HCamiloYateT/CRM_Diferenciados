@@ -277,10 +277,7 @@
 .PresupuestoCeroServer <- function(id, publicaciones, filtros) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
-    corte <- reactive({
-      d <- .dp_fecha(as.character(publicaciones()$operacional$manifiesto$procedencia$corte))
-      if (length(d) && !is.na(d[1L])) min(d[1L], .HoyProductos()) else .HoyProductos()
-    })
+    corte <- reactive(.presupuesto_corte(publicaciones()))
     output$estado <- renderUI({
       fuentes <- c("pedidos", "lineas_pedido")
       estados <- vapply(fuentes, function(fuente) .estado_fuente(publicaciones(), fuente), character(1))

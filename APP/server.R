@@ -87,28 +87,23 @@ server <- function(input, output, session) {
   CrearNotas("CrearNotaModal", publicaciones, .raiz_crm, refrescar_gestion, usuario = usuario,
              abrir = reactive(input[["notas-crear"]]))
   TableroTareas("notas", publicaciones, .raiz_crm, refrescar_gestion, editar_nota)
-  segmentos_clientes <- reactive(.comercial_segmentos(publicaciones()))
-  .ConsultasComercialesServer("consultas_individuales", publicaciones, operativo, segmentos_clientes)
-  .SegmentacionComercialServer("segmentacion", operativo, segmentos_clientes)
   OportunidadesServer("oportunidades", publicaciones, operativo, capturar_oportunidad, capturar)
   for (id in intersect(.vistas_navegacion, setdiff(names(.gestion_vistas), "muestras"))) {
     GestionServer(id, publicaciones, operativo, capturar)
   }
 
-  ### Productos ----
-  ProductosServer("analisis_productos", publicaciones, filtros, .raiz_crm, function() {
-    refrescar_gestion()
-    updatebs4TabItems(session, "navegacion", selected = "oportunidades")
+  ### Consultas ----
+  .ConsultasComercialesServer("consultas_individuales", publicaciones, operativo, filtros, abrir_accion)
+  base_historica <- reactive(.historico_base(publicaciones(), operativo()))
+  for (id in .consultas_historicas) local({
+    vista <- id
+    HistoricasServer(vista, base_historica, reactive(identical(input$navegacion, vista)))
   })
 
-  ### Operación y consultas ----
+  ### Cohortes, prospección y administración ----
   .AsesoresServer("catalogos", publicaciones, .raiz_crm, refrescar_gestion)
-  for (id in intersect(.vistas_navegacion, names(.operacion_vistas))) {
-    OperacionServer(id, publicaciones, operativo, filtros)
-  }
-  consultas <- setdiff(.vistas_navegacion, c("resumen", "notas", "oportunidades", .consultas_comerciales, "muestras",
-                                             "segmentacion", names(.operacion_vistas), names(.gestion_vistas)))
-  for (id in consultas) {
-    VistaServer(id, .vistas[[id]], publicaciones, operativo, filtros, abrir_accion, cargando, navegar)
-  }
+  CohortesServer("cohortes", publicaciones, operativo, filtros)
+  consultas <- setdiff(.vistas_navegacion, c("resumen", "notas", "oportunidades", .consultas_comerciales,
+                                             .consultas_historicas, "muestras", "cohortes", names(.gestion_vistas)))
+  for (id in consultas) VistaServer(id, .vistas[[id]], publicaciones, operativo, filtros, abrir_accion, cargando)
 }

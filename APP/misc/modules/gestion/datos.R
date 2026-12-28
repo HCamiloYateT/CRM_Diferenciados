@@ -11,6 +11,18 @@
   "Cliente cambió de proveedor habitual", "Falta de respuesta del cliente", "Error en el registro de la oportunidad",
   "Otra")
 
+# Tabla base de oportunidades; varias columnas vienen de las sugerencias de venta cruzada ya aceptadas.
+.gestion_contrato_oportunidad <- function() {
+  prototipo <- data.frame(oportunidad_id = character(), PerCod = character(), tipo = character(),
+                          dimension = character(), item = character(), antecedente = character(),
+                          soporte = numeric(), confianza = numeric(), lift = numeric(), evidencia = integer(),
+                          cestas_modelo = integer(), desde = as.Date(character()), hasta = as.Date(character()),
+                          calculado = as.POSIXct(character()), lift_validacion = numeric(), q_valor = numeric(),
+                          usuario = character(), aceptada_en = as.POSIXct(character()), responsable = character(),
+                          estado = character())
+  list(version = "v1", clave = "oportunidad_id", prototipo = prototipo)
+}
+
 # Contratos de las tablas de gestión: clave, tipos, campos requeridos y referencias.
 .gestion_contratos <- function() {
   ref <- function(tabla, columna) list(tabla = tabla, columnas = columna)
@@ -25,7 +37,7 @@
                         requeridos = c("nombre", "correo", "vigente")),
     asesores_orden = contrato("usuario", data.frame(usuario = ch, orden = integer(), eliminado = logical()),
                               requeridos = "eliminado"),
-    oportunidades = .prod_contrato_oportunidad(),
+    oportunidades = .gestion_contrato_oportunidad(),
     oportunidad_detalle = contrato("oportunidad_id",
       data.frame(oportunidad_id = ch, PerCod = ch, asunto = ch, producto = ch, sacos = numeric(),
                  embarque_estimado = fecha, pedido_id = ch, motivo = ch),
@@ -206,7 +218,8 @@
 }
 
 .gestion_autorizada <- function(usuario, grupos = character()) {
-  .crm_es_admin(usuario, grupos) || .prod_autorizado(usuario, Sys.getenv("CRM_GESTION_USUARIOS"))
+  permitidos <- trimws(strsplit(Sys.getenv("CRM_GESTION_USUARIOS"), ",", fixed = TRUE)[[1L]])
+  .crm_es_admin(usuario, grupos) || (.crm_usuario_autenticado(usuario) && usuario %in% permitidos)
 }
 
 # Avisa y devuelve TRUE cuando la cuenta de la sesión no puede registrar gestión.
@@ -362,27 +375,4 @@
     t[[tabla]] <- .gestion_upsert(t[[tabla]], fila, llave)
     t
   }, usuario, motivo, id)
-}
-
-# Comparación descriptiva de períodos consecutivos ----
-
-.gestion_caidas <- function(pedidos, corte, cobertura = FALSE) {
-  if (is.null(pedidos) || length(corte) != 1L) return(NULL)
-  if (!nrow(pedidos)) return(data.frame())
-  corte <- as.Date(corte)
-  reciente <- corte - 89
-  anterior <- corte - 179
-  if (!cobertura && !any(pedidos$fecha_creacion <= anterior, na.rm = TRUE)) return(NULL)
-  base <- pedidos[which(pedidos$fecha_creacion >= anterior & pedidos$fecha_creacion <= corte), , drop = FALSE]
-  grupos <- split(base, base$PerCod)
-  filas <- lapply(grupos, function(x) {
-    previo <- .dp_suma(x$sacos[x$fecha_creacion < reciente])
-    actual <- .dp_suma(x$sacos[x$fecha_creacion >= reciente])
-    if (!is.finite(previo) || !is.finite(actual) || previo <= 0 || actual >= previo) return(NULL)
-    data.frame(PerCod = x$PerCod[1L], SacosPrevios = previo, SacosRecientes = actual,
-               Diferencia = actual - previo, VariacionPct = 100 * (actual - previo) / previo)
-  })
-  salida <- do.call(rbind, filas)
-  if (is.null(salida)) return(data.frame())
-  salida[order(salida$Diferencia), , drop = FALSE]
 }
