@@ -2,7 +2,7 @@
 
 .sidebar_crm <- function() {
   iconos_vista <- c(
-    resumen = "gauge-high", oportunidades = "bullseye", negociaciones = "file-signature", notas = "list-check",
+    resumen = "gauge-high", oportunidades = "bullseye", notas = "list-check",
     consulta_cliente = "user", consulta_pedido = "receipt", consulta_producto = "mug-hot",
     consulta_pais = "location-dot", kanban = "table-columns", contactos = "address-book", prospectos = "handshake",
     leads = "user-plus", prospectos_clientes = "users", descartados = "ban", conversiones = "right-left",
