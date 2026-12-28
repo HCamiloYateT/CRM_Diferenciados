@@ -16,8 +16,8 @@
   unitario = c("Sacos cerrados", "Tasa ponderada ($COP/USD)", "Presupuesto (US¢/lb)", "Margen (US¢/lb)"))
 
 # Fondo de cada grupo de columnas. Los acumulados usan un tono más intenso del mismo color.
-.presupuesto_colores_tabla <- c(anterior = "#F1F3F5", sacos_mes = "#FBDDDA", sacos_acum = "#F5BDB8",
-                                margen_mes = "#D3D8DD", margen_acum = "#B9C0C7", unitario = "#F6EAD2")
+.presupuesto_colores_tabla <- c(anterior = "#F8F9FA", sacos_mes = "#FDF1F0", sacos_acum = "#FAE3E1",
+                                margen_mes = "#EBEEF0", margen_acum = "#DDE1E5", unitario = "#FBF6EB")
 .presupuesto_grupos_tabla <- c(anterior = "Año anterior", sacos_mes = "Sacos del mes",
                                sacos_acum = "Sacos acumulados", margen_mes = "MNFCC del mes",
                                margen_acum = "MNFCC acumulado", unitario = "Margen US¢/lb")
@@ -42,12 +42,6 @@
                            gt::cells_body(columns = tidyselect::all_of(columna), rows = which(colores == color)))
   }
   tabla
-}
-
-# Convenciones del semáforo, comunes a las dos pestañas.
-.presupuesto_convencion_cumplimiento <- function() {
-  .nota_pie_crm(c("100 % o más", "Entre 70 % y 99,9 %", "Menos de 70 % y cifras negativas"), title = "Cumplimiento",
-                variant = "footnote", inline = TRUE, swatches = unname(.presupuesto_semaforo))
 }
 
 .presupuesto_ayuda <- paste0(
@@ -159,15 +153,9 @@
                    div(class = "d-flex justify-content-between",
                        .subtitulo(.presupuesto_medidas[[clave]], tags$h3),
                        if (!.presupuesto_vancouver()) descarga(paste0("excel_", clave))),
-                   div(class = "row",
-                       div(class = "col-12 col-xl-8", tabla(clave)),
-                       div(class = "col-12 col-xl-4",
-                           div(style = "height:300px;overflow:hidden;", grafica(paste0("arbol_", clave), "300px")))),
+                   tabla(clave),
                    if (!.presupuesto_vancouver()) uiOutput(ns(paste0("detalle_", clave))))
     }),
-    .presupuesto_convencion_cumplimiento(),
-    .nota_pie_crm(paste("En los mapas, el área indica el tamaño y el tono más oscuro, el valor más alto.",
-                        "El rojo indica un valor negativo. En margen, el área son los sacos."), variant = "footnote"),
     .titulo_seccion("Comparación gráfica", metodologia = .presupuesto_metodologia("graficas")),
     div(class = "col-12 col-md-4 px-0",
         racafeForms::racafeInputSelect(ns("medida_dimension"), "Medida", setNames(names(medidas), medidas),
@@ -501,9 +489,8 @@
     output$convenciones <- renderUI({
       grupos <- .presupuesto_grupos_tabla
       if (!isTRUE(input$tabla_acumulados)) grupos <- grupos[!grepl("_acum$", names(grupos))]
-      tagList(.nota_pie_crm(unname(grupos), title = "Columnas", variant = "footnote", inline = TRUE,
-                            swatches = unname(.presupuesto_colores_tabla[names(grupos)])),
-              .presupuesto_convencion_cumplimiento())
+      .nota_pie_crm(unname(grupos), title = "Columnas", variant = "footnote", inline = TRUE,
+                    swatches = unname(.presupuesto_colores_tabla[names(grupos)]))
     })
     tabla_visible <- reactive({
       .presupuesto_tabla_principal(seguimiento(), anio(), isTRUE(input$tabla_acumulados), por_factura())
@@ -630,12 +617,6 @@
           prefijo <- switch(medida, sacos = if (acum) "sa" else "s", cop = if (acum) "ma" else "m",
                             unitario = "u")
           .presupuesto_grafica(d, prefijo, medida, acum, series()$actual$mes)
-        })
-      })
-      for (clave in names(.presupuesto_medidas)) local({
-        medida <- clave
-        output[[paste0("arbol_", medida)]] <- plotly::renderPlotly({
-          .presupuesto_arbol(datos_dimension()$filas, medida)
         })
       })
       output$cuadrantes <- plotly::renderPlotly(.presupuesto_cuadrantes(datos_dimension()$filas,

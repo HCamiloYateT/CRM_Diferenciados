@@ -74,8 +74,8 @@
     ids <- if (linea) meses else which(is.finite(y))
     valores <- y[ids]
     if (linea) {
-      plotly::add_trace(p, x = meses[ids], y = valores, type = "scatter", mode = "lines",
-                        name = nombre, hoverinfo = "skip",
+      plotly::add_trace(p, x = meses[ids], y = valores, type = "scatter", mode = "lines+markers",
+                        name = nombre, hoverinfo = "skip", marker = list(size = 9, color = color),
                         line = list(color = color, dash = if (discontinua) "dash" else "solid"), connectgaps = FALSE)
     } else {
       plotly::add_bars(p, x = meses[ids], y = valores, name = nombre, marker = list(color = color),
@@ -88,7 +88,7 @@
   if (length(proyectados)) {
     p <- plotly::add_trace(p, x = meses[proyectados], y = ritmo[proyectados], type = "scatter",
                            mode = "lines+markers", name = "Ritmo requerido", hoverinfo = "skip",
-                           line = list(color = color_ritmo, dash = "dot"), marker = list(size = 5, color = color_ritmo))
+                           line = list(color = color_ritmo, dash = "dot"), marker = list(size = 9, color = color_ritmo))
   }
   disponibles <- which(is.finite(real) | is.finite(meta) | is.finite(ritmo))
   ancla <- ifelse(is.finite(real[disponibles]), real[disponibles], meta[disponibles])
@@ -104,40 +104,6 @@
     xaxis = list(title = "", type = "linear", tickfont = list(size = 10L), tickmode = "array", tickvals = meses,
                  ticktext = d$Mes,
                  range = c(0.5, length(meses) + 0.5)), yaxis = eje))
-}
-
-# Mapa de árbol por dimensión. El área mide el tamaño, el gris la magnitud y el rojo los valores negativos.
-.presupuesto_arbol <- function(filas, medida) {
-  filas <- head(filas, -1L)
-  serie <- function(campo, posicion) vapply(filas, function(x) as.numeric(x[[campo]][[posicion]]), numeric(1))
-  valor <- if (medida == "unitario") serie("unitario", 4L) else serie(medida, "ejecucion")
-  area <- if (medida == "unitario") serie("unitario", 1L) else abs(valor)
-  visibles <- which(is.finite(valor) & is.finite(area) & area > 0)
-  validate(need(length(visibles) > 0L, "Sin registros disponibles para esta medida."))
-  # Sin nombres: plotly convertiría un vector con nombres en objeto y perdería las áreas.
-  valor <- unname(valor[visibles])
-  area <- unname(area[visibles])
-  tipo <- switch(medida, sacos = "entero", cop = "moneda_entera", unitario = "moneda_unitaria")
-  tono <- pmax(valor, 0) / max(valor, 1e-9)
-  color <- grDevices::rgb(grDevices::colorRamp(c("#DEE2E6", "#343A40"))(pmin(tono, 1)), maxColorValue = 255)
-  color[valor < 0] <- .presupuesto_colores_grafica[["real"]]
-  cifra <- vapply(valor, .presupuesto_formato, character(1), tipo)
-  # Solo los sacos tienen participación: en MNFCC los negativos impiden sumar partes de un total.
-  if (medida == "sacos") {
-    cifra <- paste(cifra, "·", vapply(area / sum(area), .presupuesto_formato, character(1), "percent"))
-  }
-  detalle <- if (medida == "unitario") paste("<br>Sacos cerrados:",
-                                             vapply(area, .presupuesto_formato, character(1), "entero"))
-  # Las listas conservan la forma de arreglo aunque haya un solo elemento.
-  texto <- ifelse(valor < 0 | tono > 0.45, "#FFFFFF", "#212529")
-  p <- plotly::plot_ly(type = "treemap", height = 300L, textfont = list(color = as.list(texto)),
-                       labels = as.list(htmltools::htmlEscape(names(filas)[visibles])),
-                       parents = as.list(rep("", length(visibles))), values = as.list(area),
-                       text = as.list(paste0(cifra, detalle)), texttemplate = as.list(paste0("%{label}<br>", cifra)),
-                       hovertemplate = "<b>%{label}</b><br>%{text}<extra></extra>", tiling = list(pad = 2),
-                       pathbar = list(visible = FALSE), marker = list(colors = as.list(color), line = list(width = 0)))
-  .presupuesto_plot(p, list(hovermode = "closest", margin = list(l = 0, r = 0, t = 4, b = 4),
-                            uniformtext = list(minsize = 10, mode = "hide")))
 }
 
 # Compara el cumplimiento acumulado y el anual de cada valor de la dimensión.
@@ -164,8 +130,8 @@
   }, character(1))
   p <- plotly::plot_ly(x = x[indices], y = y[indices], hovertext = texto, type = "scatter", mode = "markers",
                        hovertemplate = "%{hovertext}<extra></extra>",
-                       marker = list(size = meta[indices], sizemode = "area", sizemin = 7, color = color,
-                                     sizeref = 2 * max(meta[indices]) / 38^2))
+                       marker = list(size = meta[indices], sizemode = "area", sizemin = 12, color = color,
+                                     sizeref = 2 * max(meta[indices]) / 54^2))
   linea <- list(type = "line", line = list(color = "#6B7280", dash = "dot"))
   formas <- list(c(linea, list(x0 = 100, x1 = 100, y0 = 0, y1 = 1, yref = "paper")),
                  c(linea, list(y0 = 100, y1 = 100, x0 = 0, x1 = 1, xref = "paper")))
@@ -229,7 +195,8 @@
   objetivo <- which(is.finite(requerido))
   if (length(objetivo)) {
     p <- plotly::add_markers(p, x = requerido[objetivo], y = etiqueta[objetivo],
-                             name = etiqueta_meta, marker = list(symbol = "line-ns-open", size = 16, color = "#A27015"),
+                             name = etiqueta_meta, marker = list(symbol = "line-ns-open", size = 26, color = "#A27015",
+                                                                  line = list(width = 3)),
                              hoverinfo = "skip")
   }
   ancla <- ifelse(is.finite(actual), actual, requerido)
