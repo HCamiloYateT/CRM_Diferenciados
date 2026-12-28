@@ -26,5 +26,9 @@
   grupos <- append(grupos, list(productos), after = match("Cohortes de clientes", .grupos_navegacion))
   inicio <- bs4SidebarMenuItem("Inicio", tabName = "inicio", icon = icon("house"), selected = TRUE)
   bs4DashSidebar(status = "danger", expandOnHover = FALSE,
+                 # Con el sidebar colapsado, el nombre de la opción aparece a la derecha del icono, sin taparlo.
+                 tags$script(HTML(
+                   '$(function() { $(".main-sidebar").tooltip({selector: "[title]", placement: "right",
+                     container: "body", boundary: "window", trigger: "hover"}); });')),
                  do.call(bs4SidebarMenu, c(list(id = "navegacion"), list(inicio), grupos)))
 }
