@@ -140,7 +140,8 @@
   telefono = "Teléfono", preferencia_calidad = "Preferencia de calidad", unidad = "Unidad",
   condiciones = "Condiciones", fecha = "Fecha", calidad = "Calidad", resultado = "Resultado",
   actualizada = "Actualizada", seguimiento = "Seguimiento", iso2 = "País (ISO)", pedidos = "Pedidos",
-  clientes = "Clientes", MargenCOP = "Margen ($COP)"
+  clientes = "Clientes", creada = "Fecha de registro", margen_kg = "Margen por kilo ($COP)",
+  frecuencia_dias = "Frecuencia (días)", MargenCOP = "Margen ($COP)"
 )
 
 .etiqueta_columna <- function(campos) {

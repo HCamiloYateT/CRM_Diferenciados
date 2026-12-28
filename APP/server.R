@@ -87,6 +87,7 @@ server <- function(input, output, session) {
   segmentos_clientes <- reactive(.comercial_segmentos(publicaciones()))
   .ConsultasComercialesServer("consultas_individuales", publicaciones, operativo, segmentos_clientes)
   .SegmentacionComercialServer("segmentacion", operativo, segmentos_clientes)
+  OportunidadesServer("oportunidades", publicaciones, operativo, capturar)
   for (id in intersect(.vistas_navegacion, setdiff(names(.gestion_vistas), "muestras"))) {
     GestionServer(id, publicaciones, operativo, capturar)
   }
@@ -102,7 +103,7 @@ server <- function(input, output, session) {
   for (id in intersect(.vistas_navegacion, names(.operacion_vistas))) {
     OperacionServer(id, publicaciones, operativo, filtros)
   }
-  consultas <- setdiff(.vistas_navegacion, c("resumen", "notas", .consultas_comerciales, "muestras",
+  consultas <- setdiff(.vistas_navegacion, c("resumen", "notas", "oportunidades", .consultas_comerciales, "muestras",
                                              "segmentacion", names(.operacion_vistas), names(.gestion_vistas)))
   for (id in consultas) {
     VistaServer(id, .vistas[[id]], publicaciones, operativo, filtros, abrir_accion, cargando, navegar)
