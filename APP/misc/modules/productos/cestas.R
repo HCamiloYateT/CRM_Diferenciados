@@ -110,8 +110,10 @@
 }
 
 # Registra una recomendación aceptada como oportunidad, sin duplicarla.
-.prod_aceptar <- function(raiz, fila, usuario, motivo) {
-  if (!.prod_autorizado(usuario)) stop("Su usuario no tiene permiso para aceptar recomendaciones.")
+.prod_aceptar <- function(raiz, fila, usuario, motivo, grupos = character()) {
+  if (!.crm_es_admin(usuario, grupos) && !.prod_autorizado(usuario)) {
+    stop("Su usuario no tiene permiso para aceptar recomendaciones.")
+  }
   id <- .prod_id(.prod_id(fila$PerCod, fila$dimension), fila$sugerido)
   nueva <- data.frame(oportunidad_id = id, PerCod = fila$PerCod, tipo = "CROSS_SELLING",
                       dimension = fila$dimension, item = fila$sugerido, antecedente = fila$compra,

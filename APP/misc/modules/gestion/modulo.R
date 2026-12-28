@@ -205,7 +205,10 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
     propia <- personal && .crm_usuario_autenticado(cuenta) &&
       (is.null(origen) || (is.na(.gestion_texto(cliente)) && toupper(valores$responsable) %in% toupper(cuenta)))
     if (!propia && (identidad$local || !.gestion_autorizada(cuenta, identidad$grupos))) {
-      return(racafeForms::racafeNotify(session, "La captura requiere una cuenta autorizada", type = "warning"))
+      detalle <- if (identidad$local) {
+        paste0("La cuenta de RStudio «", Sys.info()[["effective_user"]], "» no es administradora del CRM.")
+      }
+      return(racafeForms::racafeNotify(session, "La captura requiere una cuenta autorizada", detalle, type = "warning"))
     }
     if (!personal && (is.null(clientes) || !nrow(clientes))) {
       racafeForms::racafeNotify(session, "Publique un corte con clientes para registrar gestión", type = "warning")
