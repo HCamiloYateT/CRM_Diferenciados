@@ -28,9 +28,11 @@ server <- function(input, output, session) {
     actualizado$crm <- LeerPublicacionRDS(.raiz_crm, "crm")
     publicaciones(actualizado)
   }
+  capturar_oportunidad <- CapturaOportunidad("CapturaOportunidad", publicaciones, .raiz_crm, refrescar_gestion)
   capturar <- .GestionCapturaServer(publicaciones, .raiz_crm, refrescar_gestion)
   abrir_accion <- function(id, cliente = NULL) {
-    tipo <- if (id %in% c("gestion", "tarea")) "tarea" else id
+    if (id == "oportunidad") return(capturar_oportunidad(cliente = cliente))
+    tipo <- if (id == "gestion") "tarea" else id
     capturar(tipo, cliente = cliente)
   }
 
@@ -41,7 +43,6 @@ server <- function(input, output, session) {
   ## Controlbar ----
   editar_nota <- CrearNotas("CrearNota", publicaciones, .raiz_crm, refrescar_gestion, usuario = usuario)
   observeEvent(input$control_contacto, abrir_accion("contacto"))
-  observeEvent(input$control_oportunidad, abrir_accion("oportunidad"))
   observeEvent(input$control_muestra, abrir_accion("muestra"))
 
   ## Header ----
@@ -87,7 +88,7 @@ server <- function(input, output, session) {
   segmentos_clientes <- reactive(.comercial_segmentos(publicaciones()))
   .ConsultasComercialesServer("consultas_individuales", publicaciones, operativo, segmentos_clientes)
   .SegmentacionComercialServer("segmentacion", operativo, segmentos_clientes)
-  OportunidadesServer("oportunidades", publicaciones, operativo, capturar)
+  OportunidadesServer("oportunidades", publicaciones, operativo, capturar_oportunidad, capturar)
   for (id in intersect(.vistas_navegacion, setdiff(names(.gestion_vistas), "muestras"))) {
     GestionServer(id, publicaciones, operativo, capturar)
   }
