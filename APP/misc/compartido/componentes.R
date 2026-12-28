@@ -86,6 +86,8 @@
 
 # Fechas para presentación en Colombia ----
 
+.HoyProductos <- function() as.Date(Sys.time(), tz = "America/Bogota")
+
 .formato_fecha_crm <- function(x, mes = FALSE) {
   if (mes) return(sub("^([0-9]{4})-([0-9]{2})$", "\\2/\\1", as.character(x)))
   if (inherits(x, "POSIXt")) {
@@ -124,8 +126,8 @@
   MCCod = "Código de nombre comercial", MrcNom = "Marca", MCNom = "Nombre comercial", ProNom = "Producto",
   CLMrcNom = "Marca", CLMCNom = "Nombre comercial", PdcUsu = "Creado por", fecha_creacion = "Fecha de creación",
   estado_original = "Estado", periodo_cabecera = "Mes de embarque", cantidad = "Cantidad", sacos = "Sacos",
-  valor = "Valor", moneda = "Moneda", cohorte = "Cohorte", pedido = "Pedido", SacosPrevios = "Sacos previos",
-  SacosRecientes = "Sacos recientes", VariacionPct = "Variación (%)", MNFCC_COP = "MNFCC ($COP)",
+  valor = "Valor", moneda = "Moneda", cohorte = "Cohorte", pedido = "Pedido",
+  MNFCC_COP = "MNFCC ($COP)",
   UltimoPedido = "Último pedido", oportunidad_id = "Oportunidad", oferta_id = "Oferta", contacto_id = "Contacto",
   tarea_id = "Tarea", muestra_id = "Muestra", tipo = "Tipo", estado = "Estado", responsable = "Responsable",
   asunto = "Asunto", producto = "Marca o nombre comercial", embarque_estimado = "Embarque estimado", motivo = "Motivo",
@@ -207,21 +209,6 @@
       names(tabla) <- .etiqueta_columna(names(tabla))
       tabla
     }, striped = TRUE, bordered = FALSE, digits = 6, na = "—", spacing = "s")
-  }
-}
-
-.kpi_ui <- function(id, etiqueta, simbolo = "chart-simple") {
-  if (.disponible_api("racafeModulos", "cajaValor_ui")) {
-    return(racafeModulos::cajaValor_ui(id, texto = etiqueta, icono = simbolo, mostrar_boton = FALSE, compact = TRUE))
-  }
-  div(class = "crm-kpi", tags$span(etiqueta), strong(textOutput(id, inline = TRUE)))
-}
-
-.kpi_server <- function(id, valor, output) {
-  if (.disponible_api("racafeModulos", "cajaValor_server")) {
-    racafeModulos::cajaValor_server(id, valor, formato = NULL, formatear = function(x) tags$span(x))
-  } else {
-    output[[id]] <- renderText(valor())
   }
 }
 

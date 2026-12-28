@@ -40,15 +40,8 @@
 
 # Pedidos y cierres completos de los clientes: los filtros de fecha no deben borrar un resultado ya logrado.
 .oportunidades_base <- function(pub, clientes) {
-  corte <- .dp_fecha(as.character(pub$operacional$manifiesto$procedencia$corte))
-  corte <- if (length(corte) == 1L && !is.na(corte)) min(corte, .HoyProductos()) else .HoyProductos()
-  if (!length(clientes)) return(list(corte = corte))
-  operativo <- .filtrar_operacional(pub, list(cliente = unique(clientes), percod = ""))
-  contratos <- .presupuesto_contratos(operativo, corte, pub$operacional$tablas)
-  financiero <- .presupuesto_pyg(.margenes_filtrados(pub, operativo$pedidos), contratos,
-                                 .tabla_fuente(pub, "lineas_pedido"), .tabla_fuente(pub, "facturas_exterior_lotes"),
-                                 .tabla_fuente(pub, "lotes"), corte)
-  list(contratos = contratos, financiero = financiero, corte = corte)
+  if (!length(clientes)) return(list(corte = .presupuesto_corte(pub)))
+  .presupuesto_base(pub, .filtrar_operacional(pub, list(cliente = unique(clientes), percod = "")))
 }
 
 # Mide una oportunidad: pedidos en orden de creación con su acumulado, tipo y margen logrado.
@@ -180,8 +173,7 @@ OportunidadesServer <- function(id, publicaciones, operativo, capturar, abrir) {
     output$estado <- renderUI({
       if (inherits(publicaciones()$crm, "error")) return(.nota("No se pudo leer la gestión comercial.", "error"))
       if (!nrow(datos())) {
-        .nota(paste("Todavía no hay oportunidades para los filtros activos. Regístrelas con «Nueva oportunidad»",
-                    "o acepte una sugerencia de venta cruzada en Productos."), "empty")
+        .nota("Todavía no hay oportunidades para los filtros activos. Regístrelas con «Nueva oportunidad».", "empty")
       }
     })
     # Indicadores ----

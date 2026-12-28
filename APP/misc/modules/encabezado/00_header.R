@@ -36,7 +36,6 @@
       "Retención" = "Proporción de clientes de una cohorte con pedidos en un mes posterior.",
       "MNFCC" = "Margen financiero en pesos colombianos procedente del PyG por lote vinculado al pedido.",
       "Presupuesto" = "Meta comercial del período. En Diferenciados el valor provisional por cliente es cero.",
-      "Market Basket" = "Análisis de artículos comprados juntos para identificar oportunidades de venta cruzada.",
       "TRM" = "Tasa representativa del mercado expresada en pesos colombianos por dólar estadounidense.",
       "Diferencial de compra" = "Prima o descuento frente a una referencia de precio. Consulte la unidad indicada.",
       "Corte operacional" = "Fecha de la publicación de SysCafe disponible en la sesión."

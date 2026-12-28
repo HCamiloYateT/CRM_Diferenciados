@@ -3,22 +3,20 @@
 .InicioDiferenciadosUI <- function() {
   secciones <- c(
     "Generalidades" = "Resumen ejecutivo de la línea 20000 y comparación de referencias del mercado.",
-    "Gestión comercial" = paste("Presupuesto provisional, oportunidades, consultas individuales, tareas y notas.",
+    "Gestión comercial" = paste("Presupuesto provisional, oportunidades, tareas y notas.",
                                 "El presupuesto mensual provisional usa los embarques efectivos conciliados."),
     "Prospección" = paste("Seguimiento por Kanban, contactos, prospectos, leads, clientes y descartados.",
                           "La conversión se observa en el primer pedido; los flujos de gestión requieren datos."),
     "Cohortes de clientes" = paste("Identifica clientes nuevos por la fecha de su primera compra observada.",
                                    "Una cobertura histórica incompleta limita esta identificación."),
-    "Productos" = paste(
-      "Marca y nombre comercial como dimensiones independientes, ventas cruzadas y calidad.",
-                        "El volumen sin atribución se conserva y las asociaciones requieren revisión comercial."),
     "Muestras" = "En construcción.",
-    "Clientes" = "Directorio, segmentación, CLV de margen y potencial comercial en construcción con datos de SICEX.",
-    "Mercados internacionales" = "País del cliente y destinos se conservan separados; los mapas dependen de ISO.",
+    "Consultas individuales" = "Consulta por pedido y consulta por cliente, con su historial y su segmentación.",
+    "Consultas históricas" = paste("Tendencia y comparación entre años por producto, país de destino, cliente y",
+                                   "usuario creador del pedido."),
     "Administración" = "Catálogos, fuentes, auditoría y homologaciones, según el acceso y los datos disponibles."
   )
-  iconos <- c("clipboard-list", "briefcase", "filter", "chart-gantt", "boxes-stacked", "flask",
-              "users", "globe", "gear")
+  iconos <- c("clipboard-list", "briefcase", "filter", "chart-gantt", "flask", "magnifying-glass",
+              "clock-rotate-left", "gear")
   alcance <- paste("El CRM analiza la línea original 20000. Actualizar vuelve a leer el corte publicado.",
                    "Los indicadores de mercado se consultan desde su menú en el encabezado.")
   if (!.disponible_api("racafeForms", "racafeInfoGrid")) {

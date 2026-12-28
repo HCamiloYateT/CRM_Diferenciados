@@ -50,7 +50,7 @@
     consumidores <- names(Filter(function(vista) vista$fuente == nombre, .vistas))
     dependencias <- names(Filter(function(x) nombre %in% x, .dependencias_vista))
     consumidores <- unique(c(consumidores, dependencias))
-    if (nombre %in% .ficha) consumidores <- unique(c(consumidores, "individual"))
+    if (nombre %in% .ficha) consumidores <- unique(c(consumidores, "consulta_cliente"))
     clave <- if (nombre == "hechos_productos" && "hecho_producto_id" %in% names(pub$tablas[[nombre]])) {
       "hecho_producto_id"
     } else fuente$clave

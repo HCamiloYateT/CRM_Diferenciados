@@ -19,49 +19,11 @@ VistaUI <- function(id, vista) {
                      div(class = "crm-controles-registro", lapply(.acciones_pendientes[[id]], .boton_inactivo)),
                      tags$small("Pendiente de vínculo con el registro, permisos y servicio validado de gestión."))
       },
-      if (id == "directorio") .panel_vista("Clientes con menor volumen pedido",
-        .nota("Compara los últimos 90 días del corte con los 90 días anteriores, sin el filtro de período."),
-        uiOutput(ns("caidas_estado")), .tabla_ui(ns("caidas"))),
-      if (id == "cohortes") shiny::div(class = "crm-indicadores-filtros",
-        shiny::dateRangeInput(ns("periodo"), "Período de primera compra",
-                              start = .HoyProductos() - 365, end = .HoyProductos(), format = "dd/mm/yyyy",
-                              language = "es"), shiny::textOutput(ns("total_cohorte"))),
-      if (id == "individual") .selector_clientes(ns("registro"), "Cliente"),
-      if (id == "detalle") uiOutput(ns("seleccion")),
-      if (id == "individual") tagList(uiOutput(ns("acciones_cliente")), uiOutput(ns("ficha"))),
       if (!is.null(vista$grafico)) uiOutput(ns("panel_grafico")),
       if (id == "kanban") uiOutput(ns("tablero")),
-      if (id != "individual") .panel_vista(if (id == "estado") "Registro de fuentes" else "Detalle",
-                                           .tabla_ui(ns("tabla"))),
+      .panel_vista(if (id == "estado") "Registro de fuentes" else "Detalle", .tabla_ui(ns("tabla"))),
       if (id %in% c("productos", "tier_admin")) uiOutput(ns("administrar")),
       uiOutput(ns("dependencias")), uiOutput(ns("nota")))
-}
-
-# Agrega los datos que necesita la gráfica de cada tipo de vista.
-.datos_grafico <- function(tipo, datos, operativo) {
-  if (is.null(datos) || !nrow(datos)) return(NULL)
-  if (tipo == "pedidos") {
-    fechas <- datos$fecha_creacion[!is.na(datos$fecha_creacion)]
-    if (!length(fechas)) return(NULL)
-    conteo <- table(format(fechas, "%Y-%m"))
-  } else if (tipo == "cohortes") {
-    conteo <- table(datos$cohorte)
-  } else {
-    pais <- ifelse(is.na(datos$PaiCodDtn) | datos$PaiCodDtn == "", "Sin código", datos$PaiCodDtn)
-    if (tipo == "evolucion") {
-      pedidos <- operativo$pedidos
-      fecha <- pedidos$fecha_creacion[match(datos$pedido_id, pedidos$pedido_id)]
-      filas <- unique(data.frame(pedido = datos$pedido_id, periodo = format(fecha, "%Y-%m"), pais = pais))
-      filas <- filas[!is.na(filas$periodo), , drop = FALSE]
-      if (!nrow(filas)) return(NULL)
-      agregado <- aggregate(list(total = rep(1L, nrow(filas))),
-                            list(etiqueta = filas$periodo, grupo = filas$pais), sum)
-      return(agregado)
-    }
-    grupos <- unique(data.frame(pedido = datos$pedido_id, pais = pais))
-    conteo <- table(grupos$pais)
-  }
-  data.frame(etiqueta = names(conteo), total = as.integer(conteo), grupo = rep("Total", length(conteo)))
 }
 
 .formato_cantidad <- function(x) {
@@ -69,14 +31,8 @@ VistaUI <- function(id, vista) {
   format(x, big.mark = ".", decimal.mark = ",", trim = TRUE, scientific = FALSE, digits = 10L)
 }
 
-.sin_filtros_vista <- function(filtros) {
-  !any(lengths(filtros[c("periodo", "pais", "destino", "cliente", "estado", "creador", "embarque")])) &&
-    !nzchar(filtros$percod %||% "")
-}
-
 # Servidor común de las vistas del catálogo.
-VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_accion, cargando,
-                        navegar = function(id) NULL) {
+VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_accion, cargando) {
   moduleServer(id, function(input, output, session) {
     datos <- reactive({
       tabla <- .vista_datos(publicaciones(), operativo(), vista$fuente, filtros())
@@ -85,24 +41,11 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
         etapa <- if (id == "prospectos") "PROSPECTO" else "LEAD"
         tabla <- tabla[which(tabla$etapa == etapa), , drop = FALSE]
       }
-      if (id == "cohortes" && !is.null(tabla)) {
-        rango <- input$periodo
-        shiny::req(length(rango) == 2L, !anyNA(rango), rango[1L] <= rango[2L])
-        tabla <- tabla[which(tabla$fecha_creacion >= rango[1L] & tabla$fecha_creacion <= rango[2L]), , drop = FALSE]
-      }
-      if (id %in% c("directorio", "prospectos_clientes")) {
+      if (id == "prospectos_clientes") {
         pedidos <- operativo()$pedidos
         tabla <- .clientes_vista(tabla, pedidos, .margenes_filtrados(publicaciones(), pedidos))
       }
-      if (id == "detalle" && !is.null(tabla) && nzchar(input$registro %||% "")) {
-        tabla <- tabla[tabla$pedido_id == input$registro, , drop = FALSE]
-      }
       tabla
-    })
-    if (id == "cohortes") output$total_cohorte <- shiny::renderText({
-      registros <- datos()
-      shiny::req(!is.null(registros))
-      paste("Clientes nuevos en el período:", .formato_cantidad(.prod_contar(registros$PerCod)))
     })
     output$estado <- renderUI({
       if (cargando()) return(.nota("Cargando publicación…"))
@@ -123,64 +66,37 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
       })
       tags$details(class = "crm-panel", tags$summary("Disponibilidad de componentes"), tags$ul(filas))
     })
-    output$nota <- renderUI({
-      pub <- publicaciones()$operacional
-      corte <- pub$manifiesto$procedencia$corte
-      if (id == "pedidos" && length(corte)) {
-        fecha <- .formato_fecha_crm(as.Date(corte))
-        return(.nota(paste("Corte", fecha, "·", vista$nota %||% "Pedidos de línea 20000.")))
-      }
-      if (!is.null(vista$nota)) .nota(vista$nota)
-    })
-    if (id != "individual") {
-      .tabla_server("tabla", reactive(.etiquetar_clientes(datos(), operativo()$clientes)), output)
-    }
+    output$nota <- renderUI(if (!is.null(vista$nota)) .nota(vista$nota))
+    .tabla_server("tabla", reactive(.etiquetar_clientes(datos(), operativo()$clientes)), output)
 
     if (!is.null(vista$grafico)) {
       serie <- reactive({
-        tabla <- datos()
-        if (.sin_filtros_vista(filtros()) && !is.null(tabla)) {
-          operacion <- publicaciones()$operacional$tablas
-          if (vista$grafico == "pedidos" && is.data.frame(operacion$pedidos_por_periodo)) {
-            x <- operacion$pedidos_por_periodo
-            return(data.frame(etiqueta = x$periodo, total = x$pedidos, grupo = rep("Total", nrow(x))))
-          }
-          if (vista$grafico == "evolucion" && is.data.frame(operacion$pedidos_por_destino)) {
-            x <- operacion$pedidos_por_destino
-            return(data.frame(etiqueta = x$periodo, total = x$pedidos, grupo = x$pais))
-          }
-        }
-        .datos_grafico(vista$grafico, tabla, operativo())
+        d <- datos()
+        if (is.null(d) || !nrow(d)) return(NULL)
+        conteo <- table(d$cohorte)
+        data.frame(etiqueta = names(conteo), total = as.integer(conteo))
       })
       output$panel_grafico <- renderUI({
         dat <- serie()
-        titulo <- switch(vista$grafico, pedidos = "Pedidos por mes de creación", cohortes = "Clientes por cohorte",
-                         destino = "Pedidos por destino", evolucion = "Pedidos por mes y destino")
         salida <- if (is.null(dat) || !nrow(dat)) {
           .nota("Serie no disponible para esta selección.", "muted")
         } else if (requireNamespace("plotly", quietly = TRUE)) {
           plotly::plotlyOutput(session$ns("grafico"), height = "500px")
         } else plotOutput(session$ns("grafico"), height = "500px")
-        .panel_vista(titulo, salida)
+        .panel_vista("Clientes por cohorte", salida)
       })
       if (requireNamespace("plotly", quietly = TRUE)) {
         output$grafico <- plotly::renderPlotly({
           dat <- serie()
           validate(need(!is.null(dat) && nrow(dat), "Serie no disponible para esta selección."))
           dat$etiqueta <- .etiquetas_mes_crm(dat$etiqueta)
-          medida <- if (vista$grafico == "cohortes") "Clientes" else "Pedidos"
-          dat$dimension <- ifelse(dat$grupo == "Total", dat$etiqueta, paste(dat$etiqueta, dat$grupo, sep = " · "))
-          dat$dimension <- htmltools::htmlEscape(dat$dimension)
-          p <- plotly::plot_ly(dat, text = ~dimension, x = ~etiqueta, y = ~total, color = ~grupo, type = "bar",
-                               colors = rep_len(c("#DA291C", "#37545A", "#7C5E38", "#505A77"),
-                                                length(unique(dat$grupo))),
-                               hovertemplate = .plotly_hover_crm("%{text}", medida, "%{y:,.0f}"))
+          p <- plotly::plot_ly(dat, x = ~etiqueta, y = ~total, type = "bar", marker = list(color = "#DA291C"),
+                               hovertemplate = .plotly_hover_crm("%{x}", "Clientes", "%{y:,.0f}"))
           tema <- if (.disponible_api("racafeGraph", "tema_racafe_plotly")) {
             racafeGraph::tema_racafe_plotly()
           } else list()
-          ejes <- list(barmode = "group", showlegend = length(unique(dat$grupo)) > 1L,
-                       xaxis = list(title = "", automargin = TRUE, type = "category", categoryorder = "array",
-                                    categoryarray = unique(dat$etiqueta)), yaxis = list(title = "Cantidad"))
+          ejes <- list(xaxis = list(title = "", automargin = TRUE, type = "category", categoryorder = "array",
+                                    categoryarray = dat$etiqueta), yaxis = list(title = "Cantidad"))
           p <- do.call(plotly::layout, c(list(p), utils::modifyList(tema, ejes)))
           plotly::config(p, displayModeBar = FALSE)
         })
@@ -188,102 +104,13 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
         output$grafico <- renderPlot({
           dat <- serie()
           validate(need(!is.null(dat) && nrow(dat), "Serie no disponible para esta selección."))
-          matriz <- stats::xtabs(total ~ grupo + etiqueta, dat)
-          colnames(matriz) <- .etiquetas_mes_crm(colnames(matriz))
           par(mar = c(7, 4, 1, 1))
-          barplot(matriz, las = 2, col = c("#B8261C", "#37545A", "#7C5E38", "#505A77"), beside = TRUE,
-                  ylab = "Cantidad", legend.text = nrow(matriz) > 1L, cex.names = 0.75)
+          barplot(dat$total, names.arg = .etiquetas_mes_crm(dat$etiqueta), las = 2, col = "#DA291C",
+                  ylab = "Cantidad", cex.names = 0.75)
         })
       }
     }
 
-    if (id == "detalle") output$seleccion <- renderUI({
-      origen <- operativo()$pedidos
-      if (is.null(origen) || !nrow(origen)) return(.nota("Sin opciones en el universo filtrado.", "muted"))
-      opciones <- setNames(origen$pedido_id, paste(origen$CiaCod, origen$PdcCod, sep = " / "))
-      selectInput(session$ns("registro"), "Pedido", c("Seleccione…" = "", opciones),
-                  selected = isolate(input$registro %||% ""))
-    })
-
-    if (id == "individual") {
-      observeEvent(operativo()$clientes, {
-        .actualizar_selector_clientes(session, "registro", operativo()$clientes, input$registro)
-      }, ignoreNULL = FALSE)
-      output$acciones_cliente <- renderUI({
-        req(nzchar(input$registro %||% ""))
-        div(class = "crm-controles-registro",
-            .boton(session$ns("seguimiento"), "Próxima acción", "calendar-check"),
-            .boton(session$ns("oportunidad"), "Oportunidad", "bullseye"),
-            .boton(session$ns("muestra"), "Muestra", "flask"))
-      })
-      observeEvent(input$seguimiento, abrir_accion("tarea", cliente = input$registro))
-      observeEvent(input$oportunidad, abrir_accion("oportunidad", cliente = input$registro))
-      observeEvent(input$muestra, abrir_accion("muestra", cliente = input$registro))
-      datos_ficha <- function(i) {
-        nombre <- unname(.ficha[i])
-        datos <- .vista_datos(publicaciones(), operativo(), nombre, filtros())
-        if (nombre == "oportunidades" && !is.null(datos)) {
-          datos <- .oportunidades_publicadas(publicaciones())$datos
-          datos$CumplSacos <- vapply(datos$CumplSacos, .presupuesto_formato, character(1), "percent")
-          datos <- datos[c("PerCod", "Elemento", "Tipo", "Estado", "Registro", "Limite", "Sacos",
-                           "SacosPedidos", "CumplSacos")]
-        }
-        if (nombre == "tareas" && !is.null(datos)) {
-          estado <- if (names(.ficha)[i] == "Actividades") "REALIZADA" else "PENDIENTE"
-          datos <- .gestion_agenda(datos[which(datos$estado == estado), , drop = FALSE])
-        }
-        datos
-      }
-      output$ficha <- renderUI({
-        if (!nzchar(input$registro %||% "")) return(NULL)
-        do.call(bs4Dash::tabsetPanel, lapply(seq_along(.ficha), function(i) {
-          nombre <- unname(.ficha[i])
-          fuente <- datos_ficha(i)
-          estado <- .estado_fuente(publicaciones(), nombre)
-          salida <- if (is.null(fuente)) {
-            .nota(estado, "muted")
-          } else if (!"PerCod" %in% names(fuente)) {
-            .nota("Pendiente de vínculo verificable con el código de cliente.", "muted")
-          } else if (!any(fuente$PerCod == input$registro, na.rm = TRUE)) {
-            .nota("Sin registros para el cliente seleccionado.", "empty")
-          } else .tabla_ui(session$ns(paste0("ficha_", i)))
-          tabPanel(names(.ficha)[i], div(class = "crm-panel", salida))
-        }))
-      })
-      for (i in seq_along(.ficha)) local({
-        indice <- i
-        .tabla_server(paste0("ficha_", indice), reactive({
-          fuente <- datos_ficha(indice)
-          if (is.null(fuente) || !"PerCod" %in% names(fuente)) return(NULL)
-          filas <- fuente[which(fuente$PerCod == input$registro), , drop = FALSE]
-          if (unname(.ficha[indice]) == "clientes_comerciales") {
-            pedidos <- operativo()$pedidos
-            return(.clientes_vista(filas, pedidos, .margenes_filtrados(publicaciones(), pedidos)))
-          }
-          .etiquetar_clientes(filas, operativo()$clientes)
-        }), output)
-      })
-    }
-
-    if (id == "directorio") {
-      caidas <- reactive({
-        pub <- publicaciones()
-        corte <- pub$operacional$manifiesto$procedencia$corte
-        pedidos <- pub$operacional$tablas$pedidos
-        if (is.null(pedidos) || length(corte) != 1L ||
-            !any(pedidos$fecha_creacion <= as.Date(corte) - 179, na.rm = TRUE)) return(NULL)
-        seleccion <- filtros()
-        seleccion$periodo <- NULL
-        datos <- .filtrar_operacional(pub, seleccion)$pedidos
-        .gestion_caidas(datos, corte, cobertura = TRUE)
-      })
-      .tabla_server("caidas", reactive(.etiquetar_clientes(caidas(), operativo()$clientes)), output)
-      output$caidas_estado <- renderUI({
-        d <- caidas()
-        if (is.null(d)) return(.nota("Cobertura insuficiente para comparar los dos períodos.", "muted"))
-        if (!nrow(d)) .nota("Sin caídas verificables para los filtros activos.", "empty")
-      })
-    }
     if (id == "kanban") output$tablero <- renderUI({
       registros <- datos()
       if (is.null(registros) || !all(c("etapa", "empresa") %in% names(registros))) return(NULL)
