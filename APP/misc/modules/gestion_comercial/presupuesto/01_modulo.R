@@ -12,7 +12,7 @@
                             "Tasa ponderada ($COP/USD)", "Presupuesto", "Margen cerrado", "Cumplimiento")
 .presupuesto_columnas_dimension <- list(
   sacos = c("Sacos contratados", "Participación", "Presupuesto", "Cumplimiento", "Brecha", "Sacos al mes"),
-  cop = c("MNFCC", "Presupuesto", "Cumplimiento", "Brecha", "MNFCC al mes"),
+  cop = c("MNFCC", "Participación", "Presupuesto", "Cumplimiento", "Brecha", "MNFCC al mes"),
   unitario = c("Sacos cerrados", "Tasa ponderada ($COP/USD)", "Presupuesto (US¢/lb)", "Margen (US¢/lb)"))
 
 # Fondo de cada grupo de columnas. Los acumulados usan un tono más intenso del mismo color.
@@ -57,8 +57,8 @@
                  "El factor 1,54322 son las libras de un saco de 70 kg divididas entre 100.")
   tasa <- item("Tasa ponderada ($COP/USD)", "Σ(sacos de cada cierre × tasa de su factura) ÷ Σ(sacos).",
                "Los cierres con más sacos pesan más. Solo incluye cierres con peso y tasa.")
-  requeridos <- item("Requerido al mes", "(presupuesto del año − ejecutado) ÷ meses restantes. Es 0 si ya se cumplió.",
-                     "En MNFCC nunca es menor que el presupuesto del año ÷ 12.")
+  requeridos <- item("Requerido al mes", "(presupuesto del año − ejecutado) ÷ meses restantes.",
+                     "Nunca es menor que el presupuesto del año ÷ 12. Aplica igual para sacos y MNFCC.")
   provisional <- item("Presupuesto provisional", "Mientras no haya uno oficial se toma la misma ejecución del año.",
                       "Por eso el cumplimiento anual da 100 %.")
   switch(seccion,
@@ -72,7 +72,8 @@
                       item("Cumplimiento", "Ejecución ÷ presupuesto del mismo período."),
                       tasa, margen,
                       item("Total anual", "La tasa y el margen se recalculan con todo el año, sin promediar meses.")),
-         dimension = list(item("Participación", "Sacos de cada fila ÷ total de sacos."),
+         dimension = list(item("Participación", "Sacos o MNFCC de cada fila ÷ su total.",
+                               "Un MNFCC negativo da participación negativa."),
                           item("Cumplimiento", "Ejecución ÷ presupuesto del período."),
                           item("Brecha", "Ejecución − presupuesto."), requeridos, tasa, margen, provisional),
          graficas = list(item("Cumplimiento acumulado", "Ejecutado hasta el mes de corte ÷ presupuesto de esos meses."),
@@ -80,8 +81,7 @@
                          item("Ritmo actual", "Promedio mensual de los últimos tres meses completos.",
                               "El más reciente pesa más."),
                          requeridos,
-                         item("Franjas del ritmo", "Hasta 70 %, 100 % y 125 % del ritmo requerido.",
-                              "Si no falta nada por ejecutar, usan el presupuesto mensual.")))
+                         item("Franjas del ritmo", "Hasta 70 %, 100 % y 125 % del ritmo requerido.")))
 }
 
 .presupuesto_vancouver <- function() {
@@ -243,7 +243,7 @@
 .presupuesto_grupos_dimension <- function(medida) {
   switch(medida,
          sacos = list("Sacos realizados" = 2:3, "Presupuesto y cumplimiento" = 4:6, "Ritmo requerido" = 7L),
-         cop = list("MNFCC cerrado" = 2L, "Presupuesto y cumplimiento" = 3:5, "Ritmo requerido" = 6L),
+         cop = list("MNFCC cerrado" = 2:3, "Presupuesto y cumplimiento" = 4:6, "Ritmo requerido" = 7L),
          unitario = list("Sacos y tasa" = 2:3, "Presupuesto y margen cerrado" = 4:5))
 }
 
@@ -263,8 +263,10 @@
   for (i in seq_along(grupos)) {
     tabla <- gt::tab_spanner(tabla, names(grupos)[i], columns = tidyselect::all_of(names(d)[grupos[[i]]]))
   }
-  for (campo in setdiff(names(d)[-1L], "Participación")) {
-    tabla <- .presupuesto_colorear(tabla, d[[campo]], campo, .presupuesto_tipo_columna(campo, medida))
+  for (campo in names(d)[-1L]) {
+    # La participación no lleva semáforo: solo se marcan las negativas, como en las cifras en pesos.
+    tipo <- if (campo == "Participación") "moneda_entera" else .presupuesto_tipo_columna(campo, medida)
+    tabla <- .presupuesto_colorear(tabla, d[[campo]], campo, tipo)
   }
   tabla
 }
@@ -393,7 +395,7 @@
       datos <- lapply(filas, function(fila) switch(clave, sacos = fila$sacos[1:5],
                                                    cop = fila$cop[1:5], unitario = fila$unitario))
       d <- as.data.frame(do.call(rbind, datos))
-      if (clave == "sacos") {
+      if (clave != "unitario") {
         d <- data.frame(d[1L], participacion = .presupuesto_razon(d[[1L]], d[[1L]][nrow(d)]), d[-1L])
       }
       nombres <- .presupuesto_columnas_dimension[[clave]]
@@ -442,26 +444,22 @@
       ultimo <- if (length(cierres)) meses[tail(cierres, 1L)] else 0L
       ratio <- function(x, y, tipo) paste(.presupuesto_formato(x, tipo), "/", .presupuesto_formato(y, tipo))
       ritmo <- function(real, meta, tipo) {
-        valor <- .presupuesto_ritmo(real, meta, restantes())
-        if (is.finite(real) && is.finite(meta) && real < meta && restantes() == 0) return("NO APLICA")
-        .presupuesto_formato(valor, tipo)
+        .presupuesto_formato(.presupuesto_ritmo_minimo(real, meta, restantes()), tipo)
       }
+      pie_ritmo <- c(paste("Faltante ÷", restantes(), "meses restantes"), "Nunca menor que el mínimo mensual")
       list(valores = c(.presupuesto_formato(a$sa_pct, "percent"), .presupuesto_formato(a$ma_pct, "percent"),
-                       ritmo(a$s_real, a$s_meta, "number"),
-                       .presupuesto_formato(.presupuesto_ritmo_minimo(a$m_real, a$m_meta, restantes()),
-                                            "moneda_entera"),
+                       ritmo(a$s_real, a$s_meta, "entero"), ritmo(a$m_real, a$m_meta, "moneda_entera"),
                        .presupuesto_formato(a$u_real, "unit")),
            detalles = c(paste(ratio(a$sa_real, a$sa_meta, "entero"), "sacos"),
                         ratio(a$ma_real, a$ma_meta, "moneda_entera"),
-                        paste(restantes(), "meses restantes"),
+                        paste("Mínimo mensual", .presupuesto_formato(a$s_meta / 12, "entero")),
                         paste("Mínimo mensual", .presupuesto_formato(a$m_meta / 12, "moneda_entera")),
                         paste("Meta", .presupuesto_formato(a$u_meta, "unit"))),
            pies = list(paste(if (por_factura()) "Facturado" else "Contratado", "/ presupuesto del año"),
                        c("Cerrado / presupuesto del año, en $COP",
                          if (ultimo) paste("Cierres hasta", .presupuesto_meses[ultimo]) else "Sin meses cerrados",
                          if (ultimo) paste("Actualizado al", sub(" [(].*", "", fecha_financiera()))),
-                       "Faltante ÷ meses restantes",
-                       c("Faltante ÷ meses restantes, en $COP", "Nunca menor que el mínimo mensual"),
+                       pie_ritmo, pie_ritmo,
                        "Ponderado por sacos y tasa"),
            colores = c(.presupuesto_color_cumplimiento(c(a$sa_pct, a$ma_pct)), NA, NA,
                        .presupuesto_color_cifra(a$u_real, "moneda_unitaria")))
