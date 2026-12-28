@@ -275,11 +275,6 @@
   shiny::tagAppendAttributes(campo, class = "rf-field crm-pedido-selector")
 }
 
-# Campo numérico alineado con los componentes corporativos; admite quedar vacío.
-.campo_numero <- function(id, etiqueta, valor = NA_real_) {
-  shiny::tagAppendAttributes(shiny::numericInput(id, etiqueta, value = valor), class = "rf-field")
-}
-
 # Sugiere marcas o nombres comerciales ya vendidos y admite uno nuevo.
 .selector_comercial <- function(id, etiqueta, opciones = NULL, seleccion = NULL) {
   campo <- shiny::selectizeInput(id, etiqueta, opciones, selected = seleccion,

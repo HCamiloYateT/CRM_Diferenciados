@@ -28,7 +28,9 @@ server <- function(input, output, session) {
     actualizado$crm <- LeerPublicacionRDS(.raiz_crm, "crm")
     publicaciones(actualizado)
   }
-  capturar_oportunidad <- CapturaOportunidad("CapturaOportunidad", publicaciones, .raiz_crm, refrescar_gestion)
+  CapturaOportunidad("CapturaOportunidad", publicaciones, .raiz_crm, refrescar_gestion)
+  capturar_oportunidad <- CapturaOportunidad("CapturaOportunidadModal", publicaciones, .raiz_crm, refrescar_gestion,
+                                             en_modal = TRUE)
   capturar <- .GestionCapturaServer(publicaciones, .raiz_crm, refrescar_gestion)
   abrir_accion <- function(id, cliente = NULL) {
     if (id == "oportunidad") return(capturar_oportunidad(cliente = cliente))

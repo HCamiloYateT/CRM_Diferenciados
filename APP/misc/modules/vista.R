@@ -225,7 +225,7 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
         if (nombre == "oportunidades" && !is.null(datos)) {
           datos <- .oportunidades_publicadas(publicaciones())$datos
           datos$CumplSacos <- vapply(datos$CumplSacos, .presupuesto_formato, character(1), "percent")
-          datos <- datos[c("PerCod", "Oportunidad", "Elemento", "Tipo", "Estado", "Registro", "Limite", "Sacos",
+          datos <- datos[c("PerCod", "Elemento", "Tipo", "Estado", "Registro", "Limite", "Sacos",
                            "SacosPedidos", "CumplSacos")]
         }
         if (nombre == "tareas" && !is.null(datos)) {

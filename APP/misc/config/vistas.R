@@ -9,7 +9,6 @@
   "Gestión comercial" = list(
     oportunidades = .vista("Oportunidades", "oportunidades",
                            "Negocios esperados por cliente, medidos contra los pedidos registrados."),
-    negociaciones = .vista("Negociaciones y ofertas", "ofertas"),
     notas = .vista("Notas y tareas", "tareas")
   ),
   "Consultas individuales" = list(

@@ -79,9 +79,7 @@
 # Reúne cada oportunidad con su meta, lo medido en los pedidos y la próxima acción.
 .oportunidades_datos <- function(tablas, operacional, base, hoy = .HoyProductos()) {
   d <- .gestion_oportunidades(tablas)
-  sin_asunto <- is.na(d$asunto) | d$asunto %in% d$item
   d$producto <- .oportunidad_elemento(d, operacional)
-  d$asunto[sin_asunto] <- .prod_coalesce(d$producto, d$asunto)[sin_asunto]
   medidas <- lapply(seq_len(nrow(d)), function(i) .oportunidad_medir(d[i, , drop = FALSE], base))
   medida <- function(campo, tipo) vapply(medidas, function(x) x[[campo]], tipo)
   pedidos <- medida("sacos", numeric(1))
@@ -96,7 +94,7 @@
   accion <- match(d$oportunidad_id, agenda$oportunidad_id)
   clientes <- operacional$clientes
   salida <- data.frame(oportunidad_id = d$oportunidad_id, PerCod = d$PerCod,
-    activa = estado %in% c("Abierta", "En curso"), Oportunidad = d$asunto,
+    activa = estado %in% c("Abierta", "En curso"),
     Cliente = .cliente_etiqueta(d$PerCod, clientes$PerRazSoc[match(d$PerCod, clientes$PerCod)] %||% NA),
     Dimension = names(.oportunidad_elementos)[match(d$dimension, .oportunidad_elementos)], Elemento = d$producto,
     Tipo = medida("tipo", character(1)), Estado = estado, Registro = d$creada, Limite = d$embarque_estimado,
@@ -284,7 +282,7 @@ OportunidadesServer <- function(id, publicaciones, operativo, capturar, abrir) {
     tabla <- racafeModulos::TablaVancouverServer("detalle", visibles, id_col = "oportunidad_id",
       modo_seleccion = "fila", descargable = requireNamespace("writexl", quietly = TRUE),
       nombre_archivo = "oportunidades",
-      columnas = c("Oportunidad", "Cliente", "Elemento", "Estado", "Limite", "Sacos", "SacosPedidos", "CumplSacos",
+      columnas = c("Cliente", "Elemento", "Estado", "Limite", "Sacos", "SacosPedidos", "CumplSacos",
                    "Margen", "MargenLogrado", "FechaAccion"),
       col_labels = c(Elemento = "Marca o nombre", Limite = "Fecha límite", Sacos = "Sacos meta",
                      SacosPedidos = "Sacos pedidos", CumplSacos = "Cumplimiento", Margen = "Margen meta",
@@ -325,7 +323,7 @@ OportunidadesServer <- function(id, publicaciones, operativo, capturar, abrir) {
       accion <- function(id, etiqueta, icono) {
         racafeForms::racafeButton(ns(id), etiqueta, icon = icono, variant = "secondary")
       }
-      showModal(racafeForms::racafeModalDetail(title = fila$Oportunidad, size = "subventana2",
+      showModal(racafeForms::racafeModalDetail(title = "Detalle de la oportunidad", size = "subventana2",
         easy_close = TRUE, .traza_vancouver_completa(data.frame(Campo = names(ficha), Valor = unname(ficha))),
         .subtitulo("Pedidos que cuentan para la meta"),
         if (is.null(pedidos)) .nota("Falta información para medirla. Edítela y complete los datos.", "muted") else

@@ -1,7 +1,6 @@
 # Contratos y operaciones comerciales ----
 
 .gestion_estados <- list(oportunidad = c("ABIERTA", "NO_PROSPERO"),
-                         oferta = c("ABIERTA", "CONCRETADA", "APLAZADA", "NO_PROSPERO"),
                          muestra = c("SOLICITADA", "EN_PREPARACION", "ENVIADA", "PENDIENTE_RESPUESTA",
                                      "APROBADA", "RECHAZADA"),
                          tarea = c("PENDIENTE", "REALIZADA", "CANCELADA"))
@@ -220,6 +219,21 @@
   TRUE
 }
 
+# Datos mínimos para medir una oportunidad contra los pedidos, con su volumen en sacos de 70 kg.
+.oportunidad_validar <- function(campos, registro) {
+  dimension <- .gestion_dominio(campos$dimension, .oportunidad_elementos)
+  producto <- .gestion_campo(campos$producto, if (dimension == "marca") "marca" else "nombre comercial")
+  unidad <- .gestion_dominio(campos$unidad, names(.oportunidad_unidades))
+  cantidad <- .gestion_numero(campos$cantidad, "volumen esperado", TRUE)
+  .gestion_campo(cantidad, "volumen esperado")
+  limite <- .gestion_fecha(campos$embarque, "fecha límite", TRUE)
+  if (limite < registro) {
+    stop("La fecha límite no puede ser anterior al registro de la oportunidad.", call. = FALSE)
+  }
+  list(dimension = dimension, producto = producto, unidad = unidad, cantidad = cantidad, limite = limite,
+       sacos = cantidad * .oportunidad_unidades[[unidad]] / 70)
+}
+
 # Valida permisos, cliente y vínculos antes de guardar un registro de gestión.
 .gestion_guardar <- function(raiz, tipo, campos, origen, usuario, clientes, pedidos, esperado = NULL,
                              grupos = character(), sesion_local = FALSE) {
@@ -244,7 +258,7 @@
     if (is.null(origen)) "Registro de la oportunidad" else "Edición de la oportunidad"
   .gestion_actualizar(raiz, function(t) {
     ahora <- Sys.time()
-    tabla <- switch(tipo, oportunidad = "oportunidades", oferta = "ofertas", muestra = "muestras",
+    tabla <- switch(tipo, oportunidad = "oportunidades", muestra = "muestras",
                     tarea = "tareas", contacto = "contactos")
     llave <- .gestion_contratos()[[tabla]]$clave
     if (!is.null(origen)) {
@@ -281,37 +295,18 @@
         fila$responsable <- usuario
         fila$aceptada_en <- ahora
       }
-      producto <- .gestion_texto(campos$producto)
-      cantidad <- .gestion_numero(campos$cantidad, "volumen esperado", TRUE)
-      unidad <- .gestion_texto(campos$unidad)
-      limite <- .gestion_fecha(campos$embarque, "fecha límite", abierta)
-      # Sin estos datos no se puede medir; un registro antiguo incompleto sí se puede descartar.
-      if (abierta) {
-        fila$dimension <- .gestion_dominio(campos$dimension, .oportunidad_elementos)
-        .gestion_campo(producto, if (fila$dimension == "marca") "marca" else "nombre comercial")
-        .gestion_campo(cantidad, "volumen esperado")
-        .gestion_dominio(unidad, names(.oportunidad_unidades))
-        if (isTRUE(limite < as.Date(fila$aceptada_en, tz = "America/Bogota"))) {
-          stop("La fecha límite no puede ser anterior al registro de la oportunidad.", call. = FALSE)
-        }
-      }
-      nueva <- data.frame(oportunidad_id = id, PerCod = cliente, asunto = .gestion_campo(campos$asunto, "asunto"),
-        producto = producto, sacos = cantidad * unname(.oportunidad_unidades[unidad]) / 70,
-        embarque_estimado = limite, pedido_id = pedido, motivo = motivo)
+      # Un registro antiguo incompleto no se puede medir, pero sí descartar con los datos que tenga.
+      meta <- if (abierta) .oportunidad_validar(campos, as.Date(fila$aceptada_en, tz = "America/Bogota")) else
+        list(dimension = fila$dimension, producto = .gestion_texto(campos$producto), unidad = campos$unidad,
+             cantidad = campos$cantidad, limite = campos$embarque, sacos = campos$sacos)
+      fila$dimension <- meta$dimension
+      # El asunto repite la marca o nombre comercial: la tabla lo conserva para los registros anteriores.
+      nueva <- data.frame(oportunidad_id = id, PerCod = cliente, asunto = meta$producto, producto = meta$producto,
+        sacos = meta$sacos, embarque_estimado = meta$limite, pedido_id = pedido, motivo = motivo)
       t$oportunidad_detalle <- .gestion_upsert(t$oportunidad_detalle, nueva, "oportunidad_id")
-      meta <- data.frame(oportunidad_id = id, PerCod = cliente, cantidad = cantidad, unidad = unidad,
+      meta <- data.frame(oportunidad_id = id, PerCod = cliente, cantidad = meta$cantidad, unidad = meta$unidad,
                          margen_usc_lb = .gestion_numero(campos$margen_usc_lb, "margen esperado", TRUE))
       t$oportunidad_meta <- .gestion_upsert(t$oportunidad_meta, meta, "oportunidad_id")
-    } else if (tipo == "oferta") {
-      opp <- .gestion_campo(opp, "oportunidad asociada")
-      fila <- data.frame(oferta_id = id, oportunidad_id = opp, PerCod = cliente,
-        producto = .gestion_campo(campos$producto, "marca o nombre comercial"),
-        sacos = .gestion_numero(campos$sacos, "sacos", TRUE),
-        valor = .gestion_numero(campos$valor, "precio o diferencial"), unidad = .gestion_campo(campos$unidad, "unidad"),
-        condiciones = .gestion_texto(campos$condiciones),
-        embarque_estimado = .gestion_fecha(campos$embarque, "embarque"),
-        estado = estado, motivo = motivo, fecha = .gestion_fecha(campos$fecha, "fecha de oferta", TRUE),
-        responsable = if (is.null(origen)) usuario else actual$responsable)
     } else if (tipo == "muestra") {
       fila <- data.frame(muestra_id = id, PerCod = cliente,
         producto = .gestion_campo(campos$producto, "marca o nombre comercial"),
