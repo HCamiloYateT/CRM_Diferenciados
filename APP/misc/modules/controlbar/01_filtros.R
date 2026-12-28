@@ -4,7 +4,11 @@ FiltrosUI <- function(id) {
   ns <- NS(id)
   racafeForms::racafeForm(
     racafeForms::racafeFormGroup(
-      racafeForms::racafeInputDateRange(ns("periodo"), "Fecha de creación del pedido"),
+      racafeForms::racafeFormRow(
+        racafeForms::racafeInputDate(ns("creacion_desde"), "Creación desde"),
+        racafeForms::racafeInputDate(ns("creacion_hasta"), "Creación hasta"),
+        responsive = "fixed"
+      ),
       racafeForms::racafeInputSwitch(ns("creacion_todas"), "Todas", value = TRUE)
     ),
     racafeForms::racafeFormGroup(
@@ -19,9 +23,9 @@ FiltrosUI <- function(id) {
       ),
       racafeForms::racafeFormRow(
         racafeForms::racafeInputSelect(ns("filtro_segmento"), "Segmento", c("Pendiente" = ""), disabled = TRUE),
+        racafeForms::racafeInputSelect(ns("filtro_producto"), "Producto", c("Pendiente" = ""), disabled = TRUE),
         responsive = "fixed"
-      ),
-      racafeForms::racafeInputSelect(ns("filtro_producto"), "Producto", c("Pendiente" = ""), disabled = TRUE)
+      )
     ),
     racafeForms::racafeFormFooter(
       racafeForms::racafeButton(ns("aplicar_filtros"), "Aplicar filtros", icon = "check", variant = "primary")
@@ -35,7 +39,7 @@ Filtros <- function(id, publicaciones) {
     ns <- session$ns
     filtros <- reactiveVal(list(percod = ""))
     observeEvent(input$aplicar_filtros, {
-      periodo <- input$periodo
+      periodo <- .dp_fecha(as.character(c(input$creacion_desde, input$creacion_hasta)))
       limitar_creacion <- identical(input$creacion_todas, FALSE)
       if (limitar_creacion && (length(periodo) != 2L || anyNA(periodo) || periodo[1L] > periodo[2L])) {
         return(racafeForms::racafeNotify(session, "Seleccione un intervalo válido de creación.", type = "warning"))
