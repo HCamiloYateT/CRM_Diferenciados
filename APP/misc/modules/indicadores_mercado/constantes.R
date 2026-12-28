@@ -27,22 +27,12 @@
 
 # Rótulos para la comparación y el menú. Los nombres cortos se usan para empatar las fuentes.
 .IND_NOMBRES_VISIBLES <- c(
-  TRM = "Tasa representativa del mercado (hoja de trabajo)",
-  PrecioNY = "Cotización del café en Nueva York (hoja de trabajo)",
-  PrecioCarga = "Precio por carga · promedio de las últimas entradas del día",
-  Diferencial = "Diferencial de compra de café (hoja de trabajo)",
-  UGCRacafe = "Costo estimado por kilo de UGQ (Racafé)",
-  PrecioBolsa = "Cotización del café en bolsa publicada por la FNC",
-  PrecioFNC = "Precio de referencia por carga publicado por la FNC",
-  UGCFNC = "Costo estimado por kilo de UGQ a partir del precio FNC",
-  CALConsumo = "Precio de café consumo (calculadora)",
-  COMConsumo = "Precio de compra de café consumo",
-  CALPasilla = "Precio de café pasilla (calculadora)",
-  COMMolidos = "Precio de compra de café para molidos",
-  COMSoluble = "Precio de compra de café para soluble",
-  CALRipio = "Precio de café ripio (calculadora)",
-  COMRipio = "Precio de compra de café ripio",
-  COMRobusta = "Precio de compra de café robusta"
+  TRM = "TRM", PrecioNY = "Precio NY", PrecioCarga = "Precio carga (últimas entradas)",
+  Diferencial = "Diferencial de compra", UGCRacafe = "Costo UGQ (Racafé)", PrecioBolsa = "Precio bolsa (FNC)",
+  PrecioFNC = "Precio carga (FNC)", UGCFNC = "Costo UGQ (FNC)",
+  CALConsumo = "Consumo (calculadora)", COMConsumo = "Consumo (compras)", CALPasilla = "Pasilla (calculadora)",
+  COMMolidos = "Molidos (compras)", COMSoluble = "Soluble (compras)", CALRipio = "Ripio (calculadora)",
+  COMRipio = "Ripio (compras)", COMRobusta = "Robusta (compras)"
 )[.IND_CLAVES_CANON]
 
 .IND_COLORES_TENDENCIA <- c(
