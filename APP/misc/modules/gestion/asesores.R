@@ -7,7 +7,7 @@
 # Asignación provisional de cartera ----
 .asesor_provisional <- "LMGRANADOS"
 
-.asesores_catalogo <- function(tablas, incluir_retirados = FALSE) {
+.asesores_catalogo <- function(tablas, incluir_retirados = FALSE, solo_activos = FALSE) {
   guardados <- .gestion_filas(tablas, "asesores")
   nombres <- c(LMGRANADOS = "Lina Granados", JFCASTRO = "Juan Felipe Castro", PCAICEDOP = "Pablo Caicedo",
                TRESTREPO = "Tomás Restrepo", WMUNOZS = "Wilmar Muñoz", IRADICS = "Ildikó Radics",
@@ -18,8 +18,9 @@
   orden <- .gestion_filas(tablas, "asesores_orden")
   eliminado <- orden$usuario[orden$eliminado]
   d <- rbind(guardados, base)
-  if (incluir_retirados) return(d)
-  d[!d$usuario %in% eliminado, , drop = FALSE]
+  if (!incluir_retirados) d <- d[!d$usuario %in% eliminado, , drop = FALSE]
+  if (solo_activos) d <- d[d$vigente %in% TRUE, , drop = FALSE]
+  d
 }
 
 .asesor_nombre <- function(usuario, catalogo) {
@@ -29,14 +30,10 @@
 }
 
 .asesor_asignado <- function(tablas, creador, seleccionado = NULL) {
-  if (is.null(seleccionado)) return(creador)
-  elegido <- .asesor_usuario(.gestion_texto(seleccionado))
+  elegido <- .asesor_usuario(.gestion_texto(seleccionado %||% creador))
   catalogo <- .asesores_catalogo(tablas)
   encontrado <- match(elegido, catalogo$usuario)
   if (!is.na(encontrado) && isTRUE(catalogo$vigente[encontrado])) return(elegido)
-  orden <- .gestion_filas(tablas, "asesores_orden")
-  if (is.na(encontrado) && identical(elegido, .asesor_usuario(creador)) &&
-      !elegido %in% orden$usuario[orden$eliminado]) return(elegido)
   stop("Seleccione un responsable vigente.", call. = FALSE)
 }
 
@@ -48,8 +45,8 @@
   clave <- .asesor_usuario(.gestion_campo(clave, "usuario"))
   nombre <- .gestion_campo(nombre, "nombre del asesor")
   correo <- tolower(.gestion_campo(correo, "correo"))
-  if (!grepl("^[A-Z0-9._-]+$", clave) || !grepl("^[a-z0-9._%+-]+@racafe[.]com$", correo)) {
-    stop("Indique un usuario válido y un correo del dominio @racafe.com.", call. = FALSE)
+  if (!grepl("^[A-Z0-9._-]+$", clave) || !grepl("^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$", correo)) {
+    stop("Indique un usuario válido y un correo electrónico válido.", call. = FALSE)
   }
   .gestion_actualizar(raiz, function(tablas) {
     a <- tablas$asesores
@@ -76,7 +73,7 @@
   recientes <- order(fechas, decreasing = TRUE, na.last = NA)
   ultima <- fechas[recientes[match(claves, creadores[recientes])]]
   filas <- data.frame(usuario = claves, nombre = .asesor_nombre(claves, catalogo),
-                      correo = ifelse(is.na(i), .asesor_correo(claves), catalogo$correo[i]),
+                      correo = ifelse(is.na(i), "", catalogo$correo[i]),
                       vigente = !is.na(i) & catalogo$vigente[i], ultima_creacion = ultima)
   manual <- orden$orden[match(filas$usuario, orden$usuario)]
   manual[is.na(manual)] <- Inf
@@ -113,6 +110,7 @@
     autorizado <- .crm_es_admin(identidad$usuario, identidad$grupos)
     origen <- reactiveVal(NULL)
     eliminar <- reactiveVal(NULL)
+    pendiente <- reactiveVal(NULL)
     output$alta <- renderUI({
       req(autorizado)
       tagList(div(class = "small text-muted mt-1", "Catálogo independiente, sin jerarquía"),
@@ -182,6 +180,7 @@
       )
     )
     editar <- function(fila = NULL) {
+      pendiente(NULL)
       anterior <- .gestion_filas(publicaciones()$crm$tablas, "asesores")
       clave <- if (is.null(fila)) NULL else fila$usuario
       origen(list(clave = clave, fila = anterior[anterior$usuario %in% clave, , drop = FALSE]))
@@ -189,13 +188,15 @@
         title = if (is.null(clave)) "Añadir asesor" else paste("Editar asesor", clave), size = "subventana3",
         racafeForms::racafeForm(
           if (is.null(clave)) racafeForms::racafeInputText("usuario_nuevo", "Usuario", required = TRUE, ns = ns),
-          racafeForms::racafeInputText("nombre", "Nombre de la persona", value = fila$nombre %||% "", ns = ns),
-          racafeForms::racafeInputText("correo", "Correo", value = fila$correo %||% "", ns = ns),
+          racafeForms::racafeInputText("nombre", "Nombre de la persona",
+                                      value = fila$nombre %||% "", required = TRUE, ns = ns),
+          racafeForms::racafeInputText("correo", "Correo", value = fila$correo %||% "", required = TRUE, ns = ns),
           if (!is.null(clave)) {
             racafeForms::racafeInputNumeric("posicion", "Posición en el listado", value = fila$numero,
                                             format = "integer", min = 1, max = nrow(filas()), ns = ns)
           },
-          racafeForms::racafeInputSwitch("vigente", "Activo", value = fila$vigente %||% TRUE, ns = ns),
+          racafeForms::racafeInputSwitch("vigente", "Activo · disponible en listas",
+                                        value = fila$vigente %||% TRUE, ns = ns),
           variant = "plain"
         ),
         footer = racafeForms::racafeModalFooter(
@@ -208,22 +209,33 @@
       req(autorizado)
       editar()
     })
-    observeEvent(input$usuario_nuevo, {
-      req(autorizado, !is.null(origen()), is.null(origen()$clave))
-      if (!nzchar(input$correo %||% "")) updateTextInput(session, "correo",
-                                                        value = .asesor_correo(.asesor_usuario(input$usuario_nuevo)))
-    })
     observeEvent(input$guardar, {
       registro <- origen()
       req(autorizado, !is.null(registro))
       tryCatch({
         clave <- registro$clave %||% .asesor_usuario(input$usuario_nuevo)
         if (is.null(registro$clave) && clave %in% filas()$usuario) stop("El usuario ya está en el catálogo.")
-        correo <- if (nzchar(input$correo %||% "")) input$correo else .asesor_correo(clave)
+        correo <- .gestion_campo(input$correo, "correo")
+        nombre <- .gestion_campo(input$nombre, "nombre de la persona")
+        if (!grepl("^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$", correo)) {
+          stop("Indique un correo electrónico válido.")
+        }
         posicion <- if (!is.null(registro$clave)) input$posicion %||% NA_real_
         pedidos <- .tabla_fuente(publicaciones(), "pedidos")
-        .asesores_guardar(raiz, clave, input$nombre, correo, input$vigente, identidad, registro$fila,
-                          pedidos = pedidos, posicion = posicion)
+        pendiente(list(clave = clave, nombre = nombre, correo = correo, vigente = isTRUE(input$vigente),
+                        origen = registro$fila, pedidos = pedidos, posicion = posicion))
+        racafeForms::racafeConfirm(session, "confirmar_guardar", "¿Guardar información de la persona?",
+          paste(clave, nombre, correo, if (isTRUE(input$vigente)) "ACTIVO" else "INACTIVO", sep = " · "), ns = ns)
+      }, error = function(e) racafeForms::racafeNotify(session, "No se pudo guardar", conditionMessage(e), type = "error"))
+    })
+    observeEvent(input$confirmar_guardar, {
+      datos <- pendiente()
+      pendiente(NULL)
+      if (!isTRUE(input$confirmar_guardar)) return(invisible(NULL))
+      req(autorizado, !is.null(datos))
+      tryCatch({
+        .asesores_guardar(raiz, datos$clave, datos$nombre, datos$correo, datos$vigente, identidad, datos$origen,
+                          pedidos = datos$pedidos, posicion = datos$posicion)
         origen(NULL)
         removeModal()
         refrescar()
