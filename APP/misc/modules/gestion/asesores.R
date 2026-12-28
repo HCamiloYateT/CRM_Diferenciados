@@ -100,11 +100,8 @@
 
 .AsesoresUI <- function(id) {
   ns <- NS(id)
-  ui <- div(class = "row",
-            div(class = "col-12 col-xl-9 mb-3",
-                div(class = "font-weight-bold mb-1", "Personas"),
-                racafeModulos::TablaVancouverUI(ns("asesores"), descargable = FALSE),
-                uiOutput(ns("alta"))))
+  ui <- .panel_vista("Personas", racafeModulos::TablaVancouverUI(ns("asesores"), descargable = FALSE),
+                     uiOutput(ns("alta")))
   htmltools::attachDependencies(ui, racafeModulos::MenuAccionesDependencies())
 }
 

@@ -81,7 +81,7 @@
   ns <- NS(id)
   div(class = "crm-vista", h1("Segmentación de clientes"), uiOutput(ns("estado")),
       uiOutput(ns("clasificaciones")), .tabla_ui(ns("tabla")),
-      tags$h2("Potencial comercial"), .nota(.comercial_potencial))
+      .panel_vista("Potencial comercial", .nota(.comercial_potencial)))
 }
 
 .SegmentacionComercialServer <- function(id, operativo, segmentos) {

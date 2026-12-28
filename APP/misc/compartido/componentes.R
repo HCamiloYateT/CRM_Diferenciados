@@ -31,6 +31,11 @@
   }))
 }
 
+.subtitulo <- function(texto) tags$h2(class = "rf-group-title", texto)
+
+# Los nombres propios no van en h1-h6: interactions.js les cambia las mayúsculas a esos títulos.
+.titulo_dato <- function(texto) div(class = "rf-group-title", role = "heading", `aria-level` = "2", texto)
+
 .boton <- function(id, etiqueta, simbolo) {
   if (.disponible_api("racafeForms", "racafeButton")) {
     return(racafeForms::racafeButton(id, etiqueta, icon = simbolo, size = "xxs", variant = "secondary", title = etiqueta))
@@ -39,8 +44,13 @@
 }
 
 .bloqueado <- function(etiqueta, razon) {
-  div(class = "crm-bloqueado", tags$button(type = "button", disabled = NA, class = "btn btn-sm btn-outline-secondary",
-                                         etiqueta), tags$small(razon))
+  div(class = "crm-bloqueado", .boton_inactivo(etiqueta), tags$small(razon))
+}
+
+# Acción visible que todavía no tiene servicio; el id solo cumple la firma del componente.
+.boton_inactivo <- function(etiqueta) {
+  id <- paste0("inactivo_", gsub("[^a-z]", "_", tolower(etiqueta)))
+  racafeForms::racafeButton(id, etiqueta, size = "xxs", variant = "secondary", disabled = TRUE)
 }
 
 .tabla_ui <- function(id) {
@@ -79,15 +89,66 @@
   }, character(1), USE.NAMES = FALSE)
 }
 
+# Encabezados legibles de los campos; los que no están en la lista se separan en palabras.
+.etiquetas_columnas <- c(
+  PerCod = "Código de cliente", pedido_id = "ID del pedido", PdcCod = "Pedido", CiaCod = "Compañía",
+  PdcLin = "Línea",
+  LinNegCod = "Línea de negocio", UMeCod = "Unidad", PaiCodDtn = "Destino", PaiCodOri = "Origen",
+  PaisDtn = "País de destino", ProCod = "Código de producto", MrcCod = "Código de marca",
+  MCCod = "Código de nombre comercial", MrcNom = "Marca", MCNom = "Nombre comercial", ProNom = "Producto",
+  CLMrcNom = "Marca", CLMCNom = "Nombre comercial", PdcUsu = "Creado por", fecha_creacion = "Fecha de creación",
+  estado_original = "Estado", periodo_cabecera = "Mes de embarque", cantidad = "Cantidad", sacos = "Sacos",
+  valor = "Valor", moneda = "Moneda", cohorte = "Cohorte", pedido = "Pedido", SacosPrevios = "Sacos previos",
+  SacosRecientes = "Sacos recientes", VariacionPct = "Variación (%)", MNFCC_COP = "MNFCC ($COP)",
+  UltimoPedido = "Último pedido", oportunidad_id = "Oportunidad", oferta_id = "Oferta", contacto_id = "Contacto",
+  tarea_id = "Tarea", muestra_id = "Muestra", tipo = "Tipo", estado = "Estado", responsable = "Responsable",
+  asunto = "Asunto", producto = "Producto", embarque_estimado = "Embarque estimado", motivo = "Motivo",
+  proxima_accion = "Próxima acción", fecha_proxima = "Fecha próxima",
+  fecha_proxima_accion = "Fecha de la próxima acción", UsuarioCreacion = "Creado por", item = "Elemento",
+  codigo = "Código", periodo = "Mes", grupo = "Elemento", pais = "País", marca = "Marca",
+  PesoFCC = "Peso FCC (kg)", VariedadPais = "Elementos en el país", SacosInicial = "Sacos iniciales",
+  SacosFinal = "Sacos finales", VariacionSacos = "Variación de sacos", SacosHistoricos = "Sacos históricos",
+  Ultimo = "Último", RetencionPct = "Retención (%)", Items = "Elementos", ItemsInicial = "Elementos iniciales",
+  ItemsFinal = "Elementos finales", evidencia = "Cestas con ambos", q_valor = "Valor q",
+  nombre = "Nombre", correo = "Correo",
+  telefono = "Teléfono", preferencia_calidad = "Preferencia de calidad", unidad = "Unidad",
+  condiciones = "Condiciones", fecha = "Fecha", calidad = "Calidad", resultado = "Resultado",
+  actualizada = "Actualizada", seguimiento = "Seguimiento", iso2 = "País (ISO)", pedidos = "Pedidos",
+  clientes = "Clientes", MargenCOP = "Margen ($COP)"
+)
+
+.etiqueta_columna <- function(campos) {
+  # Los nombres con espacios u otros signos ya son de presentación.
+  tecnico <- grepl("^[A-Za-z0-9_]+$", campos) & grepl("^[a-z]|_|[a-z][A-Z]", campos)
+  palabras <- tolower(gsub("([a-z])([A-Z])", "\\1 \\2", gsub("_", " ", campos)))
+  separados <- paste0(toupper(substr(palabras, 1L, 1L)), substring(palabras, 2L))
+  unname(ifelse(campos %in% names(.etiquetas_columnas), .etiquetas_columnas[campos],
+                ifelse(tecnico, separados, campos)))
+}
+
+.campos_cop <- c("MNFCC", "MNFCC_COP", "PptoMNFCC", "DiferenciaMNFCC", "MargenCOP")
+.campos_moneda <- c(.campos_cop, "valor", "PptoMargenUScentLb", "diferencial_venta", "fcc")
+
+# Los conteos van sin decimales y los valores monetarios siguen siendo números, para que ordenen bien.
+.formatos_columnas <- function(tabla) {
+  formatos <- lapply(names(tabla), function(campo) {
+    if (!is.numeric(tabla[[campo]])) return(NULL)
+    if (campo %in% .campos_moneda) {
+      return(list(format = list(prefix = "$", digits = if (campo %in% .campos_cop) 0 else 2)))
+    }
+    if (is.integer(tabla[[campo]])) list(format = list(digits = 0))
+  })
+  Filter(Negate(is.null), stats::setNames(formatos, names(tabla)))
+}
+
 .tabla_server <- function(id, datos, output) {
+  corporativa <- .disponible_api("racafeModulos", "TablaVancouverServer")
   presentacion <- reactive({
     tabla <- datos()
     if (is.null(tabla)) return(NULL)
     for (campo in names(tabla)) {
       x <- tabla[[campo]]
-      monetario <- campo %in% c("valor", "MNFCC", "MNFCC_COP", "PptoMNFCC", "DiferenciaMNFCC",
-                                "MargenCOP", "PptoMargenUScentLb", "diferencial_venta", "fcc")
-      if (monetario && is.numeric(x)) tabla[[campo]] <- .formato_moneda_crm(x)
+      if (!corporativa && campo %in% .campos_moneda && is.numeric(x)) tabla[[campo]] <- .formato_moneda_crm(x)
       if (inherits(x, c("Date", "POSIXt"))) tabla[[campo]] <- .formato_fecha_crm(x)
       if (campo %in% c("Mes", "Cohorte", "mes", "cohorte", "periodo", "periodo_cabecera")) {
         tabla[[campo]] <- .formato_fecha_crm(tabla[[campo]], mes = TRUE)
@@ -101,15 +162,20 @@
         tabla[[campo]][hora] <- .formato_fecha_crm(instante)
       }
     }
-    names(tabla)[names(tabla) == "PerCod"] <- "Código de cliente"
     tabla
   })
-  if (.disponible_api("racafeModulos", "TablaVancouverServer")) {
-    racafeModulos::TablaVancouverServer(id, data = presentacion, descargable = FALSE)
+  if (corporativa) {
+    racafeModulos::TablaVancouverServer(id, data = presentacion, descargable = FALSE,
+                                        col_labels = reactive({
+                                          campos <- names(presentacion())
+                                          stats::setNames(as.list(.etiqueta_columna(campos)), campos)
+                                        }),
+                                        col_specs = reactive(.formatos_columnas(presentacion())))
   } else {
     output[[id]] <- renderTable({
       tabla <- presentacion()
       req(!is.null(tabla), nrow(tabla))
+      names(tabla) <- .etiqueta_columna(names(tabla))
       tabla
     }, striped = TRUE, bordered = FALSE, digits = 6, na = "—", spacing = "s")
   }

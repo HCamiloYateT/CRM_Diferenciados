@@ -57,7 +57,7 @@
       }))
     )
   })
-  div(class = "resumen-ejecutivo", bloques)
+  div(class = "crm-vista resumen-ejecutivo", h1("Resumen ejecutivo"), bloques)
 }
 
 .ResumenEjecutivo <- function(id, publicaciones, operativo, filtros, navegar, cumplimiento = function() NA_real_) {
