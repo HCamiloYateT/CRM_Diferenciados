@@ -6,17 +6,18 @@ OperacionUI <- function(id) {
   contenido <- switch(tipo,
     Trazabilidad = .TrazabilidadUI(ns("trazabilidad")),
     Mapa = tagList(racafeForms::racafeInputSelect(ns("medida"), "Medida",
-        c("Pedidos" = "pedidos", "Clientes" = "clientes", "Sacos" = "sacos"),
-        empty = FALSE, search = FALSE, uppercase = FALSE),
-      if (requireNamespace("plotly", quietly = TRUE)) plotly::plotlyOutput(ns("mapa"), height = "520px"),
-      uiOutput(ns("banderas")), .tabla_ui(ns("tabla"))),
+                                                  c("Pedidos" = "pedidos", "Clientes" = "clientes", "Sacos" = "sacos"),
+                                                  empty = FALSE, search = FALSE, uppercase = FALSE),
+                   if (requireNamespace("plotly", quietly = TRUE)) plotly::plotlyOutput(ns("mapa"), height = "520px"),
+                   uiOutput(ns("banderas")), .tabla_ui(ns("tabla"))),
     Cohortes = tagList(racafeForms::racafeInputDateRange(ns("periodo"), "Período de primera compra",
       start = .HoyProductos() - 365, end = .HoyProductos()), uiOutput(ns("cohorte_estado")),
-      bs4Dash::tabsetPanel(tabPanel("Clientes nuevos", .tabla_ui(ns("nuevos"))),
-                          tabPanel("Retención, ventas y frecuencia", .tabla_ui(ns("retencion"))))))
+                       bs4Dash::tabsetPanel(tabPanel("Clientes nuevos", .tabla_ui(ns("nuevos"))),
+                                            tabPanel("Retención, ventas y frecuencia", .tabla_ui(ns("retencion"))))))
   div(class = "crm-vista", h1(.vistas[[id]]$titulo), contenido)
 }
 
+# Servidor de las vistas operacionales.
 OperacionServer <- function(id, publicaciones, operativo, filtros, pedido_solicitado = NULL) {
   moduleServer(id, function(input, output, session) {
     tipo <- unname(.operacion_vistas[id])

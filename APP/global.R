@@ -13,7 +13,7 @@ library(bs4Dash)
 .ruta_app <- normalizePath(if (file.exists("global.R")) "." else "APP", mustWork = TRUE)
 .raiz_crm <- dirname(.ruta_app)
 .url_compartido <- paste0("https://raw.githubusercontent.com/HCamiloYateT/Compartido/",
-                          "28d3adc095097510dd38ffcd7fa16c4a87a26e98")
+                          "7ca822ed8c5c3bb7c8c7579e17b88e792e2cbb59")
 .compartido_local <- Sys.getenv("CRM_COMPARTIDO_DIR")
 .url_imagenes <- paste0(.url_compartido, "/img")
 if (nzchar(.compartido_local)) {
@@ -48,11 +48,16 @@ source(file.path(.raiz_crm, "DataPrep.R"), local = TRUE)
 # Sources ----
 
 for (.archivo in c("config/vistas.R", "compartido/componentes.R", "datos/publicacion_ui.R",
-                   "modules/vista.R", "modules/generalidades/resumen_ejecutivo/01_modulo.R", "modules/productos/datos.R", "modules/productos/cestas.R",
-                   "modules/productos/modulo.R", "modules/gestion/datos.R", "modules/gestion/asesores.R", "modules/gestion/modulo.R",
+                   "modules/vista.R", "modules/generalidades/resumen_ejecutivo/01_modulo.R",
+                   "modules/productos/datos.R", "modules/productos/cestas.R",
+                   "modules/productos/modulo.R", "modules/gestion/datos.R", "modules/gestion/asesores.R",
+                   "modules/gestion/modulo.R",
                    "modules/operacion/constantes.R", "modules/operacion/funciones.R",
-                   "modules/operacion/facturacion.R", "modules/operacion/cartera.R", "modules/operacion/cierre_financiero.R", "modules/operacion/trazabilidad.R", "modules/operacion/modulo.R",
-                   "modules/orientacion.R", "modules/gestion_comercial/consultas.R", "modules/gestion_comercial/clientes.R",
+                   "modules/operacion/facturacion.R", "modules/operacion/cartera.R",
+                   "modules/operacion/cierre_financiero.R",
+                   "modules/operacion/trazabilidad.R", "modules/operacion/modulo.R",
+                   "modules/orientacion.R", "modules/gestion_comercial/consultas.R",
+                   "modules/gestion_comercial/clientes.R",
                    "modules/gestion_comercial/presupuesto/00_datos.R",
                    "modules/gestion_comercial/presupuesto/01_modulo.R",
                    "modules/gestion_comercial/presupuesto/02_graficas.R", "modules/indicadores_mercado/constantes.R",

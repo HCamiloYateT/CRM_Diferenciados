@@ -7,14 +7,15 @@
     consulta_cliente = tagList(.selector_clientes(ns("cliente"), "Cliente"),
                                uiOutput(ns("ficha_cliente")), .tabla_ui(ns("pedidos_cliente"))),
     consulta_producto = tagList(.selector_clientes(ns("producto"), "Producto",
-                                                  placeholder = "Buscar por código o nombre del producto"),
+                                                   placeholder = "Buscar por código o nombre del producto"),
                                 uiOutput(ns("ficha_producto")), .tabla_ui(ns("lineas_producto"))),
     consulta_pais = tagList(.selector_clientes(ns("pais"), "País de destino",
-                                              placeholder = "Buscar por código o nombre del país"),
+                                               placeholder = "Buscar por código o nombre del país"),
                             uiOutput(ns("ficha_pais")), .tabla_ui(ns("lineas_pais"))))
   div(class = "crm-vista", h1(.vistas[[vista]]$titulo), contenido)
 }
 
+# Servidor de las consultas individuales de cliente, pedido, producto y país.
 .ConsultasComercialesServer <- function(id, publicaciones, operativo, segmentos, pedido_solicitado = NULL) {
   moduleServer(id, function(input, output, session) {
     .TrazabilidadServer("pedido", publicaciones, operativo, pedido_solicitado)
@@ -76,9 +77,9 @@
       req(nrow(d))
       nombres <- unique(stats::na.omit(d$producto))
       tags$div(.titulo_dato(paste(c(d$procod[1L], nombres), collapse = " · ")),
-        tags$p(paste("Compañía", d$compania[1L])),
-        .traza_vancouver_completa(data.frame(
-          Pedidos = .prod_contar(d$pedido_id), Líneas = nrow(d), `Sacos pedidos` = .dp_suma(d$sacos))))
+               tags$p(paste("Compañía", d$compania[1L])),
+               .traza_vancouver_completa(data.frame(
+                 Pedidos = .prod_contar(d$pedido_id), Líneas = nrow(d), `Sacos pedidos` = .dp_suma(d$sacos))))
     })
     .tabla_server("lineas_producto", reactive({
       d <- lineas_producto()
@@ -112,8 +113,8 @@
       p <- operativo()$pedidos
       clientes <- p$PerCod[match(d$pedido_id, p$pedido_id)]
       tagList(.titulo_dato(names(paises())[match(input$pais, paises())]),
-        .traza_vancouver_completa(data.frame(Pedidos = .prod_contar(d$pedido_id),
-          Clientes = .prod_contar(clientes), Líneas = nrow(d), `Sacos pedidos` = .dp_suma(d$sacos))))
+              .traza_vancouver_completa(data.frame(Pedidos = .prod_contar(d$pedido_id),
+                Clientes = .prod_contar(clientes), Líneas = nrow(d), `Sacos pedidos` = .dp_suma(d$sacos))))
     })
     .tabla_server("lineas_pais", reactive({
       d <- lineas_pais()

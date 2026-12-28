@@ -23,6 +23,7 @@
   normalizada
 }
 
+# Valida la ruta y los contratos antes de abrir el almacén RDS.
 AbrirPersistenciaRDS <- function(raiz, contratos, ruta = Sys.getenv("CRM_DATOS_DIR", "data")) {
   raiz <- normalizePath(raiz, winslash = "/", mustWork = TRUE)
   partes <- strsplit(ruta, "/", fixed = TRUE)[[1L]]
@@ -70,6 +71,7 @@ ValidarEsquemaRDS <- function(datos, contrato) {
   invisible(TRUE)
 }
 
+# Comprueba esquema y referencias de todas las tablas del corte.
 .rds_validar_corte <- function(tablas, contratos) {
   if (anyDuplicated(names(tablas)) || !setequal(names(tablas), names(contratos))) {
     stop("El corte debe contener todas las tablas contratadas.", call. = FALSE)
@@ -114,6 +116,7 @@ ValidarEsquemaRDS <- function(datos, contrato) {
   id
 }
 
+# Verifica formato, nombres y firmas de una generación publicada.
 .rds_verificar_archivos <- function(carpeta, id) {
   manifiesto <- readRDS(file.path(carpeta, "manifiesto.rds"))
   if (!identical(manifiesto$formato, 1L) || !identical(manifiesto$id, id)) {
@@ -189,6 +192,7 @@ LeerRDS <- function(almacen, nombre, dominio) {
   metadatos[campos]
 }
 
+# Registra las filas creadas, cambiadas o eliminadas entre dos cortes.
 .rds_auditar <- function(antes, despues, contratos, metadatos) {
   eventos <- list()
   fecha <- Sys.time()
@@ -220,6 +224,7 @@ LeerRDS <- function(almacen, nombre, dominio) {
   eventos
 }
 
+# Escribe una generación completa y la verifica antes de dejarla vigente.
 .rds_publicar <- function(ruta, contratos, tablas, auditoria, anterior, procedencia) {
   if (.Platform$OS.type != "unix") stop("La publicación RDS requiere reemplazo atómico en Unix.", call. = FALSE)
   carpeta <- tempfile("gen-", tmpdir = ruta)
@@ -254,6 +259,7 @@ LeerRDS <- function(almacen, nombre, dominio) {
   invisible(manifiesto)
 }
 
+# Actualiza un dominio con bloqueo exclusivo, validación y auditoría.
 ActualizarCorteRDS <- function(almacen, dominio, funcion, usuario = NULL, motivo = NULL,
                                referencia = NULL, procedencia = NULL, ampliar = FALSE) {
   ruta <- .rds_dominio(almacen, dominio)
@@ -416,7 +422,8 @@ ContratosOperacionales <- function(tablas) {
                  hechos_productos = "hecho_producto_id", relacion_marca_nombre = "hecho_producto_id",
                  lotes_productos = c("pedido_id", "PdcLin", "lote"), pedidos_por_destino = c("periodo", "pais"),
                  dim_productos = "item", dim_marcas = "item", dim_nombres_comerciales = "item",
-                 jerarquia_cuentas = c("PerCod", "desde"), paises = "iso2", paises_syscafe = "PaiCod", margenes = "margen_id", homologaciones = "fuente",
+                 jerarquia_cuentas = c("PerCod", "desde"), paises = "iso2", paises_syscafe = "PaiCod",
+                 margenes = "margen_id", homologaciones = "fuente",
                  referencias_embarque = c("pedido_id", "referencia"),
                  calidad = "incidencia", offer_list = c("CiaCod", "fecha", "secuencia"))
   contratos <- lapply(names(tablas), function(nombre) {
@@ -429,7 +436,7 @@ ContratosOperacionales <- function(tablas) {
   })
   names(contratos) <- names(tablas)
   ciclo <- intersect(names(tablas), c("lotes", "embarques", "facturas_exterior", "facturas_exterior_lotes",
-                                     "facturas_nacionales_lotes", "cartera_pedidos", "cierres_financieros_ref"))
+                                      "facturas_nacionales_lotes", "cartera_pedidos", "cierres_financieros_ref"))
   for (nombre in ciclo) {
     contratos[[nombre]]$clave <- "registro_id"
     contratos[[nombre]]$referencias <- list(list(tabla = "lineas_pedido", columnas = c("pedido_id", "PdcLin")))
@@ -442,7 +449,7 @@ ContratosOperacionales <- function(tablas) {
   contratos$lineas_pedido$referencias <- list(list(tabla = "pedidos", columnas = "pedido_id"))
   contratos$referencias_embarque$referencias <- list(list(tabla = "pedidos", columnas = "pedido_id"))
   contratos$primer_pedido_cliente$referencias <- list(list(tabla = "clientes", columnas = "PerCod"),
-                                                     list(tabla = "pedidos", columnas = "pedido_id"))
+                                                      list(tabla = "pedidos", columnas = "pedido_id"))
   contratos$hechos_productos$referencias <- list(list(tabla = "lineas_pedido", columnas = c("pedido_id", "PdcLin")))
   contratos$relacion_marca_nombre$referencias <- contratos$hechos_productos$referencias
   contratos$lineas_pedido$validar <- function(datos) {
@@ -481,6 +488,7 @@ ContratosOperacionales <- function(tablas) {
   .prod_coalesce(.prod_texto(d, "ProNom"), .prod_texto(d, "LinProNom"))
 }
 
+# Construye los hechos de producto por pedido y línea.
 .prod_hechos <- function(publicacion) {
   tablas <- publicacion$tablas
   lineas <- tablas$lineas_pedido
@@ -534,6 +542,7 @@ ContratosOperacionales <- function(tablas) {
   .prod_lotes(base, lotes)
 }
 
+# Valida el puente lote–producto y lo incorpora a los hechos.
 .prod_lotes <- function(base, lotes) {
   claves <- c("pedido_id", "PdcLin", "lote")
   requeridas <- c(claves, "LinNegCod", "marca", "nombre", "marca_nombre", "nombre_nombre", "sacos",
@@ -609,7 +618,6 @@ ContratosOperacionales <- function(tablas) {
              fecha_embarque = .dp_fecha(.dp_col(raw, "FechaEmbarqueEfectivo")),
              peso_fcc = numeros[[3L]], fcc = numeros[[4L]])
 }
-
 
 .prod_crecimiento <- function(datos, periodo) {
   mitad <- periodo[1L] + floor(as.numeric(diff(periodo)) / 2)
@@ -692,6 +700,7 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   etiqueta
 }
 
+# Normaliza fechas y cantidades del ciclo, y descarta fechas reales posteriores al corte.
 .dp_normalizar_ciclo <- function(d, lineas, corte, nombre) {
   if (is.null(d)) return(NULL)
   d$pedido_id <- .dp_id_pedido(d$CiaCod, d$PdcCod)
@@ -719,19 +728,22 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   llave <- switch(nombre, lotes = c("sucursal", "lote"),
                   embarques = c("anio_embarque", "consecutivo"),
                   facturas_exterior = c("prefijo", "factura"),
-                  cartera_pedidos = c("tipo", "factura", "PerCod", "fecha_cartera"), c("prefijo", "factura", "sucursal", "lote"))
+                  cartera_pedidos = c("tipo", "factura", "PerCod", "fecha_cartera"),
+                  c("prefijo", "factura", "sucursal", "lote"))
   campos <- d[c("pedido_id", "PdcLin", llave)]
   d$clave_repetida <- duplicated(campos) | duplicated(campos, fromLast = TRUE)
   d$clave_incompleta <- Reduce(`|`, lapply(campos, function(x) is.na(x) | !nzchar(trimws(x))))
   d
 }
 
+# Reúne en una sola tabla los eventos fechados del ciclo del pedido.
 .dp_eventos_ciclo <- function(tablas) {
   eventos <- function(d, campo, etapa, fuente, tipo = "registrado") {
     if (is.null(d) || !campo %in% names(d)) return(NULL)
     filas <- which(!is.na(d[[campo]]))
     data.frame(pedido_id = d$pedido_id[filas], PdcLin = .dp_col(d, "PdcLin")[filas], fecha = d[[campo]][filas],
-               etapa = rep(etapa, length(filas)), fuente = rep(fuente, length(filas)), campo = rep(campo, length(filas)),
+               etapa = rep(etapa, length(filas)), fuente = rep(fuente, length(filas)),
+               campo = rep(campo, length(filas)),
                tipo = rep(tipo, length(filas)),
                registro_id = as.character(.dp_col(d, if (fuente == "margenes") "margen_id" else "registro_id")[filas]))
   }
@@ -774,6 +786,7 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   datos
 }
 
+# Resume el catálogo de productos y marca los códigos con descripciones distintas.
 .prod_catalogo <- function(datos, corte) {
   identificados <- datos[!is.na(datos$item), , drop = FALSE]
   grupos <- split(identificados, identificados$item)
@@ -806,8 +819,8 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
 }
 
 .PYG_GASTOS_COMERCIALES <- c("FLETES", "GASTOS_PUERTO", "PROVISION_GTOS_PTO", "PROVISION_ESCOLTA",
-  "GASTOS_EMPAQUE", "CONTRIBUCION", "SEGUROS", "REGISTRO_BNA", "PESOS_COMISION_AGEN",
-  "PESOS_COMIS_VENDED_AG", "OTROS_COSTOS")
+                             "GASTOS_EMPAQUE", "CONTRIBUCION", "SEGUROS", "REGISTRO_BNA", "PESOS_COMISION_AGEN",
+                             "PESOS_COMIS_VENDED_AG", "OTROS_COSTOS")
 .PYG_GASTOS_FINANCIEROS <- c("INTERESES_PREF", "GASTOS_OF_PPAL", "CUATRO_MIL")
 
 .dp_excel_pyg <- function(ruta) {
@@ -818,6 +831,7 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
   as.data.frame(readxl::read_excel(ruta, sheet = base))
 }
 
+# Normaliza el PyG de la línea 20000 y lo vincula con pedidos de cabecera única.
 .dp_margenes_pyg <- function(pyg, pedidos, corte) {
   campos <- c("LINNEG", "CLIENTE", "PED_SISTEMA", "SUCURSAL", "LOTE", "FACTURA", "FECFACTURA", "MNFCC")
   if (!is.data.frame(pyg)) stop("El PyG no contiene una tabla.")
@@ -880,7 +894,8 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
     ingresos_cop = ingresos, costos_cop = costos, gastos_comerciales_cop = gastos_comerciales,
     gastos_financieros_cop = gastos_financieros, mnfcc_calculado_cop = calculado,
     diferencia_mnfcc_cop = calculado - monto, mnfcc_usd = margen_usd,
-    mcff_centavos_usd_lb = 100 * margen_usd / libras, observacion_pyg = .dp_col(d, "OBS"), marca_pyg = .dp_col(d, "MARCA"),
+    mcff_centavos_usd_lb = 100 * margen_usd / libras, observacion_pyg = .dp_col(d, "OBS"),
+    marca_pyg = .dp_col(d, "MARCA"),
     periodo_pyg = .dp_fecha(as.character(.dp_col(d, "FECHA_CORTE_ARCHIVO"))),
     periodo_factura_pyg = periodo_factura)
   cbind(resultado, partidas)
@@ -889,11 +904,11 @@ PublicarOperacionalRDS <- function(raiz, tablas, contratos, procedencia) {
 # Flujo secuencial del ETL ----
 
 EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
-                              raiz = ".", consulta = racafeBD::ConsultaSistema,
-                              ruta_pyg = Sys.getenv("CRM_PYG_LOTE_RDS"), publicar_connect = FALSE,
-                              cargar_pyg = racafeBD::CargarDatos,
-                              ruta_pyg_excel = Sys.getenv("CRM_PYG_LOTE_XLSX"),
-                              ruta_lotes_productos = Sys.getenv("CRM_LOTES_PRODUCTOS_CSV")) {
+                             raiz = ".", consulta = racafeBD::ConsultaSistema,
+                             ruta_pyg = Sys.getenv("CRM_PYG_LOTE_RDS"), publicar_connect = FALSE,
+                             cargar_pyg = racafeBD::CargarDatos,
+                             ruta_pyg_excel = Sys.getenv("CRM_PYG_LOTE_XLSX"),
+                             ruta_lotes_productos = Sys.getenv("CRM_LOTES_PRODUCTOS_CSV")) {
   ## Configuración del corte ----
   fecha_corte <- .dp_fecha(as.character(corte))
   if (length(fecha_corte) != 1L || is.na(fecha_corte) || !identical(as.character(fecha_corte), as.character(corte))) {
@@ -934,8 +949,10 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   vigentes <- which(!is.na(fechas_oferta) & fechas_oferta <= fecha_corte & ofertas$CiaCod == "10")
   ofertas <- unique(data.frame(CiaCod = ofertas$CiaCod[vigentes], fecha = fechas_oferta[vigentes],
                                secuencia = ofertas$OffLisSec[vigentes], sacos = .dp_numero(ofertas$OffLisSac[vigentes]),
-                               calidad = trimws(ofertas$OffLisCal[vigentes]), embarque = trimws(ofertas$OffLisEmb[vigentes]),
-                               precio = trimws(ofertas$OffLisPre[vigentes]), notas = trimws(ofertas$OffLisNot[vigentes])))
+                               calidad = trimws(ofertas$OffLisCal[vigentes]),
+                               embarque = trimws(ofertas$OffLisEmb[vigentes]),
+                               precio = trimws(ofertas$OffLisPre[vigentes]),
+                               notas = trimws(ofertas$OffLisNot[vigentes])))
 
   pedidos <- leer(paste("SELECT pd.* FROM EXPPEDID pd WHERE", limite,
                         "AND EXISTS (SELECT 1 FROM EXPPEDI1 p1 WHERE", enlace, "AND p1.LinNegCod = 20000)"))
@@ -960,12 +977,12 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
                     "AND (h.FcnFec IS NULL OR h.FcnFec < CONVERT(date,", paste0("'", fecha_sql, "', 112))"))
   consultas <- list(
     lotes = paste("SELECT l.CiaCod, l.CLPdcCod AS PdcCod, l.CLPdcLin AS PdcLin,",
-      "l.CLSucCod AS sucursal, l.CLSucNom AS sucursal_nombre, l.CLLotCod AS lote,",
-      "l.CLLotFec AS fecha_asignacion, l.CLLotCan AS cantidad_asignada,",
-      "l.CLLotFecPr AS fecha_produccion, l.CLLotSacPr AS sacos_produccion, l.CLLotFchDe AS fecha_despacho,",
-      "l.CLLotTKilD AS kg_despacho, l.CLLotSacDe AS sacos_despacho, l.CLLotEst AS estado,",
-      "l.CLIDeCod AS instruccion_despacho, l.CLFecEnvFa AS fecha_envio_factura",
-      "FROM EXPCUALO l WHERE", desde_linea("l.CiaCod", "l.CLPdcCod", "l.CLPdcLin")),
+                  "l.CLSucCod AS sucursal, l.CLSucNom AS sucursal_nombre, l.CLLotCod AS lote,",
+                  "l.CLLotFec AS fecha_asignacion, l.CLLotCan AS cantidad_asignada,",
+                  "l.CLLotFecPr AS fecha_produccion, l.CLLotSacPr AS sacos_produccion, l.CLLotFchDe AS fecha_despacho,",
+                  "l.CLLotTKilD AS kg_despacho, l.CLLotSacDe AS sacos_despacho, l.CLLotEst AS estado,",
+                  "l.CLIDeCod AS instruccion_despacho, l.CLFecEnvFa AS fecha_envio_factura",
+                  "FROM EXPCUALO l WHERE", desde_linea("l.CiaCod", "l.CLPdcCod", "l.CLPdcLin")),
     embarques = paste("SELECT e.*, e.CEPdcCod AS PdcCod, e.CEPdcLin AS PdcLin,",
       "e.CEAnoEmb AS anio_embarque, e.CECns AS consecutivo, e.CEIdSuc AS sucursal,",
       "e.CEPdcFecEm AS fecha_embarque_registrada, e.CEPdcFecBu AS fecha_buque, e.CECnfEmb AS confirmacion,",
@@ -997,20 +1014,20 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
       "d.FcnLot AS lote, d.FcnSucCod AS sucursal, d.FcnKilLot AS kg_facturados, d.FcnValLot AS valor,",
       "d.FcnLotAnu AS lote_anulado, h.FcnFec AS fecha_factura, h.FcnEtd AS estado", nacional),
     cartera_pedidos = paste("SELECT c.CiaCod, c.TCEPdcRef AS PdcCod, c.TCEPdcLin AS PdcLin,",
-      "c.TCEFctNum AS factura, c.TCETip AS tipo, c.PerCod, c.TCEFch AS fecha_cartera,",
-      "c.TCEFchVto AS fecha_vencimiento, c.TCETot AS valor, c.TCESal AS saldo,",
-      "c.TCECupMda AS codigo_moneda, c.TCESgl AS moneda, c.TCEEst AS estado",
-      "FROM TESHCARE c WHERE c.LinNegCod = 20000 AND",
-      desde_linea("c.CiaCod", "c.TCEPdcRef", "c.TCEPdcLin"),
-      "AND EXISTS (SELECT 1 FROM EXPPEDID p WHERE p.CiaCod = c.CiaCod AND p.PdcCod = c.TCEPdcRef",
-      "AND p.CliNit = c.PerCod) AND c.TCEFch < CONVERT(date,", paste0("'", fecha_sql, "', 112)")))
+                            "c.TCEFctNum AS factura, c.TCETip AS tipo, c.PerCod, c.TCEFch AS fecha_cartera,",
+                            "c.TCEFchVto AS fecha_vencimiento, c.TCETot AS valor, c.TCESal AS saldo,",
+                            "c.TCECupMda AS codigo_moneda, c.TCESgl AS moneda, c.TCEEst AS estado",
+                            "FROM TESHCARE c WHERE c.LinNegCod = 20000 AND",
+                            desde_linea("c.CiaCod", "c.TCEPdcRef", "c.TCEPdcLin"),
+                            "AND EXISTS (SELECT 1 FROM EXPPEDID p WHERE p.CiaCod = c.CiaCod AND p.PdcCod = c.TCEPdcRef",
+                            "AND p.CliNit = c.PerCod) AND c.TCEFch < CONVERT(date,", paste0("'", fecha_sql, "', 112)")))
   ciclo <- lapply(names(consultas), function(nombre) {
     tryCatch(leer(consultas[[nombre]]), error = function(e) {
       message("Fuente del ciclo no disponible: ", nombre)
       NULL
     })
-  }) |> stats::setNames(names(consultas))
-
+  })
+  names(ciclo) <- names(consultas)
 
   ## Homologación de pedidos, líneas y unidades ----
   ids <- unique(c(catalogos$clientes$CliNit, pedidos$CliNit))
@@ -1019,8 +1036,8 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   ciudad <- .dp_catalogo_valor(ids, catalogos$clientes, "CliNit", "CiuExtCod")
   codigo_pais <- .dp_catalogo_valor(ciudad, catalogos$ciudades, "CiuExtCod", "PaiExtCod")
   clientes <- data.frame(PerCod = ids, PerRazSoc = nombre, CiuExtCod = ciudad, PaiCod = codigo_pais,
-                          Pais = .dp_catalogo_valor(codigo_pais, paises, "PaiCod", "PaiNom"),
-                          ISO2 = .dp_catalogo_valor(codigo_pais, paises, "PaiCod", "iso2"))
+                         Pais = .dp_catalogo_valor(codigo_pais, paises, "PaiCod", "PaiNom"),
+                         ISO2 = .dp_catalogo_valor(codigo_pais, paises, "PaiCod", "iso2"))
   clientes$CiuExtNom <- .dp_catalogo_valor(ciudad, catalogos$ciudades, "CiuExtCod", "CiuExtNom")
   for (campo in c("CliCont", "CliTel", "CliConCom", "CliTelCom", "CliEmlCom")) {
     clientes[[campo]] <- .dp_catalogo_valor(ids, catalogos$clientes, "CliNit", campo)
@@ -1061,7 +1078,7 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   saco <- toupper(trimws(siglas)) %in% c("SAC", "SACO", "SACOS") |
     grepl("^SACOS?([[:space:]]|$)", toupper(trimws(nombres)))
   unidades <- data.frame(UMeCod = ids_unidad, UMeNom = nombres, UMeSgl = siglas,
-                          KgPorUnidad = kg, SacosPorUnidad = ifelse(saco, "1", NA_character_))
+                         KgPorUnidad = kg, SacosPorUnidad = ifelse(saco, "1", NA_character_))
   raw_pedidos <- pedidos
   raw_lineas <- lineas
   raw_clientes <- clientes
@@ -1087,8 +1104,8 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   if (any(fecha > fecha_corte, na.rm = TRUE)) stop("Hay pedidos 20000 creados después del corte.", call. = FALSE)
   periodo <- .dp_periodo(.dp_col(cab, "PdcAnoEmb"), .dp_col(cab, "PdcMesEmb"))
   fact_pedidos <- data.frame(pedido_id, CiaCod = cab$CiaCod, PdcCod = cab$PdcCod, PerCod = cab$CliNit,
-                            fecha_creacion = fecha, fecha_creacion_original = cab$PdcFecCre,
-                            estado_original = .dp_col(cab, "PdcEst"), periodo_cabecera = periodo)
+                             fecha_creacion = fecha, fecha_creacion_original = cab$PdcFecCre,
+                             estado_original = .dp_col(cab, "PdcEst"), periodo_cabecera = periodo)
   fact_pedidos$cantidad_cabecera <- .dp_numero(.dp_col(cab, "PdcCanTot"))
   fact_pedidos$unidad_cabecera <- .dp_col(cab, "UMeCod")
   unidad <- .dp_col(lineas, "UMeCod")
@@ -1130,23 +1147,25 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   texto <- which(is.na(preparacion) & grepl("[[:alpha:]]", preparacion_codigo))
   preparacion[texto] <- preparacion_codigo[texto]
   fact_lineas <- data.frame(pedido_id = linea_id, PdcLin = lineas$PdcLin, LinNegCod = lineas$LinNegCod,
-                           cantidad_original = lineas$PdcCan, cantidad, UMeCod = unidad,
-                           origen_unidad = as.character(origen_unidad), factor_kg, factor_sacos, kg, sacos,
-                           unidad_presentacion = .dp_catalogo_valor(unidad, raw_unidades, "UMeCod", "UMeNom"),
-                           preparacion_codigo, preparacion,
-                           valor, moneda,
-                           fecha_embarque_original = fecha_embarque, fecha_embarque_linea = .dp_fecha(fecha_embarque),
-                           LinProCod = .dp_col(lineas, "LinProCod"), MCCod = .dp_col(lineas, "MCCod"),
-                           MrcCod = .dp_col(lineas, "MrcCod"), PaiCodDtn = .dp_col(lineas, "PaiCodDtn"),
-                           PaiCodOri = .dp_col(lineas, "PaiCodOri"), PueCodDtn = .dp_col(lineas, "PueCodDtn"),
-                           PueCodOri = .dp_col(lineas, "PueCodOri"),
-                           producto_homologado = rep(NA_character_, nrow(lineas)))
+                            cantidad_original = lineas$PdcCan, cantidad, UMeCod = unidad,
+                            origen_unidad = as.character(origen_unidad), factor_kg, factor_sacos, kg, sacos,
+                            unidad_presentacion = .dp_catalogo_valor(unidad, raw_unidades, "UMeCod", "UMeNom"),
+                            preparacion_codigo, preparacion,
+                            valor, moneda,
+                            fecha_embarque_original = fecha_embarque, fecha_embarque_linea = .dp_fecha(fecha_embarque),
+                            LinProCod = .dp_col(lineas, "LinProCod"), MCCod = .dp_col(lineas, "MCCod"),
+                            MrcCod = .dp_col(lineas, "MrcCod"), PaiCodDtn = .dp_col(lineas, "PaiCodDtn"),
+                            PaiCodOri = .dp_col(lineas, "PaiCodOri"), PueCodDtn = .dp_col(lineas, "PueCodDtn"),
+                            PueCodOri = .dp_col(lineas, "PueCodOri"),
+                            producto_homologado = rep(NA_character_, nrow(lineas)))
   for (campo in c("ProCod", "ProNom")) {
     origen <- match(tolower(campo), tolower(names(lineas)))
     if (!is.na(origen)) fact_lineas[[campo]] <- lineas[[origen]]
   }
   for (campo in c("ForPagCod", "ForPagNom", "ForPagFrf", "ForPagPlz", "PdcUsu", "PdcCntCli",
-                  "PdcLotNyc", "PcLotNyc", "PdcPrePes", "PdcBasMes", "PdcSig", "PdcPtos", "PdcVtaNal")) fact_pedidos[[campo]] <- .dp_col(cab, campo)
+                  "PdcLotNyc", "PcLotNyc", "PdcPrePes", "PdcBasMes", "PdcSig", "PdcPtos", "PdcVtaNal")) {
+    fact_pedidos[[campo]] <- .dp_col(cab, campo)
+  }
   signo <- .dp_col(cab, "PdcSig")
   puntos <- .dp_numero(.dp_col(cab, "PdcPtos"))
   fact_pedidos$diferencial_venta <- ifelse(signo == "+", puntos, ifelse(signo == "-", -puntos,
@@ -1164,8 +1183,8 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   fact_pedidos$valor <- .dp_agregar(linea_id, valor, pedido_id)
   fact_pedidos$valor[is.na(fact_pedidos$moneda)] <- NA_real_
   dim_clientes <- data.frame(PerCod = raw_clientes$PerCod, PerRazSoc = .dp_col(raw_clientes, "PerRazSoc"),
-                            codigo_pais = .dp_col(raw_clientes, "PaiCod"), pais = .dp_col(raw_clientes, "Pais"),
-                            iso2 = .dp_col(raw_clientes, "ISO2"))
+                             codigo_pais = .dp_col(raw_clientes, "PaiCod"), pais = .dp_col(raw_clientes, "Pais"),
+                             iso2 = .dp_col(raw_clientes, "ISO2"))
   for (campo in c("CiuExtNom", "CliCont", "CliTel", "CliConCom", "CliTelCom", "CliEmlCom")) {
     dim_clientes[[campo]] <- .dp_col(raw_clientes, campo)
   }
@@ -1182,8 +1201,8 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
                    !is.na(fecha_embarque) & is.na(fact_lineas$fecha_embarque_linea), "fecha_embarque_no_valida")
   )
   tablas <- list(clientes = dim_clientes, unidades = dim_unidades, pedidos = fact_pedidos, lineas_pedido = fact_lineas,
-       raw_clientes = raw_clientes, raw_pedidos = cab, raw_lineas = lineas, raw_unidades = raw_unidades,
-       calidad = calidad, offer_list = ofertas)
+                 raw_clientes = raw_clientes, raw_pedidos = cab, raw_lineas = lineas, raw_unidades = raw_unidades,
+                 calidad = calidad, offer_list = ofertas)
 
   tablas$pedidos$fecha_cierre_comercial <- .dp_fecha(.dp_col(cab, "PdcCerrFec"))
   tablas$lineas_pedido$fecha_estimada <- .dp_fecha_ciclo(.dp_col(lineas, "PdcFecEst"))
@@ -1246,7 +1265,7 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   mes <- format(candidatos$fecha_creacion, "%Y-%m")
   periodos <- unique(mes)
   tablas$pedidos_por_periodo <- data.frame(periodo = periodos, pedidos = as.integer(table(mes)[periodos]),
-                                          sacos = .dp_agregar(mes, candidatos$sacos, periodos))
+                                           sacos = .dp_agregar(mes, candidatos$sacos, periodos))
   # Referencias candidatas sin precedencia ni evaluación de cumplimiento.
   lineas <- tablas$lineas_pedido
   cab <- pedidos[!is.na(pedidos$periodo_cabecera), c("pedido_id", "periodo_cabecera"), drop = FALSE]
@@ -1261,7 +1280,8 @@ EjecutarDataPrep <- function(corte = as.Date(Sys.time(), tz = "America/Bogota"),
   )
 
   if (nzchar(ruta_lotes_productos)) {
-    lotes <- utils::read.csv(ruta_lotes_productos, colClasses = "character", check.names = FALSE, fileEncoding = "UTF-8")
+    lotes <- utils::read.csv(ruta_lotes_productos, colClasses = "character", check.names = FALSE,
+                             fileEncoding = "UTF-8")
     lotes <- .prod_normalizar_lotes(lotes)
     lineas_llave <- .prod_id(lineas$pedido_id, lineas$PdcLin)
     incluir <- .prod_id(lotes$pedido_id, lotes$PdcLin) %in% lineas_llave

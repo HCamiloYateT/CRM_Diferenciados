@@ -52,7 +52,7 @@ server <- function(input, output, session) {
     contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     content = function(ruta) {
       clientes <- .clientes_vista(operativo()$clientes, operativo()$pedidos,
-                                 .margenes_filtrados(publicaciones(), operativo()$pedidos))
+                                  .margenes_filtrados(publicaciones(), operativo()$pedidos))
       if (is.null(clientes)) {
         clientes <- .clientes_vista(data.frame(PerCod = character(), PerRazSoc = character()))
       }
@@ -103,7 +103,7 @@ server <- function(input, output, session) {
     OperacionServer(id, publicaciones, operativo, filtros)
   }
   consultas <- setdiff(.vistas_navegacion, c("resumen", "notas", .consultas_comerciales, "muestras",
-    "segmentacion", names(.operacion_vistas), names(.gestion_vistas)))
+                                             "segmentacion", names(.operacion_vistas), names(.gestion_vistas)))
   for (id in consultas) {
     VistaServer(id, .vistas[[id]], publicaciones, operativo, filtros, abrir_accion, cargando, navegar)
   }

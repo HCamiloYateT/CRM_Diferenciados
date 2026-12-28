@@ -3,7 +3,7 @@
 .SeguimientoHeaderUI <- function() {
   if (.MenuIndicadoresCorporativo()) {
     return(racafeModulos::MenuHeaderUI("MenuTareas", icon = shiny::icon("bars-progress"), min_width = "390px",
-                                      title = "Notas y tareas", keep_open_on_select = TRUE))
+                                       title = "Notas y tareas", keep_open_on_select = TRUE))
   }
   boton <- .boton_header("MenuTareas_abrir", "Notas y tareas", "bars-progress")
   tags$li(class = "nav-item dropdown position-relative",
@@ -15,6 +15,7 @@
   d[!d$Archivado & !d$Cumplido, , drop = FALSE]
 }
 
+# Construye el elemento de una nota o tarea en el menú del encabezado.
 .nota_header_item <- function(fila, datos_actividades, id) {
   tarea <- fila$Tipo == "list"
   tipo <- if (tarea) "Tarea" else "Nota"
@@ -38,12 +39,13 @@
   subtitulo <- paste(tipo, "·", responsable)
   if (.disponible_api("racafeShiny", "racafeListItem")) {
     return(racafeShiny::racafeListItem(titulo, subtitle = subtitulo, metadata = metadata, badges = badges,
-                                      id = id, value = fila$tarea_id))
+                                       id = id, value = fila$tarea_id))
   }
   tags$li(class = "dropdown-item text-wrap", strong(titulo), tags$div(subtitulo), badges,
           tags$small(class = "d-block text-muted", paste(names(metadata), metadata, collapse = " · ")))
 }
 
+# Servidor del menú de notas y tareas pendientes del encabezado.
 .NotasTareasHeaderServer <- function(input, output, session, publicaciones, editar) {
   tablas <- reactive(publicaciones()$crm$tablas)
   registros <- reactive(.notas_header_registros(tablas(), .crm_identidad_notas(session)))
@@ -54,7 +56,8 @@
       .nota_header_item(d[i, , drop = FALSE], actividades, "header_abrir_nota")
     })
     if (.disponible_api("racafeShiny", "racafeListGroup")) {
-      return(do.call(racafeShiny::racafeListGroup, c(items, list(empty_message = "No hay notas ni tareas pendientes."))))
+      return(do.call(racafeShiny::racafeListGroup,
+                     c(items, list(empty_message = "No hay notas ni tareas pendientes."))))
     }
     if (!length(items)) return(.nota("No hay notas ni tareas pendientes.", "empty"))
     tags$ul(class = "list-unstyled mb-0", items)

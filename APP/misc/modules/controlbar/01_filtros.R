@@ -34,6 +34,7 @@ FiltrosUI <- function(id) {
   )
 }
 
+# Servidor de los filtros globales: opciones disponibles y aplicación.
 Filtros <- function(id, publicaciones) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -50,7 +51,7 @@ Filtros <- function(id, publicaciones) {
         limites <- as.Date(format(fechas, "%Y-%m-01"))
         if (length(limites) != 2L || anyNA(limites) || limites[1L] > limites[2L]) {
           return(racafeForms::racafeNotify(session, "Seleccione un rango válido de meses de embarque.",
-                                          type = "warning"))
+                                           type = "warning"))
         }
         embarque <- format(seq(limites[1L], limites[2L], by = "month"), "%Y-%m")
       }
@@ -66,8 +67,10 @@ Filtros <- function(id, publicaciones) {
       desde <- isolate(input$embarque_desde) %||% minimo %||% .HoyProductos()
       hasta <- isolate(input$embarque_hasta) %||% maximo %||% .HoyProductos()
       racafeForms::racafeFormRow(
-        racafeForms::racafeInputMonth(ns("embarque_desde"), "Embarque desde", value = desde, min = minimo, max = maximo),
-        racafeForms::racafeInputMonth(ns("embarque_hasta"), "Embarque hasta", value = hasta, min = minimo, max = maximo),
+        racafeForms::racafeInputMonth(ns("embarque_desde"), "Embarque desde", value = desde, min = minimo,
+                                      max = maximo),
+        racafeForms::racafeInputMonth(ns("embarque_hasta"), "Embarque hasta", value = hasta, min = minimo,
+                                      max = maximo),
         responsive = "fixed"
       )
     })
@@ -84,8 +87,8 @@ Filtros <- function(id, publicaciones) {
       opciones <- stats::setNames(claves, nombres)
       opciones <- opciones[order(names(opciones), opciones)]
       racafeForms::racafeInputSelect(ns("filtro_creador"), "Usuario que creó el pedido", opciones, multiple = TRUE,
-                                    selected = intersect(isolate(input$filtro_creador), claves),
-                                    empty_label = "Todos", uppercase = FALSE)
+                                     selected = intersect(isolate(input$filtro_creador), claves),
+                                     empty_label = "Todos", uppercase = FALSE)
     })
     asesores <- reactive({
       activos <- .asesores_catalogo(publicaciones()$crm$tablas, solo_activos = TRUE)$usuario
@@ -96,8 +99,8 @@ Filtros <- function(id, publicaciones) {
       nombre <- .asesor_nombre(asesores(), catalogo)
       opciones <- stats::setNames(asesores(), nombre)
       racafeForms::racafeInputSelect(ns("filtro_asesor"), "Asesor", opciones, multiple = TRUE,
-                                    selected = intersect(isolate(input$filtro_asesor), asesores()),
-                                    empty_label = "Todos", uppercase = FALSE)
+                                     selected = intersect(isolate(input$filtro_asesor), asesores()),
+                                     empty_label = "Todos", uppercase = FALSE)
     })
 
     reactive({

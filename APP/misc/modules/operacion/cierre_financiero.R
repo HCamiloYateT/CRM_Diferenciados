@@ -14,7 +14,7 @@
   tasa <- .dp_col(datos, "tasa_factura")
   peso <- .cierre_suma(.dp_col(datos, "libras_pyg"))
   factor <- switch(unidad, COP = 1, USD = 1 / suppressWarnings(as.numeric(tasa)),
-    "US¢/lb" = 100 / (suppressWarnings(as.numeric(tasa)) * peso))
+                   "US¢/lb" = 100 / (suppressWarnings(as.numeric(tasa)) * peso))
   if (unidad != "COP") factor[!is.finite(factor) | factor <= 0] <- NA_real_
   valor <- vapply(.cierre_importes, function(campo) {
     x <- .dp_col(datos, campo)
@@ -34,8 +34,8 @@
   campos <- c("facturacion", "llamados", "ingresos", "ventas", "bruto", "comerciales", "financieros",
               "calculado", "reportado", "diferencia")
   etiquetas <- c("Facturación comercial", "Llamados de margen", "Ingresos netos", "Costo de ventas",
-    "Margen bruto", "Gastos comerciales", "Gastos financieros y de administración", "MNFCC calculado",
-    "MNFCC reportado en PyG", "Diferencia frente al cálculo")
+                 "Margen bruto", "Gastos comerciales", "Gastos financieros y de administración", "MNFCC calculado",
+                 "MNFCC reportado en PyG", "Diferencia frente al cálculo")
   data.frame(Concepto = etiquetas, `Valor ($COP)` = unname(m[campos]), check.names = FALSE)
 }
 
@@ -44,8 +44,8 @@
   tabla <- .traza_vancouver_completa(d)
   if (!inherits(tabla, "gt_tbl")) return(tabla)
   gt::tab_style(tabla, gt::cell_text(weight = "bold"),
-    gt::cells_body(rows = which(d$Concepto %in% c("Ingresos netos", "Margen bruto", "MNFCC calculado",
-                                                 "MNFCC reportado en PyG"))))
+                gt::cells_body(rows = which(d$Concepto %in% c("Ingresos netos", "Margen bruto", "MNFCC calculado",
+                                                              "MNFCC reportado en PyG"))))
 }
 
 .cierre_tasa <- function(d) {
@@ -55,9 +55,10 @@
   stats::weighted.mean(tasa, peso)
 }
 
+# Gráfica de cascada desde la facturación comercial hasta el MNFCC.
 .cierre_cascada <- function(m, unidad) {
   conceptos <- c("Facturación comercial", "Llamados de margen", "Ingresos netos", "Costo de ventas",
-                "Gastos comerciales", "Gastos financieros y administrativos")
+                 "Gastos comerciales", "Gastos financieros y administrativos")
   medidas <- c("absolute", "relative", "total", "relative", "relative", "relative")
   valores <- unname(m["facturacion"])
   valores <- c(valores, m["llamados"], 0, -m[c("ventas", "comerciales", "financieros")])
@@ -83,15 +84,16 @@
       totals = list(marker = list(color = "#881F24")))
   }
   p <- plotly::add_bars(p, x = titulo, y = sum(valores), width = .8,
-    marker = list(color = "#198754"), name = titulo, showlegend = FALSE, inherit = FALSE,
-    hovertemplate = "%{x}<br><b>%{y:,.2f}</b><extra></extra>")
+                        marker = list(color = "#198754"), name = titulo, showlegend = FALSE, inherit = FALSE,
+                        hovertemplate = "%{x}<br><b>%{y:,.2f}</b><extra></extra>")
   etiquetas <- vapply(conceptos, function(x) paste(strwrap(x, width = 17L), collapse = "<br>"), character(1))
   plotly::config(plotly::layout(p, barmode = "overlay", bargap = .2, yaxis = list(title = eje, automargin = TRUE),
     xaxis = list(title = "", type = "category", categoryorder = "array", categoryarray = conceptos,
                  tickmode = "array", tickvals = conceptos, ticktext = etiquetas, tickangle = 0, automargin = TRUE)),
-    displayModeBar = FALSE)
+                 displayModeBar = FALSE)
 }
 
+# Lista desplegable con el cierre financiero de cada lote.
 .cierre_lotes <- function(d, operativos, id, descarga = NULL) {
   llaves <- .prod_id(.dp_clave_pyg(.dp_col(operativos, "sucursal")), .dp_clave_pyg(.dp_col(operativos, "lote")))
   grupos <- split(seq_len(nrow(d)), .prod_id(as.character(d$sucursal), as.character(d$lote)))
@@ -113,5 +115,5 @@
         "MNFCC · $COP MM" = .cierre_formato(m[["reportado"]] / 1e6), "MCFF · US¢/lb" = .cierre_formato(mcff)))
   })
   racafeShiny::racafeItemList(id, items, "Rentabilidad por lote", subtitle = paste(length(items), "lotes en PyG"),
-    download = descarga)
+                              download = descarga)
 }

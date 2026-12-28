@@ -31,6 +31,7 @@
   data.frame(pedido_id = pedidos$pedido_id, cantidad, unidad, factor, sacos)
 }
 
+# Reparte los sacos de cada pedido entre sus líneas según el peso y les asigna el mes de embarque.
 .presupuesto_contratos <- function(operativo, corte, tablas) {
   p <- operativo$pedidos
   d <- operativo$lineas_pedido
@@ -114,6 +115,7 @@
   .prod_coalesce(unname(nombres[match(llave, names(nombres))]), d$Producto)
 }
 
+# Reasigna contratos y cierres al mes de la fecha de factura.
 .presupuesto_por_factura <- function(d) {
   f <- d$financiero
   c <- d$contratos
@@ -137,6 +139,7 @@
   Reduce(.prod_id, c(list(d$pedido_id), lapply(campos, function(x) .dp_clave_pyg(.dp_col(d, x)))))
 }
 
+# Vincula los registros del PyG con líneas de pedido por lote y factura inequívocos.
 .presupuesto_pyg <- function(pyg, contratos, lineas, facturas, lotes, corte) {
   if (is.null(contratos) || is.null(lineas) || is.null(pyg)) return(NULL)
   fecha <- .dp_fecha(as.character(.dp_col(pyg, "fecha")))
@@ -206,8 +209,8 @@
       stats::weighted.mean(x, pesos)
     }
     return(c(sacos = .dp_suma(oficial$sacos), cop = .dp_suma(oficial$MNFCC),
-      unitario = ponderar(oficial$mcff, oficial$sacos * oficial$trm),
-      trm = ponderar(oficial$trm, oficial$sacos)))
+             unitario = ponderar(oficial$mcff, oficial$sacos * oficial$trm),
+             trm = ponderar(oficial$trm, oficial$sacos)))
   }
   f <- .presupuesto_finanzas(financiero)
   c(sacos = if (length(contratos$sacos)) .dp_suma(contratos$sacos) else NA_real_, cop = unname(f["cop"]),
@@ -220,6 +223,7 @@
   total
 }
 
+# Construye la serie mensual y acumulada de sacos y margen, con su meta.
 .presupuesto_serie <- function(c, f, oficial = NULL, meses = 1:12, por_factura = FALSE) {
   periodos <- sprintf("%02d", meses)
   meta <- .presupuesto_meta(c, f, oficial)
@@ -241,6 +245,7 @@
   list(mes = por_mes, meta = meta, anual = c(sacos = volumen, .presupuesto_finanzas(f)), meses = meses)
 }
 
+# Une año actual, año anterior y metas en la tabla de seguimiento mensual.
 .presupuesto_tablero <- function(actual, anterior) {
   a <- actual$mes
   b <- anterior$mes
@@ -259,15 +264,15 @@
   u <- total(a$unitario, real["unitario"])
   etiqueta <- if (length(filas) == 12L) "TOTAL ANUAL" else "TOTAL DEL PERÍODO"
   data.frame(Mes = c(.presupuesto_meses[actual$meses], etiqueta),
-    ant_s = total(b$sacos, previo["sacos"]), ant_sa = total(b$sacos_acum, previo["sacos"]),
-    ant_m = total(b$cop, previo["cop"]), ant_ma = total(b$cop_acum, previo["cop"]),
-    ant_u = total(b$unitario, previo["unitario"]),
-    s_meta = metas("sacos"), s_real = es, s_pct = .presupuesto_razon(es, metas("sacos")),
-    sa_meta = acumulado("sacos"), sa_real = esa, sa_pct = .presupuesto_razon(esa, acumulado("sacos")),
-    m_meta = metas("cop"), m_real = em, m_pct = .presupuesto_razon(em, metas("cop")),
-    ma_meta = acumulado("cop"), ma_real = ema, ma_pct = .presupuesto_razon(ema, acumulado("cop")),
-    u_trm = total(a$tasa, real["tasa"]),
-    u_meta = unidad, u_real = u, u_pct = .presupuesto_razon(u, unidad))
+             ant_s = total(b$sacos, previo["sacos"]), ant_sa = total(b$sacos_acum, previo["sacos"]),
+             ant_m = total(b$cop, previo["cop"]), ant_ma = total(b$cop_acum, previo["cop"]),
+             ant_u = total(b$unitario, previo["unitario"]),
+             s_meta = metas("sacos"), s_real = es, s_pct = .presupuesto_razon(es, metas("sacos")),
+             sa_meta = acumulado("sacos"), sa_real = esa, sa_pct = .presupuesto_razon(esa, acumulado("sacos")),
+             m_meta = metas("cop"), m_real = em, m_pct = .presupuesto_razon(em, metas("cop")),
+             ma_meta = acumulado("cop"), ma_real = ema, ma_pct = .presupuesto_razon(ema, acumulado("cop")),
+             u_trm = total(a$tasa, real["tasa"]),
+             u_meta = unidad, u_real = u, u_pct = .presupuesto_razon(u, unidad))
 }
 
 .presupuesto_ritmo <- function(real, meta, meses) {
@@ -309,8 +314,9 @@
   stats::weighted.mean(valores[presentes], presentes)
 }
 
+# Resume ejecución, meta, brecha y ritmo requerido de un valor de la dimensión.
 .presupuesto_fila_dimension <- function(c, f, corte, restantes, meta_oficial = NULL,
-                                       meses = 1:12, por_factura = FALSE) {
+                                        meses = 1:12, por_factura = FALSE) {
   serie <- .presupuesto_serie(c, f, meta_oficial, meses, por_factura)
   meta <- serie$meta
   meta[c("sacos", "cop")] <- meta[c("sacos", "cop")] * length(meses) / 12
@@ -331,11 +337,11 @@
   cop_minimo <- serie$meta["cop"] / 12
   unidad_al_corte <- .presupuesto_finanzas(f[which(substr(f$mes, 6L, 7L) %in% periodos[al_corte]), , drop = FALSE])
   list(sacos = resumen(fin["sacos"], meta["sacos"], acumulado(serie$mes$sacos_acum),
-         .presupuesto_ritmo(fin["sacos"], meta["sacos"], restantes)),
-    cop = resumen(fin["cop"], meta["cop"], acumulado(serie$mes$cop_acum),
-         .presupuesto_ritmo_minimo(fin["cop"], meta["cop"], restantes, cop_minimo)),
-    unitario = unname(c(fin["convertibles"], fin["tasa"], meta["unitario"], fin["unitario"])),
-    margen = resumen(fin["unitario"], meta["unitario"], unidad_al_corte["unitario"], meta["unitario"]),
-    ritmo_s = .presupuesto_ritmo_actual(c, fecha_sacos, "sacos", corte),
-    ritmo_m = if (nrow(f %||% data.frame())) .presupuesto_ritmo_actual(f, f$periodo_financiero, "MNFCC", corte))
+                       .presupuesto_ritmo(fin["sacos"], meta["sacos"], restantes)),
+       cop = resumen(fin["cop"], meta["cop"], acumulado(serie$mes$cop_acum),
+                     .presupuesto_ritmo_minimo(fin["cop"], meta["cop"], restantes, cop_minimo)),
+       unitario = unname(c(fin["convertibles"], fin["tasa"], meta["unitario"], fin["unitario"])),
+       margen = resumen(fin["unitario"], meta["unitario"], unidad_al_corte["unitario"], meta["unitario"]),
+       ritmo_s = .presupuesto_ritmo_actual(c, fecha_sacos, "sacos", corte),
+       ritmo_m = if (nrow(f %||% data.frame())) .presupuesto_ritmo_actual(f, f$periodo_financiero, "MNFCC", corte))
 }

@@ -29,8 +29,8 @@
   separador <- regexpr(" [^ ]+/[^ ]+$", valor)
   if (is.na(separador) || separador < 1L) return(htmltools::htmlEscape(valor))
   as.character(shiny::tagList(substr(valor, 1L, separador - 1L), " ",
-                             shiny::tags$strong(class = "crm-indicador-unidad font-weight-bold",
-                                                style = "font-size:70%;", substring(valor, separador + 1L))))
+                              shiny::tags$strong(class = "crm-indicador-unidad font-weight-bold",
+                                                 style = "font-size:70%;", substring(valor, separador + 1L))))
 }
 
 .TablaIndicadoresHTML <- function(datos, colores, encabezado = TRUE) {
@@ -48,7 +48,14 @@
                         }))))
 }
 
+# crm-nacional.css pone en mayúsculas toda celda gt; aquí se respetan los nombres y las unidades.
+.IndicadoresSinMayusculas <- function(tabla) {
+  if (!inherits(tabla, "gt_tbl")) return(tabla)
+  gt::tab_style(tabla, "text-transform:none;", gt::cells_body())
+}
+
 .ColorearIndicadoresGT <- function(tabla, datos, colores) {
+  tabla <- .IndicadoresSinMayusculas(tabla)
   for (j in seq_len(ncol(datos))) {
     for (color in unique(na.omit(colores[, j]))) {
       tabla <- gt::tab_style(tabla, gt::cell_text(color = color, weight = "bold"),
@@ -94,6 +101,7 @@ ComparacionIndicadoresUI <- function(id) {
   )
 }
 
+# Explica qué fechas y fuentes usa la comparación.
 .MetodologiaComparacionIndicadores <- function(valor, id) {
   inicio <- .formato_fecha_crm(valor$inicio)
   fin <- .formato_fecha_crm(valor$fin)
@@ -116,7 +124,7 @@ ComparacionIndicadoresUI <- function(id) {
 
 .FormatoComparacionIndicadores <- function(datos, inicio, fin) {
   porcentaje <- ifelse(is.finite(datos$Variacion_Porcentual),
-                        paste0(formatC(100 * datos$Variacion_Porcentual, digits = 2, format = "f"), "%"), "")
+                       paste0(formatC(100 * datos$Variacion_Porcentual, digits = 2, format = "f"), "%"), "")
   tabla <- data.frame("Indicador" = datos$Nombre_Indicador,
                       "Valor inicial" = .FormatearIndicadores(datos$Valor_Anterior, datos$Indicador),
                       "Valor final" = .FormatearIndicadores(datos$Valor_Actual, datos$Indicador),
@@ -126,10 +134,11 @@ ComparacionIndicadoresUI <- function(id) {
   color <- function(x) ifelse(x > 0, .IND_COLORES_TENDENCIA[["sube"]],
                               ifelse(x < 0, .IND_COLORES_TENDENCIA[["baja"]], NA_character_))
   colores <- cbind(matrix(NA_character_, nrow(tabla), 3L), color(datos$Diferencia_Absoluta),
-                  color(datos$Variacion_Porcentual))
+                   color(datos$Variacion_Porcentual))
   list(datos = tabla, colores = colores)
 }
 
+# Servidor de la comparación de indicadores entre dos fechas.
 ComparacionIndicadores <- function(id, activo, vigentes) {
   shiny::moduleServer(id, function(input, output, session) {
     resultado <- shiny::reactiveVal(NULL)
@@ -175,7 +184,8 @@ ComparacionIndicadores <- function(id, activo, vigentes) {
     if (.IndicadoresGT("racafeTableVancouver")) {
       output$tabla <- gt::render_gt({
         vista <- presentacion()
-        tabla <- racafeShiny::racafeTableVancouver(vista$datos, header_color = "#495057", font_size = 11, row_padding = 3,
+        tabla <- racafeShiny::racafeTableVancouver(vista$datos, header_color = "#495057", font_size = 11,
+                                                   row_padding = 3,
                                                    align = c("left", rep("right", 4L)), min_width = "620px")
         .ColorearIndicadoresGT(tabla, vista$datos, vista$colores)
       })

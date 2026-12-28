@@ -14,6 +14,7 @@
   }))
 }
 
+# Guarda actividades y comentario; se detiene si otra sesión cambió la lista.
 .guardar_edicion_nota <- function(raiz, id, comentario, actividades, originales, identidad) {
   usuario <- identidad$usuario
   if (!.crm_usuario_autenticado(usuario)) stop("La sesión no tiene usuario.", call. = FALSE)
@@ -32,7 +33,7 @@
       nuevas <- d[FALSE, , drop = FALSE]
       if (nrow(actividades)) {
         nuevas <- data.frame(tarea_id = id, PerCod = fila$PerCod, orden = seq_len(nrow(actividades)),
-                              actividad = actividades$texto, cumplida = actividades$cumplida)
+                             actividad = actividades$texto, cumplida = actividades$cumplida)
       }
       registradas <- which(actividades$cumplida & !is.na(actividades$fecha_cumplida))
       tablas$tarea_actividades <- rbind(d[!propias, , drop = FALSE], nuevas)
@@ -54,6 +55,7 @@
   }, usuario, "Editar comentarios y actividades", id)
 }
 
+# Servidor de edición de una nota o tarea existente.
 .EditarNotas <- function(id, publicaciones, raiz, identidad, refrescar) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -110,7 +112,8 @@
         d <- isolate(filas())
         nota <- d$nota[match(indice, d$id)]
         racafeForms::racafeInputText(paste0("nota_", indice), label = NULL,
-                                     placeholder = "Nota de la actividad", value = if (is.na(nota)) "" else nota, ns = ns)
+                                     placeholder = "Nota de la actividad", value = if (is.na(nota)) "" else nota,
+                                     ns = ns)
       })
       observadores[[clave]] <<- list(
         observeEvent(input[[boton]], {
@@ -168,8 +171,8 @@
     function(fila) {
       tablas <- publicaciones()$crm$tablas
       originales <- .actividades_nota_lista(.gestion_filas(tablas, "tarea_actividades"), fila$tarea_id,
-                                           .gestion_filas(tablas, "tarea_actividad_cumplimiento"),
-                                           .gestion_filas(tablas, "tarea_actividad_detalle"))
+                                            .gestion_filas(tablas, "tarea_actividad_cumplimiento"),
+                                            .gestion_filas(tablas, "tarea_actividad_detalle"))
       comentarios <- .gestion_filas(tablas, "tarea_comentarios")
       comentarios$autor <- .asesor_nombre(comentarios$autor, .asesores_catalogo(tablas))
       for (indice in filas()$id) limpiar_fila(indice)
@@ -189,13 +192,13 @@
           racafeForms::racafeFormRow(
             racafeForms::racafeInfoItem("Creado por", fila$Creador),
             racafeForms::racafeInfoItem("Fecha de creación", format(fila$Creada, "%d/%m/%y"),
-                                       empty = "Fecha sin registrar"),
+                                        empty = "Fecha sin registrar"),
             racafeForms::racafeInfoItem("Asignado a", fila$NombreResponsable),
             columns = 3L, responsive = "auto"
           ),
           racafeForms::racafeInfoItem("Descripción", fila$resultado),
           racafeForms::racafeInfoItem("Cronología de comentarios", .comentarios_nota_ui(comentarios, fila$tarea_id),
-                                     empty = "Sin comentarios"),
+                                      empty = "Sin comentarios"),
           racafeForms::racafeInputTextArea("comentario", "Añadir comentario", rows = 3, ns = ns),
           if (tarea) div(class = "nota-actividades-contenedor",
                          div(class = "nota-actividades-header",

@@ -6,10 +6,11 @@
     "Gestión comercial" = paste("Presupuesto provisional, oportunidades, consultas individuales, tareas y notas.",
                                 "El presupuesto mensual provisional usa los embarques efectivos conciliados."),
     "Prospección" = paste("Seguimiento por Kanban, contactos, prospectos, leads, clientes y descartados.",
-                           "La conversión se observa en el primer pedido; los flujos de gestión requieren datos."),
+                          "La conversión se observa en el primer pedido; los flujos de gestión requieren datos."),
     "Cohortes de clientes" = paste("Identifica clientes nuevos por la fecha de su primera compra observada.",
                                    "Una cobertura histórica incompleta limita esta identificación."),
-    "Productos" = paste("Código de producto, marca y nombre comercial como dimensiones independientes, ventas cruzadas y calidad.",
+    "Productos" = paste(
+      "Código de producto, marca y nombre comercial como dimensiones independientes, ventas cruzadas y calidad.",
                         "El volumen sin atribución se conserva y las asociaciones requieren revisión comercial."),
     "Muestras" = "En construcción.",
     "Clientes" = "Directorio, segmentación, CLV de margen y potencial comercial en construcción con datos de SICEX.",
@@ -28,25 +29,25 @@
   }
 
   shiny::div(class = "crm-vista", shiny::h1(.titulo),
-    racafeForms::racafeForm(id = "inicio_diferenciados", variant = "plain",
-      racafeForms::racafePanel(title = "Información para la gestión comercial",
-        variant = "highlighted", padding = "comfortable", shiny::tags$p(alcance)),
-      racafeForms::racafePanel(title = "Consulta y actualización de la información", variant = "muted",
-        racafeForms::racafeInfoGrid(columns = 2,
-          racafeForms::racafeInfoItem("ALCANCE DE LA CONSULTA",
-            "La barra lateral derecha reúne los filtros. Cada vista conserva su período y grano de análisis."),
-          racafeForms::racafeInfoItem("DISPONIBILIDAD DE LOS DATOS",
-            "La sesión usa el corte disponible. Una nueva publicación se incorpora con Actualizar."))),
-      .subtitulo("Secciones de la plataforma"),
-      racafeForms::racafeInfoGrid(columns = 2, lapply(seq_along(secciones), function(i) {
-        simbolo <- shiny::tagAppendAttributes(shiny::icon(iconos[i]), class = "text-danger")
-        racafeForms::racafeCard(title = names(secciones)[i], variant = "default", padding = "normal",
-                                icon = simbolo, shiny::tags$p(secciones[i]))
-      })),
-      racafeForms::racafePanel(title = "Criterios para interpretar los resultados",
-        racafeForms::racafeInfoGrid(columns = 2,
-          racafeForms::racafeInfoItem("PEDIDOS Y EJECUCIÓN",
-            "La fecha de creación y la fecha de embarque efectivo corresponden a hechos distintos."),
-          racafeForms::racafeInfoItem("COBERTURA Y MEDIDAS",
-            "Cada cifra depende del corte, la cobertura histórica y la unidad de medida indicada.")))))
+             racafeForms::racafeForm(id = "inicio_diferenciados", variant = "plain",
+               racafeForms::racafePanel(title = "Información para la gestión comercial",
+                                        variant = "highlighted", padding = "comfortable", shiny::tags$p(alcance)),
+               racafeForms::racafePanel(title = "Consulta y actualización de la información", variant = "muted",
+                 racafeForms::racafeInfoGrid(columns = 2,
+                   racafeForms::racafeInfoItem("ALCANCE DE LA CONSULTA",
+                     "La barra lateral derecha reúne los filtros. Cada vista conserva su período y grano de análisis."),
+                   racafeForms::racafeInfoItem("DISPONIBILIDAD DE LOS DATOS",
+                     "La sesión usa el corte disponible. Una nueva publicación se incorpora con Actualizar."))),
+               .subtitulo("Secciones de la plataforma"),
+               racafeForms::racafeInfoGrid(columns = 2, lapply(seq_along(secciones), function(i) {
+                 simbolo <- shiny::tagAppendAttributes(shiny::icon(iconos[i]), class = "text-danger")
+                 racafeForms::racafeCard(title = names(secciones)[i], variant = "default", padding = "normal",
+                                         icon = simbolo, shiny::tags$p(secciones[i]))
+               })),
+               racafeForms::racafePanel(title = "Criterios para interpretar los resultados",
+                 racafeForms::racafeInfoGrid(columns = 2,
+                   racafeForms::racafeInfoItem("PEDIDOS Y EJECUCIÓN",
+                     "La fecha de creación y la fecha de embarque efectivo corresponden a hechos distintos."),
+                   racafeForms::racafeInfoItem("COBERTURA Y MEDIDAS",
+                     "Cada cifra depende del corte, la cobertura histórica y la unidad de medida indicada.")))))
 }

@@ -29,6 +29,7 @@ TableroTareasUI <- function(id) {
              function(api) .disponible_api("racafeModulos", api), logical(1)))
 }
 
+# Interfaz del tablero: una columna plegable por prioridad.
 .tablero_notas_ui <- function(ns) {
   colores <- .colores_prioridad_crm
   corporativo <- .tablero_notas_corporativo()
@@ -55,10 +56,11 @@ TableroTareasUI <- function(id) {
     return(tagAppendAttributes(tablero, class = "rm-task-board-shared"))
   }
   tagList(racafeForms::racafeFormRow(selectInput(ns("registro"), "Registro", character()),
-                                    uiOutput(ns("operaciones")), responsive = "fixed"),
+                                     uiOutput(ns("operaciones")), responsive = "fixed"),
           div(class = "crm-kpis", columnas))
 }
 
+# Prepara las notas y tareas visibles para el usuario según sus permisos.
 .tablero_notas_datos <- function(tablas, usuario, grupos = character(), sesion_local = FALSE) {
   d <- .gestion_filas(tablas, "tareas")
   propios <- toupper(d$responsable) %in% toupper(usuario)
@@ -92,6 +94,7 @@ TableroTareasUI <- function(id) {
   d[order(d$seguimiento, -as.numeric(d$fecha), na.last = TRUE), , drop = FALSE]
 }
 
+# Archiva, desarchiva, cumple o elimina un registro después de validar permisos.
 .tablero_notas_actuar <- function(raiz, id, accion, usuario, grupos = character(), sesion_local = FALSE) {
   if (!.crm_usuario_autenticado(usuario)) {
     stop("La cuenta no tiene permiso para modificar gestión.", call. = FALSE)
@@ -138,6 +141,7 @@ TableroTareasUI <- function(id) {
        autores = detalle$autor[indice], notas = detalle$nota[indice])
 }
 
+# Contenido del detalle de una nota o tarea: actividades, etiquetas y comentarios.
 .detalle_nota_ui <- function(fila, actividades, etiquetas, comentarios) {
   fecha <- format(fila$Creada, "%d/%m/%y")
   tagList(
@@ -146,7 +150,7 @@ TableroTareasUI <- function(id) {
     racafeForms::racafeInfoItem("Asignado a", fila$NombreResponsable),
     if (!is.na(fila$resultado) && nzchar(fila$resultado)) racafeForms::racafeInfoItem("Descripción", fila$resultado),
     racafeForms::racafeInfoItem("Cronología de comentarios", .comentarios_nota_ui(comentarios, fila$tarea_id),
-                               empty = "Sin comentarios"),
+                                empty = "Sin comentarios"),
     racafeForms::racafeInfoItem("Etiquetas", .etiquetas_crm_ui(etiquetas), empty = "Sin etiquetas"),
     if (fila$Tipo == "list") racafeForms::racafeInfoItem(
       "Actividades",
@@ -166,6 +170,7 @@ TableroTareasUI <- function(id) {
   )
 }
 
+# Estado, vencimiento y avance que se muestran en la tarjeta.
 .resumen_tarjeta_nota <- function(fila, actividades) {
   total <- length(actividades$textos)
   avance <- sum(actividades$cumplidas)
@@ -184,6 +189,7 @@ TableroTareasUI <- function(id) {
   )
 }
 
+# Servidor del tablero: filtros, tarjetas, detalle y acciones confirmadas.
 TableroTareas <- function(id, publicaciones, raiz, refrescar, editar) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -353,7 +359,8 @@ TableroTareas <- function(id, publicaciones, raiz, refrescar, editar) {
       if (evento$accion == "editar") return(editar(fila))
       pendiente(list(id = fila$tarea_id, accion = evento$accion))
       titulo <- switch(evento$accion, archivar = "¿Archivar este registro?",
-                       desarchivar = "¿Desarchivar este registro?", cumplir = "¿Marcar la tarea como cumplida?", eliminar = "¿Eliminar esta nota?")
+                       desarchivar = "¿Desarchivar este registro?", cumplir = "¿Marcar la tarea como cumplida?",
+                       eliminar = "¿Eliminar esta nota?")
       racafeForms::racafeConfirm(session, "confirmar", titulo, fila$asunto, ns = ns)
     }
     observeEvent(input$AccionTarea, actuar(input$AccionTarea))

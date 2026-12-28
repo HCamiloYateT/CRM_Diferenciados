@@ -24,7 +24,7 @@
     }
     if (nombre == "Gestión comercial") {
       hijos <- c(list(bs4SidebarMenuSubItem("Presupuesto", tabName = "presupuesto_cero",
-                                           icon = icon("money-bill-trend-up"))), hijos)
+                                            icon = icon("money-bill-trend-up"))), hijos)
     }
     do.call(bs4SidebarMenuItem, c(list(text = nombre, icon = icon(.iconos[i]), selected = FALSE), hijos))
   })

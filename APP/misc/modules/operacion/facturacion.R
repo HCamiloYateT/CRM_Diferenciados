@@ -9,6 +9,7 @@
   Reduce(.prod_id, partes)
 }
 
+# Consolida cabeceras y detalle por factura, y marca las que tienen datos en conflicto.
 .factura_modelo <- function(cab, detalle, lineas) {
   documento <- c("CiaCod", "pedido_id", "prefijo", "factura")
   clave_cab <- .factura_llave(cab, documento)
@@ -70,6 +71,7 @@
   if (length(x) && all(is.finite(x))) sum(x) else NA_real_
 }
 
+# Suma y presenta montos por moneda, sin mezclar monedas distintas.
 .factura_monto <- function(valor, moneda) {
   moneda <- toupper(trimws(moneda))
   verificada <- !is.na(moneda) & grepl("^[A-Z]{3}$", moneda)
@@ -96,18 +98,19 @@
     if (!is.null(facturas)) list("Facturas" = facturas))
 }
 
+# Tabla de detalle de una factura por lote, o de un lote por factura.
 .factura_tabla <- function(d, vinculo) {
   formatos <- function(fecha) ifelse(is.na(fecha), "", .formato_fecha_crm(fecha))
   codigo_anulacion <- trimws(.dp_col(d, "lote_anulado"))
   estado <- ifelse(d$anulacion_lote, "Sí", ifelse(is.na(codigo_anulacion) | !nzchar(codigo_anulacion),
-                                               "—", codigo_anulacion))
+                                                  "—", codigo_anulacion))
   datos <- if (vinculo == "factura") {
     data.frame(Línea = d$PdcLin, Marca = d$marca, `Nombre comercial` = d$nombre_comercial,
-      Sucursal = d$sucursal_nombre, Lote = d$lote, check.names = FALSE)
+               Sucursal = d$sucursal_nombre, Lote = d$lote, check.names = FALSE)
   } else {
     data.frame(Factura = d$factura_visible, Facturación = formatos(d$fecha_factura),
-      Contabilización = formatos(d$fecha_contabilizacion), Estado = d$estado, Contable = d$estado_contable,
-      `Factura anulada` = ifelse(d$anulada_al_corte %in% TRUE, "Sí", "—"), check.names = FALSE)
+               Contabilización = formatos(d$fecha_contabilizacion), Estado = d$estado, Contable = d$estado_contable,
+               `Factura anulada` = ifelse(d$anulada_al_corte %in% TRUE, "Sí", "—"), check.names = FALSE)
   }
   datos[["Sacos de 70 kg"]] <- .dp_col(d, "kg_facturados") / 70
   datos[["Peso (kg)"]] <- .dp_col(d, "kg_facturados")
@@ -118,6 +121,7 @@
   .traza_vancouver_completa(datos)
 }
 
+# Lista desplegable de facturas o de lotes con sus totales válidos.
 .factura_fichas <- function(modelo, por, id, descarga = NULL) {
   f <- modelo$facturas
   d <- modelo$detalle
@@ -135,7 +139,7 @@
     }
     fecha <- function(campo) .traza_fechas(fila[[campo]])
     at <- list(Identificación = list(Prefijo = fila$prefijo, Número = fila$factura, Fecha = fecha("fecha_factura"),
-                                    "Líneas de embarque" = fila$lineas, CUFE = fila$FctNroCufe),
+                                     "Líneas de embarque" = fila$lineas, CUFE = fila$FctNroCufe),
                "Información contable" = list(Estado = fila$estado, "Estado contable" = fila$estado_contable,
                                              Contabilización = fecha("fecha_contabilizacion"),
                                              "Número financiero" = fila$FctNumFin),
@@ -163,10 +167,10 @@
       description = paste("Línea", paste(linea, collapse = ", "), "·", .traza_campo(lote, "sucursal_nombre")),
       color_key = if (length(linea)) linea[1L] else names(lotes)[i],
       metrics = .factura_indicadores(.factura_suma(as.numeric(.dp_col(activos_lote, "kg_facturados"))),
-        as.numeric(.dp_col(activos_lote, "valor")), activos_lote$moneda,
-        facturas = length(unique(stats::na.omit(lote$documento)))))
+                                     as.numeric(.dp_col(activos_lote, "valor")), activos_lote$moneda,
+                                     facturas = length(unique(stats::na.omit(lote$documento)))))
   })
   racafeShiny::racafeItemList(id, items, "Facturación del pedido", subtitle = cuenta, download = descarga,
-    totals = if (nrow(f)) totales, total_title = "Total facturado",
-    total_subtitle = paste(nrow(f), "facturas ·", length(lotes), "lotes"))
+                              totals = if (nrow(f)) totales, total_title = "Total facturado",
+                              total_subtitle = paste(nrow(f), "facturas ·", length(lotes), "lotes"))
 }

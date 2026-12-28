@@ -8,6 +8,7 @@
   x
 }
 
+# Vincula facturas y saldos observados al corte para calcular exposición y mora.
 .cartera_modelo <- function(cab, saldos, pedido, corte) {
   modelo <- .factura_modelo(cab, data.frame(), data.frame())
   f <- modelo$facturas
@@ -28,7 +29,7 @@
   indice[!candidato] <- NA_integer_
   fecha <- .cartera_fecha(saldos, "fecha_cartera")
   h <- data.frame(clave = f$clave[indice], fecha, moneda = .cartera_moneda(.dp_col(saldos, "moneda")),
-    saldo = as.numeric(.dp_col(saldos, "saldo")), vence = .cartera_fecha(saldos, "fecha_vencimiento"))
+                  saldo = as.numeric(.dp_col(saldos, "saldo")), vence = .cartera_fecha(saldos, "fecha_vencimiento"))
   h <- unique(h[which(!is.na(h$clave) & fecha <= corte & fecha >= f$emision[indice]), , drop = FALSE])
   duplicadas <- duplicated(h[c("clave", "fecha", "moneda")]) |
     duplicated(h[c("clave", "fecha", "moneda")], fromLast = TRUE)
@@ -91,10 +92,10 @@
     fact <- f[which(f$moneda == moneda), , drop = FALSE]
     sal <- f[which(f$moneda_saldo == moneda), , drop = FALSE]
     data.frame(moneda = moneda, facturado = .factura_suma(as.numeric(fact$valor)), pagado = sum(fact$pagado_confirmado),
-      no_vencida = if (nrow(sal)) sum(sal$saldo[which(sal$mora <= 0)]) else NA_real_,
-      vencida = if (nrow(sal)) sum(sal$saldo[which(sal$mora > 0)]) else NA_real_,
-      sin_vencimiento = if (nrow(sal)) sum(sal$saldo[is.na(sal$mora)]) else NA_real_,
-      saldo = .factura_suma(sal$saldo), facturas_observadas = nrow(sal))
+               no_vencida = if (nrow(sal)) sum(sal$saldo[which(sal$mora <= 0)]) else NA_real_,
+               vencida = if (nrow(sal)) sum(sal$saldo[which(sal$mora > 0)]) else NA_real_,
+               sin_vencimiento = if (nrow(sal)) sum(sal$saldo[is.na(sal$mora)]) else NA_real_,
+               saldo = .factura_suma(sal$saldo), facturas_observadas = nrow(sal))
   })
   if (length(filas)) do.call(rbind, filas) else data.frame()
 }
@@ -105,22 +106,23 @@
     moneda <- resumen$moneda[i]
     montos <- unlist(resumen[i, campos], use.names = FALSE)
     data.frame(id = paste("cartera", moneda, campos, sep = "_"), moneda,
-      etiqueta = c("Saldo expuesto", "Por vencer", "Vencido", "Sin vencimiento", "Pagos registrados"),
-      icono = c("wallet", "clock", "calendar-times", "calendar", "coins"),
-      valor = vapply(montos, function(x) {
-        if (is.finite(x)) paste(racafeShiny::racafeDetailValue(x, "number", digits = 2L), moneda) else "—"
-      }, character(1)))
+               etiqueta = c("Saldo expuesto", "Por vencer", "Vencido", "Sin vencimiento", "Pagos registrados"),
+               icono = c("wallet", "clock", "calendar-times", "calendar", "coins"),
+               valor = vapply(montos, function(x) {
+                 if (is.finite(x)) paste(racafeShiny::racafeDetailValue(x, "number", digits = 2L), moneda) else "—"
+               }, character(1)))
   })
 }
 
+# Presenta los indicadores por moneda y el saldo expuesto de cada factura.
 .cartera_vista <- function(modelo, indicadores, ns) {
   f <- modelo$facturas
   f <- f[which(f$vigente), , drop = FALSE]
   if (!nrow(f)) return(.nota("Sin facturas vigentes para este pedido.", "muted"))
   d <- data.frame(Factura = paste(f$prefijo, f$factura, sep = "-"),
-    Vencimiento = .formato_fecha_crm(f$vence), `Días al vencimiento` = as.character(-f$mora),
-    `Saldo expuesto` = f$saldo, Moneda = f$moneda_saldo, Pagado = f$pagado_confirmado,
-    `Último saldo observado` = .formato_fecha_crm(f$observacion), check.names = FALSE)
+                  Vencimiento = .formato_fecha_crm(f$vence), `Días al vencimiento` = as.character(-f$mora),
+                  `Saldo expuesto` = f$saldo, Moneda = f$moneda_saldo, Pagado = f$pagado_confirmado,
+                  `Último saldo observado` = .formato_fecha_crm(f$observacion), check.names = FALSE)
   tagList(
     lapply(indicadores, function(cajas) {
       tags$section(tags$h6(cajas$moneda[1L]), div(class = "crm-pedido-kpis",

@@ -14,10 +14,10 @@
     bs4TabItem(tabName = id, .contenido_tab(contenido))
   })
   tabs <- c(tabs, list(bs4TabItem(tabName = "comparacion_indicadores",
-                                 .contenido_tab(ComparacionIndicadoresUI("comparacion_indicadores")))))
+                                  .contenido_tab(ComparacionIndicadoresUI("comparacion_indicadores")))))
   tabs <- c(tabs, list(bs4TabItem(tabName = "analisis_productos", .contenido_tab(ProductosUI("analisis_productos")))))
   tabs <- c(list(bs4TabItem(tabName = "inicio", tags$main(class = "template-main", .InicioDiferenciadosUI()))),
-             tabs, list(bs4TabItem(tabName = "presupuesto_cero",
-                                   .contenido_tab(.PresupuestoCeroUI("presupuesto_cero")))))
+            tabs, list(bs4TabItem(tabName = "presupuesto_cero",
+                                  .contenido_tab(.PresupuestoCeroUI("presupuesto_cero")))))
   bs4DashBody(.recursos_compartidos, .overlay_crm, do.call(bs4TabItems, tabs))
 }

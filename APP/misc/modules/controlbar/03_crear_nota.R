@@ -25,6 +25,7 @@
   )
 }
 
+# Formulario de captura de notas y tareas, en la barra lateral o en un modal.
 CrearNotasUI <- function(id, en_modal = FALSE) {
   ns <- NS(id)
   formulario <- racafeForms::racafeForm(
@@ -120,6 +121,7 @@ CrearNotasUI <- function(id, en_modal = FALSE) {
   )
 }
 
+# Envía el correo de asignación al responsable; exige correo válido y SMTP configurado.
 .enviar_asignacion_nota <- function(campos, creador, responsable, catalogo) {
   para <- catalogo$correo[match(responsable, catalogo$usuario)]
   if (!.asesor_correo_valido(para)) stop("El responsable no tiene un correo válido.")
@@ -144,6 +146,7 @@ CrearNotasUI <- function(id, en_modal = FALSE) {
   racafeMail::racafeMailNotificacion(para = para, nombre = asignado, mensaje = mensaje, config = config)
 }
 
+# Servidor de captura: valida el formulario, pide confirmación, guarda y notifica la asignación.
 CrearNotas <- function(id, publicaciones, raiz, al_guardar, usuario = NULL, abrir = NULL) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -242,7 +245,8 @@ CrearNotas <- function(id, publicaciones, raiz, al_guardar, usuario = NULL, abri
       pendiente(NULL)
       if (!.crm_usuario_autenticado(identidad$usuario)) {
         return(racafeForms::racafeNotify(session, "Sesión sin usuario autenticado",
-                                        "Abra el CRM desde Analítica o desde su sesión personal de RStudio Server.", type = "warning"))
+                                         "Abra el CRM desde Analítica o desde su sesión personal de RStudio Server.",
+                                         type = "warning"))
       }
       tipo <- input$tipo %||% ""
       tarea <- identical(tipo, "SEGUIMIENTO")
@@ -278,7 +282,7 @@ CrearNotas <- function(id, publicaciones, raiz, al_guardar, usuario = NULL, abri
       racafeForms::racafeShowValidation(session, validacion, mode = "inline")
       if (!validacion$valid) {
         return(racafeForms::racafeNotify(session, "Campos pendientes",
-                                        "Revise los campos señalados antes de continuar.", type = "warning"))
+                                         "Revise los campos señalados antes de continuar.", type = "warning"))
       }
       responsable <- .asesor_usuario(input$responsable %||% identidad$usuario)
       if (!responsable %in% responsables()) {
@@ -295,7 +299,10 @@ CrearNotas <- function(id, publicaciones, raiz, al_guardar, usuario = NULL, abri
       if (en_modal) {
         titulo_confirmacion <- if (tarea) "¿Crear esta tarea?" else "¿Crear esta nota?"
         racafeForms::racafeConfirm(session, "confirmar_modal", titulo_confirmacion, titulo, ns = ns)
-      } else showModal(.confirmacion_nota_ui(pendiente(), names(responsables())[match(responsable, responsables())], ns))
+      } else {
+        nombre <- names(responsables())[match(responsable, responsables())]
+        showModal(.confirmacion_nota_ui(pendiente(), nombre, ns))
+      }
     })
 
     observeEvent(input$cancelar, {
@@ -356,7 +363,7 @@ CrearNotas <- function(id, publicaciones, raiz, al_guardar, usuario = NULL, abri
       if (actualizado) racafeForms::racafeNotify(session, "Registro guardado", type = "success")
       tryCatch({
         .enviar_asignacion_nota(campos, identidad$usuario, campos$responsable,
-                               .asesores_catalogo(publicaciones()$crm$tablas))
+                                .asesores_catalogo(publicaciones()$crm$tablas))
       }, error = function(e) {
         detalle <- conditionMessage(e)
         if (!startsWith(detalle, "Falta configurar") && !startsWith(detalle, "El paquete racafeMail")) {
