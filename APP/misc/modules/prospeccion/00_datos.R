@@ -10,15 +10,15 @@
 .prosp_clientes <- c("CLIENTE_NUEVO", "CLIENTE_ACTIVO", "A_RECUPERAR")
 # Días sin gestión desde los que una tarjeta se marca en amarillo y en rojo.
 .prosp_alertas <- c(15L, 30L)
-# Ventana de actividad provisional, en días: ciclos de compra del cliente, con un mínimo y un máximo.
+# Ventana de actividad, en días: ciclos de compra del cliente, con un mínimo y un máximo.
 .prosp_ventana <- list(ciclos = 2, minimo = 90, maximo = 365)
 
 .prosp_metodologia <- c(
   "Contacto: primera interacción. Prospecto: cumple los criterios de volumen y margen. Lead: interés de ambas partes.",
   paste("Cliente: cambia solo cuando el sistema central tiene un pedido vigente del código de cliente vinculado; no se",
         "espera la factura."),
-  "Cliente nuevo: todos sus pedidos son de una misma fecha. Con un pedido en otra fecha pasa a cliente activo.",
-  paste0("Por recuperar (regla provisional): días sin pedidos por encima de ", .prosp_ventana$ciclos,
+  "Cliente nuevo: desde su primer pedido vigente (estado A). Con un pedido en otra fecha pasa a cliente activo.",
+  paste0("Por recuperar: días sin pedidos por encima de ", .prosp_ventana$ciclos,
          " veces el ciclo del cliente, que es la mediana de días entre sus pedidos. La ventana va de ",
          .prosp_ventana$minimo, " a ", .prosp_ventana$maximo, " días; con menos de tres fechas de pedido se usa ",
          .prosp_ventana$maximo, "."),
