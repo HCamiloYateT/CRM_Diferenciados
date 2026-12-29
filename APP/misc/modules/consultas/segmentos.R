@@ -21,9 +21,12 @@
   rfm$F <- puntaje(rfm$Compras)
   rfm$M <- puntaje(margen)
   rfm$SegmentoRFM <- dplyr::case_when(
-    rfm$R >= 4 & rfm$F >= 4 ~ "Leales recientes",
+    rfm$Compras == 1 ~ "Compra única observada",
+    rfm$R >= 4 & rfm$F >= 4 & rfm$M >= 4 ~ "Leales de alto margen",
+    rfm$R >= 4 & rfm$F >= 4 ~ "Leales de menor margen",
+    rfm$R <= 2 & rfm$M >= 4 ~ "Alto margen en riesgo",
     rfm$R <= 2 & rfm$F >= 4 ~ "Leales en riesgo",
-    rfm$Compras == 1 ~ "Compra única observada", rfm$R <= 2 ~ "Inactivos relativos", TRUE ~ "En desarrollo")
+    rfm$R <= 2 ~ "Inactivos relativos", TRUE ~ "En desarrollo")
   rfm
 }
 
