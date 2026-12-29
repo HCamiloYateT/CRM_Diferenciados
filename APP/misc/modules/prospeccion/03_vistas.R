@@ -1,9 +1,12 @@
 # Prospección: tablero y vista de cada etapa ----
 
-# Vista de cada etapa y su icono en el menú.
-.prosp_vistas <- c(contactos = "CONTACTO", prospectos = "PROSPECTO", leads = "LEAD", clientes_nuevos = "CLIENTE_NUEVO",
-                   clientes_activos = "CLIENTE_ACTIVO", clientes_recuperar = "A_RECUPERAR",
-                   descartados = "DESCARTADO")
+# Etapas que reúne cada vista.
+.prosp_vistas <- list(contactos = "CONTACTO", prospectos = "PROSPECTO", leads = "LEAD",
+                      clientes = c("CLIENTE_NUEVO", "CLIENTE_ACTIVO"), clientes_recuperar = "A_RECUPERAR",
+                      descartados = "DESCARTADO")
+# Título de cada columna del tablero; el nombre es la etapa a la que se arrastra la tarjeta.
+.prosp_columnas <- c(CONTACTO = "Contacto", PROSPECTO = "Prospecto", LEAD = "Lead", CLIENTE_ACTIVO = "Cliente",
+                     A_RECUPERAR = "Por recuperar", DESCARTADO = "Descartado")
 .prosp_dimensiones <- c("Origen" = "origen", "País" = "pais", "Tipo de comprador" = "comprador",
                         "Responsable" = "Responsable")
 
@@ -18,15 +21,15 @@
 
 # Tablero ----
 
-# Interfaz del tablero: filtros y una columna por etapa.
+# Interfaz del tablero: filtros y una columna por etapa; clientes nuevos y activos comparten la suya.
 ProspeccionKanbanUI <- function(id) {
   ns <- NS(id)
-  columnas <- lapply(names(.etapas_crm), function(etapa) {
+  columnas <- lapply(names(.prosp_columnas), function(etapa) {
     colapsar <- tags$button(type = "button", class = "kb-collapse-toggle", `data-kb-toggle` = "true",
-                            title = paste("Colapsar", .etapas_crm[[etapa]]), `aria-expanded` = "true",
+                            title = paste("Colapsar", .prosp_columnas[[etapa]]), `aria-expanded` = "true",
                             icon("chevron-down"))
     columna <- racafeModulos::ColumnaKanbanUI(
-      .etapas_crm[[etapa]], cuerpo = uiOutput(ns(paste0("tarjetas_", etapa)), class = "kb-cards"), cantidad = 0,
+      .prosp_columnas[[etapa]], cuerpo = uiOutput(ns(paste0("tarjetas_", etapa)), class = "kb-cards"), cantidad = 0,
       color = .colores_etapa_crm[[etapa]], header_filled = FALSE,
       acciones = tagList(uiOutput(ns(paste0("alerta_", etapa)), inline = TRUE), colapsar))
     columna <- htmltools::tagQuery(columna)$find(".kpb-col-count")$empty()$
@@ -68,7 +71,9 @@ ProspeccionKanbanUI <- function(id) {
     stats::setNames(vapply(.prosp_acciones[acciones], `[[`, character(1), "titulo"), acciones), ns = ns,
     config = lapply(.prosp_acciones, function(x) list(icono = x$icono, color = "#495057")))
   tarjeta <- racafeModulos::TarjetaKanbanUI(fila$empresa,
-    responsables = racafeForms::racafeStatusBadge(fila$Responsable, size = "xs"), contexto = contexto,
+    responsables = tagList(racafeForms::racafeStatusBadge(fila$Responsable, size = "xs"),
+                           if (fila$etapa == "CLIENTE_NUEVO") racafeForms::racafeStatusBadge("Nuevo", "info", "xs")),
+    contexto = contexto,
     cuerpo = cuerpo, menu = menu, color = .colores_etapa_crm[[fila$etapa]], codigo = fila$empresa_id,
     origen = fila$etapa, destinos = .prosp_destinos(fila$etapa, fila$previa))
   if (!.prosp_con_alerta(fila$etapa)) return(tarjeta)
@@ -101,13 +106,14 @@ ProspeccionKanban <- function(id, prosp, acciones) {
       }
       d
     })
-    for (nombre in names(.etapas_crm)) local({
-      etapa <- nombre
+    for (vista in .prosp_vistas) local({
+      etapas <- vista
+      etapa <- utils::tail(etapas, 1L)
       limite <- reactiveVal(50L)
       # Primero lo que lleva más tiempo sin gestión; en las demás etapas, lo más reciente.
       filas <- reactive({
         d <- visibles()
-        d <- d[d$etapa == etapa, , drop = FALSE]
+        d <- d[d$etapa %in% etapas, , drop = FALSE]
         if (etapa %in% sin_gestion()) d <- d[d$dias >= .prosp_alertas[1L], , drop = FALSE]
         orden <- if (.prosp_con_alerta(etapa)) -d$dias else
           -as.numeric(if (etapa == "DESCARTADO") d$ingreso else d$ultimo)
@@ -151,57 +157,6 @@ ProspeccionKanban <- function(id, prosp, acciones) {
   })
 }
 
-# Vista de una etapa ----
-
-.prosp_cajas <- function(etapa) {
-  if (etapa %in% .prosp_clientes) {
-    return(c(Clientes = "users", `Sacos, 12 meses` = "weight-hanging", `Días desde el último pedido` = "calendar-day",
-             `Ciclo de compra (días)` = "rotate", `Sacos históricos` = "boxes-stacked"))
-  }
-  if (etapa == "DESCARTADO") {
-    return(c(Descartados = "ban", `Motivo principal` = "comment-slash", `Eran clientes` = "user-slash",
-             `Potencial (sacos al año)` = "weight-hanging", Reactivados = "rotate-left"))
-  }
-  c(`En la etapa` = "layer-group", `Sin gestión` = "clock", `Días en la etapa` = "calendar-day",
-    `Potencial (sacos al año)` = "weight-hanging", `Avanzan de etapa` = "arrow-trend-up")
-}
-
-# Valores y detalles de los indicadores de una etapa.
-.prosp_indicadores <- function(base, eventos, etapa, hoy = .HoyProductos()) {
-  d <- base[base$etapa == etapa, , drop = FALSE]
-  n <- function(x) .presupuesto_formato(x, "entero")
-  mediana <- function(x) n(stats::median(x, na.rm = TRUE))
-  maximo <- function(x) if (any(is.finite(x))) n(max(x, na.rm = TRUE)) else "—"
-  recientes <- function(dias) sum(d$ingreso > hoy - dias, na.rm = TRUE)
-  if (etapa %in% .prosp_clientes) {
-    ultimo <- as.numeric(hoy - d$ultimo)
-    return(list(
-      c(n(nrow(d)), n(sum(d$sacos_anio)), mediana(ultimo), mediana(d$ciclo), n(sum(d$sacos_historicos))),
-      c(paste("Primer pedido este año:", sum(format(d$primer, "%Y") == format(hoy, "%Y"))),
-        paste("Pedidos:", n(sum(d$pedidos_anio))), paste("Mediana. Máximo:", maximo(ultimo)),
-        paste("Mediana. Sin ciclo:", sum(is.na(d$ciclo))), paste("Pedidos:", n(sum(d$pedidos))))))
-  }
-  if (etapa == "DESCARTADO") {
-    motivos <- sort(table(d$motivo), decreasing = TRUE)
-    ids <- base$empresa_id
-    reactivados <- unique(eventos$empresa_id[eventos$desde %in% "DESCARTADO" & eventos$empresa_id %in% ids])
-    return(list(
-      c(n(nrow(d)), if (length(motivos)) n(motivos[[1L]]) else "—", n(sum(d$previa %in% "A_RECUPERAR")),
-        n(sum(d$sacos, na.rm = TRUE)), n(length(reactivados))),
-      c(paste("En 90 días:", recientes(90)), names(motivos)[1L] %||% "", "Descartados desde Por recuperar",
-        paste("Sin dato:", sum(is.na(d$sacos))), "Volvieron a su etapa")))
-  }
-  tasas <- .prosp_tasas(.prosp_recorrido(base, eventos))
-  tasas <- tasas[tasas$etapa == etapa, , drop = FALSE]
-  list(c(n(nrow(d)), n(sum(d$dias >= .prosp_alertas[1L])), mediana(d$dias_etapa), n(sum(d$sacos, na.rm = TRUE)),
-         .presupuesto_formato(tasas$Avance, "percent")),
-       c(paste("Ingresaron en 30 días:", recientes(30)),
-         paste0("Desde ", .prosp_alertas[1L], " días. Con ", .prosp_alertas[2L], " o más: ",
-                sum(d$dias >= .prosp_alertas[2L])),
-         paste("Mediana. Máximo:", maximo(d$dias_etapa)), paste("Sin dato:", sum(is.na(d$sacos))),
-         paste(tasas$Avanzaron, "de", tasas$Ingresaron, "que ingresaron")))
-}
-
 # Barras horizontales con las diez categorías principales.
 .prosp_barras <- function(valores, color, etiqueta, formato = "entero") {
   validate(need(length(valores) > 0, "Sin registros para graficar."))
@@ -218,130 +173,8 @@ ProspeccionKanban <- function(id, prosp, acciones) {
                  tickmode = "array", tickvals = nombres, ticktext = strtrim(names(valores), 28L))))
 }
 
-.prosp_conteo <- function(x) {
-  x[is.na(x)] <- "Sin registrar"
-  conteo <- sort(table(x), decreasing = TRUE)
-  stats::setNames(as.integer(conteo), names(conteo))
-}
-
 .prosp_ultimos_meses <- function(hoy = .HoyProductos()) {
   rev(format(seq(as.Date(format(hoy, "%Y-%m-01")), by = "-1 month", length.out = 12L), "%Y-%m"))
-}
-
-# Interfaz de una etapa: indicadores, distribución, evolución y detalle.
-ProspeccionEtapaUI <- function(id) {
-  ns <- NS(id)
-  etapa <- .prosp_vistas[[id]]
-  cliente <- etapa %in% .prosp_clientes
-  descartado <- etapa == "DESCARTADO"
-  dimensiones <- c(if (descartado) c("Motivo" = "motivo", "Etapa previa" = "previa"),
-                   if (cliente) .prosp_dimensiones[-1L], if (cliente) .prosp_dimensiones[1L] else .prosp_dimensiones)
-  dimensiones <- dimensiones[!duplicated(dimensiones)]
-  grafica <- function(salida) div(class = "crm-plot-frame-compact",
-                                  plotly::plotlyOutput(ns(salida), width = "100%", height = "300px"))
-  meses <- switch(etapa, CLIENTE_NUEVO = "Primer pedido por mes", CLIENTE_ACTIVO = "Último pedido por mes",
-                  A_RECUPERAR = "Salida de la ventana por mes", DESCARTADO = "Descartes por mes", "Ingresos por mes")
-  div(class = "crm-vista", .prosp_encabezado(ns, .vistas[[id]]$titulo, nuevo = etapa == "CONTACTO"),
-      .titulo_seccion("Indicadores", metodologia = .prosp_metodologia), uiOutput(ns("kpis")),
-      fluidRow(
-        column(6, .titulo_seccion("Distribución"),
-               div(class = "row", column(6, .prosp_selector(ns, "dimension", "Analizar por", dimensiones,
-                                                            empty = FALSE))),
-               grafica("distribucion")),
-        column(6, .titulo_seccion(meses, descripcion = paste("Últimos 12 meses,", if (etapa %in% .prosp_previas)
-                 "con los que ya pasaron a otra etapa." else "según quienes están hoy en la etapa.")),
-               grafica("meses"))),
-      .titulo_seccion("Detalle", descripcion = paste("Haga clic en", if (cliente) "el código" else "la empresa",
-                                                     "para ver su historial y sus acciones.")),
-      racafeModulos::TablaVancouverUI(ns("detalle"), descargable = requireNamespace("writexl", quietly = TRUE)))
-}
-
-# Servidor de una etapa; los clientes y los registros previos muestran medidas distintas.
-ProspeccionEtapa <- function(id, prosp, acciones) {
-  moduleServer(id, function(input, output, session) {
-    ns <- session$ns
-    etapa <- .prosp_vistas[[id]]
-    color <- .colores_etapa_crm[[etapa]]
-    cliente <- etapa %in% .prosp_clientes
-    cajas <- .prosp_cajas(etapa)
-    .prosp_fuente_server(input, output, session, prosp)
-    datos <- reactive({
-      d <- prosp$base()
-      d <- d[d$etapa == etapa, , drop = FALSE]
-      d$previa <- unname(.etapas_crm[d$previa])
-      d[order(if (cliente) d$ultimo else d$ingreso, decreasing = TRUE), , drop = FALSE]
-    })
-    # Indicadores ----
-    indicadores <- reactive(.prosp_indicadores(prosp$base(), prosp$eventos(), etapa))
-    output$kpis <- renderUI({
-      d <- indicadores()
-      div(class = "crm-pedido-kpis mb-2", lapply(seq_along(cajas), function(i) {
-        .traza_caja(paste0("caja_", i), ns, names(cajas)[i], cajas[[i]], d[[1L]][i], d[[2L]][i])
-      }))
-    })
-    for (i in seq_along(cajas)) local({
-      posicion <- i
-      racafeModulos::cajaValor_server(paste0("caja_", posicion), reactive(indicadores()[[1L]][posicion]),
-                                      formato = NULL, formatear = function(valor) tags$span(valor))
-    })
-    # Gráficas ----
-    output$distribucion <- plotly::renderPlotly({
-      req(input$dimension)
-      .prosp_barras(.prosp_conteo(datos()[[input$dimension]]), color, if (cliente) "Clientes" else "Registros")
-    })
-    output$meses <- plotly::renderPlotly({
-      d <- datos()
-      fechas <- if (etapa == "CLIENTE_ACTIVO") d$ultimo else d$ingreso
-      if (etapa %in% .prosp_previas) {
-        eventos <- prosp$eventos()
-        fechas <- .prosp_dia(eventos$fecha[eventos$hacia %in% etapa])
-      }
-      validate(need(length(fechas) > 0, "Sin registros para graficar."))
-      meses <- .prosp_ultimos_meses()
-      conteo <- table(factor(format(fechas, "%Y-%m"), meses))
-      etiquetas <- .etiquetas_mes_crm(meses)
-      p <- plotly::plot_ly(x = I(etiquetas), y = as.integer(conteo), type = "bar", height = 300,
-                           marker = list(color = color),
-                           hovertemplate = .plotly_hover_crm("%{x}", "Registros", "%{y}"))
-      eje <- list(title = "", rangemode = "tozero", tickformat = "d")
-      if (max(conteo) <= 5) eje$dtick <- 1
-      .presupuesto_plot(p, list(hovermode = "closest", bargap = 0.35, yaxis = eje,
-        xaxis = list(title = "", categoryorder = "array", categoryarray = etiquetas)))
-    })
-    # Detalle ----
-    formato <- function(tipo) list(cell = function(valor) .presupuesto_formato(valor, tipo))
-    fecha <- list(cell = function(valor) if (is.na(valor)) "—" else .formato_fecha_crm(valor))
-    columnas <- if (cliente) {
-      c("PerCod", "empresa", "pais", "origen", "primer", "ultimo", "pedidos", "sacos_anio", "ciclo", "ventana",
-        "Responsable")
-    } else {
-      c("empresa", "pais", "comprador", "origen", if (etapa == "DESCARTADO") c("previa", "motivo"),
-        "sacos", if (etapa != "DESCARTADO") "margen", "ingreso", if (etapa != "DESCARTADO") "dias", "Responsable")
-    }
-    tabla <- racafeModulos::TablaVancouverServer("detalle", datos, id_col = "empresa_id", modo_seleccion = "fila",
-      descargable = requireNamespace("writexl", quietly = TRUE), nombre_archivo = id, columnas = columnas,
-      col_labels = c(PerCod = "Código", empresa = "Empresa", pais = "País", comprador = "Tipo de comprador",
-                     origen = "Origen", previa = "Etapa previa", motivo = "Motivo",
-                     sacos = "Sacos al año", margen = "Margen (US¢/lb)",
-                     ingreso = if (etapa == "DESCARTADO") "Fecha del descarte" else "En la etapa desde",
-                     dias = "Días sin gestión", primer = "Primer pedido", ultimo = "Último pedido",
-                     pedidos = "Pedidos", sacos_anio = "Sacos, 12 meses", ciclo = "Ciclo (días)",
-                     ventana = "Ventana (días)"),
-      col_specs = list(sacos = formato("entero"), margen = formato("unit"), ingreso = fecha, primer = fecha,
-                       ultimo = fecha, pedidos = formato("entero"), sacos_anio = formato("entero"),
-                       ciclo = formato("entero"), ventana = formato("entero"),
-                       dias = c(formato("entero"), list(style = function(valor) {
-                         if (valor >= .prosp_alertas[2L]) {
-                           list(color = .presupuesto_semaforo[["bajo"]], fontWeight = "bold")
-                         }
-                       }))))
-    observeEvent(tabla$seleccion(), {
-      codigo <- tabla$seleccion()$fila$empresa_id
-      tabla$limpiar()
-      acciones$abrir("ver", codigo)
-    })
-    observeEvent(input$nuevo, acciones$nuevo())
-  })
 }
 
 # Conversión ----

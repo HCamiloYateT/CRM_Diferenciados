@@ -14,8 +14,7 @@
   "Prospección" = list(
     kanban = .vista("Kanban", "empresas"), contactos = .vista("Contactos", "empresas"),
     prospectos = .vista("Prospectos", "empresas"), leads = .vista("Leads", "empresas"),
-    clientes_nuevos = .vista("Clientes nuevos", "empresas"),
-    clientes_activos = .vista("Clientes activos", "empresas"),
+    clientes = .vista("Clientes", "empresas"),
     clientes_recuperar = .vista("Por recuperar", "empresas"), descartados = .vista("Descartados", "empresas"),
     conversiones = .vista("Conversión", "empresas")
   ),
