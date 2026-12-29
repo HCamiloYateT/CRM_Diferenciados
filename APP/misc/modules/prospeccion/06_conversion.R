@@ -155,39 +155,57 @@
                             xaxis = list(visible = FALSE), yaxis = list(visible = FALSE)))
 }
 
+# plotly no muestra imágenes en su recuadro: este lo reemplaza y pone la bandera arriba a la izquierda.
+.conversion_recuadro <- "function(el) {
+  let caja = el.querySelector('.crm-mapa-detalle');
+  if (!caja) {
+    caja = document.createElement('div');
+    caja.className = 'crm-mapa-detalle';
+    caja.style.cssText = 'position:absolute;z-index:5;display:none;pointer-events:none;background:#FFFFFF;' +
+      'border:1px solid #CBD2D9;border-radius:4px;padding:8px 10px;color:#212529;font-size:12px;line-height:1.5;';
+    el.style.position = 'relative';
+    el.appendChild(caja);
+  }
+  el.on('plotly_hover', function(e) {
+    caja.innerHTML = e.points[0].customdata;
+    caja.style.display = 'block';
+    const marco = el.getBoundingClientRect();
+    const x = e.event.clientX - marco.left + 14;
+    const y = e.event.clientY - marco.top + 14;
+    caja.style.left = Math.max(0, Math.min(x, marco.width - caja.offsetWidth)) + 'px';
+    caja.style.top = Math.max(0, Math.min(y, marco.height - caja.offsetHeight)) + 'px';
+  });
+  el.on('plotly_unhover', function() { caja.style.display = 'none'; });
+}"
+
 # `x` trae una fila por país con sus entidades y sus tasas de conversión.
 .conversion_mapa <- function(x) {
   tasa <- function(valor) ifelse(is.finite(valor), vapply(valor, .presupuesto_formato, character(1), "percent"),
                                  "sin registros")
-  detalle <- paste0(htmltools::htmlEscape(x$Grupo), " (", x$iso2, ")<br><b>Entidades</b> ", x$Total,
+  banderas <- vapply(x$iso2, function(iso) as.character(.bandera_pais(iso) %||% ""), character(1))
+  detalle <- paste0("<div style='display:flex;align-items:center;gap:8px;'>", banderas, "<strong>",
+                    htmltools::htmlEscape(x$Grupo), "</strong></div><b>Entidades</b> ", x$Total,
                     "<br><b>Contacto → lead</b> ", tasa(x$TasaContacto), "<br><b>Lead → cliente</b> ",
                     tasa(x$TasaLead), "<br><b>Contacto → cliente</b> ", tasa(x$Tasa))
   p <- plotly::plot_ly(type = "choropleth", locations = as.list(x$iso3), z = as.list(x$Total),
-    text = as.list(detalle), colorscale = list(c(0, "#F6C9C5"), c(1, "#DA291C")), zmin = 0,
+    customdata = as.list(detalle), colorscale = list(c(0, "#F6C9C5"), c(1, "#DA291C")), zmin = 0,
     zmax = max(x$Total), showscale = FALSE, marker = list(line = list(color = "#FFFFFF", width = 0.5)), height = 380,
-    hovertemplate = "%{text}<extra></extra>")
-  .presupuesto_plot(p, list(hovermode = "closest", margin = list(l = 0, r = 0, t = 0, b = 0),
+    hoverinfo = "none")
+  p <- .presupuesto_plot(p, list(hovermode = "closest", margin = list(l = 0, r = 0, t = 0, b = 0),
     xaxis = list(visible = FALSE), yaxis = list(visible = FALSE),
     geo = list(projection = list(type = "natural earth"), showframe = FALSE, showcoastlines = FALSE, showland = TRUE,
                landcolor = "#E9ECEF", showcountries = TRUE, countrycolor = "#FFFFFF", bgcolor = "rgba(0,0,0,0)",
                lataxis = list(range = c(-56, 80)))))
+  htmlwidgets::onRender(p, .conversion_recuadro)
 }
 
-# Registros de los últimos 12 meses según su resultado de hoy.
-.conversion_meses <- function(d, hoy = .HoyProductos()) {
+# Registros de los últimos 12 meses según su resultado de hoy, en cantidad o como parte del mes.
+.conversion_meses <- function(d, relativo = FALSE, hoy = .HoyProductos()) {
   meses <- rev(format(seq(as.Date(format(hoy, "%Y-%m-01")), by = "-1 month", length.out = 12L), "%Y-%m"))
-  conteo <- table(factor(format(d$ingreso_registro, "%Y-%m"), meses), factor(d$resultado, names(.conversion_colores)))
-  etiquetas <- .etiquetas_mes_crm(meses)
-  p <- plotly::plot_ly(height = 300)
-  for (resultado in names(.conversion_colores)) {
-    p <- plotly::add_bars(p, x = I(etiquetas), y = as.integer(conteo[, resultado]), name = resultado,
-      marker = list(color = .conversion_colores[[resultado]], line = list(color = "#FFFFFF", width = 2)),
-      hovertemplate = .plotly_hover_crm("%{x}", resultado, "%{y}"))
-  }
-  .presupuesto_plot(p, list(barmode = "stack", hovermode = "closest", showlegend = TRUE, bargap = 0.35,
-    margin = list(b = 70), legend = list(orientation = "h", y = -0.2, traceorder = "normal"),
-    yaxis = list(title = "", rangemode = "tozero", tickformat = "d"),
-    xaxis = list(title = "", categoryorder = "array", categoryarray = etiquetas)))
+  conteo <- unclass(table(factor(format(d$ingreso_registro, "%Y-%m"), meses),
+                          factor(d$resultado, names(.conversion_colores))))
+  rownames(conteo) <- .etiquetas_mes_crm(meses)
+  .ana_apiladas(conteo, .conversion_colores, relativo = relativo)
 }
 
 # Vista ----
@@ -226,7 +244,8 @@ ConversionUI <- function(id) {
                   "sin ser peor. Compárelo con las tasas de arriba."))),
       cajas("perdida", "col-12 col-sm-6 col-lg-3"), .prosp_grafica_ui(ns("descartes"), 380),
       .titulo_seccion("Actividad reciente"), cajas("recientes", "col-12 col-md-4"),
-      .titulo_seccion("Resultado por mes de registro", descripcion = paste("Últimos 12 meses. Los más recientes han",
+      .titulo_seccion("Resultado por mes de registro", .interruptor_titulo(ns("meses_parte"), "Ver al 100%", FALSE),
+                      descripcion = paste("Últimos 12 meses. Los más recientes han",
                                                                          "tenido menos tiempo para avanzar.")),
       .prosp_grafica_ui(ns("meses")),
       .titulo_seccion("Ubicación por país", descripcion = paste("Todas las entidades. En el mapa, un rojo más intenso",
@@ -294,7 +313,7 @@ Conversion <- function(id, prosp, acciones) {
       recorrido()
     })
     output$embudo <- plotly::renderPlotly(.conversion_embudo(.conversion_alcance(con_registros())))
-    output$meses <- plotly::renderPlotly(.conversion_meses(con_registros()))
+    output$meses <- plotly::renderPlotly(.conversion_meses(con_registros(), isTRUE(input$meses_parte)))
     output$origenes <- plotly::renderPlotly({
       .prosp_barras(stats::setNames(origenes()$Tasa, origenes()$Grupo), "Conversión", "percent")
     })
