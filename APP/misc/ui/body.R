@@ -2,6 +2,9 @@
 
 .body_crm <- function() {
   .contenido_tab <- function(contenido) tags$main(class = "template-main", .formulario_crm(contenido))
+  analitica <- list(cohortes = CohortesUI, analitica_rfm = RfmvUI, analitica_canasta = CanastaUI,
+                    analitica_canales = CanalesUI, analitica_recompra = RecompraUI, analitica_valor = ValorUI,
+                    analitica_estacionalidad = EstacionalidadUI)
   tabs <- lapply(.vistas_navegacion, function(id) {
     vista <- .vistas[[id]]
     contenido <- if (id == "resumen") .ResumenEjecutivoUI(id) else
@@ -10,8 +13,7 @@
       if (id == "muestras") div(class = "crm-vista", h1("Muestras"), .nota("En construcción")) else
       if (id == "notas") TableroTareasUI(id) else
       if (id == "oportunidades") OportunidadesUI(id) else
-      if (id == "cohortes") CohortesUI(id) else
-      if (id == "analitica_rfm") RfmUI(id) else
+      if (id %in% names(analitica)) analitica[[id]](id) else
       if (id %in% names(.grupos[["Analítica comercial"]])) .AnaliticaUI(vista) else
       if (id == "kanban") ProspeccionKanbanUI(id) else
       if (id == "conversiones") ConversionUI(id) else

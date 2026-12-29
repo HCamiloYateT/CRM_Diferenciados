@@ -1,9 +1,9 @@
 # Cohortes de clientes ----
 
 # Cohorte de cada cliente en el período; «Reactivado» ya había sido cliente, pero no estaba activo al inicio.
-.coh_colores <- c(Inicial = "#48515A", Nuevo = "#009E73", Reactivado = "#D8A145")
+.coh_colores <- c(Inicial = "#48515A", Nuevo = "#D8A145", Reactivado = "#97702E")
 .coh_nombres <- c(Inicial = "Población inicial", Nuevo = "Clientes nuevos", Reactivado = "Reactivados")
-.coh_reglas <- c("Solo descartados" = "descarte", "Descartados y por recuperar" = "ventana")
+.coh_reglas <- c("Descartados y por recuperar" = "ventana", "Solo descartados" = "descarte")
 .coh_dimensiones <- c("Responsable" = "Responsable", "Región" = "region", "Tipo de comprador" = "comprador",
                       "Foco" = "foco")
 .coh_medidas <- c("Permanencia como cliente" = "permanencia", "Compra en el período" = "compra",
@@ -286,12 +286,12 @@
   if (!pasos[["Reactivaciones"]]) pasos <- pasos[!grepl("eactiva", names(pasos))]
   nombres <- c("Inicial", names(pasos), "Final")
   valores <- c(x$Poblacion[1L], pasos, x$Poblacion[nrow(x)])
-  etiquetas <- gsub(" de ", "<br>de ", nombres)
+  etiquetas <- gsub(" de ", " de<br>", nombres)
   textos <- paste0(ifelse(seq_along(valores) %in% c(1L, length(valores)) | valores <= 0, "", "+"), valores)
   p <- plotly::plot_ly(type = "waterfall", x = I(etiquetas), y = unname(valores), height = 320,
     measure = c("absolute", rep("relative", length(pasos)), "total"), text = textos, textposition = "outside",
     cliponaxis = FALSE, connector = list(line = list(color = "#CBD2D9", width = 1)),
-    increasing = list(marker = list(color = "#009E73")), decreasing = list(marker = list(color = "#DA291C")),
+    increasing = list(marker = list(color = "#D8A145")), decreasing = list(marker = list(color = "#DA291C")),
     totals = list(marker = list(color = "#48515A")),
     hovertemplate = .plotly_hover_crm("%{x}", "Clientes", "%{text}"))
   .presupuesto_plot(p, list(hovermode = "closest", showlegend = FALSE, margin = list(l = 20, r = 20, t = 24, b = 70),
@@ -337,7 +337,7 @@ CohortesUI <- function(id) {
       mitad(.titulo_seccion("Conciliación de la población", descripcion = "Cómo se pasa del inicio al cierre.",
         lectura = list(
           .concepto("Barras grises", "Población al inicio y al cierre."),
-          .concepto("Verde y rojo", "Lo que suma y lo que resta clientes. Los pasos siempre llevan de una barra gris a",
+          .concepto("Dorado y rojo", "Lo que suma y lo que resta clientes. Los pasos llevan de una barra gris a",
                     "la otra."))), .prosp_grafica_ui(ns("cascada"), 320))),
     fluidRow(
       mitad(.titulo_seccion("Retención por cohorte", descripcion = "Clientes de cada cohorte que siguen activos.",
@@ -380,7 +380,9 @@ CohortesUI <- function(id) {
         elegir(paste0("filtro_", .coh_dimensiones[[nombre]]), nombre, NULL, multiple = TRUE, empty_label = "Todos")
       })),
       uiOutput(ns("estado_datos")),
-      racafeForms::racafeTabs(id = ns("seccion"), engine = "bs4dash", tabPanel("Movimiento del período", movimiento),
+      racafeForms::racafeTabs(id = ns("seccion"), engine = "bs4dash",
+                              tabPanel("Activos e inactivos", .CohortesEstadosUI(ns("estados"))),
+                              tabPanel("Movimiento del período", movimiento),
                               tabPanel("Retención por antigüedad", antiguedad)))
 }
 
@@ -408,15 +410,19 @@ Cohortes <- function(id, prosp, acciones, publicaciones) {
       d
     })
     # La historia depende de los datos y de la regla; los filtros y las fechas solo la recortan.
-    completa <- reactive({
+    cambios_etapa <- reactive({
       fuente <- prosp$fuente()
       eventos <- prosp$eventos()
       eventos <- eventos[eventos$tipo != "GESTION", , drop = FALSE]
       empresas <- .gestion_filas(fuente$tablas, "empresas")
       eventos$PerCod <- empresas$PerCod[match(eventos$empresa_id, empresas$empresa_id)]
-      .coh_historia(fuente$operacional$pedidos, eventos[!is.na(eventos$PerCod), , drop = FALSE], fuente$corte,
-                    identical(input$regla, "ventana"))
+      eventos[!is.na(eventos$PerCod), , drop = FALSE]
     })
+    historiar <- function(ventana) {
+      .coh_historia(prosp$fuente()$operacional$pedidos, cambios_etapa(), prosp$fuente()$corte, ventana)
+    }
+    con_ventana <- reactive(historiar(TRUE))
+    completa <- reactive(if (req(input$regla) == "ventana") con_ventana() else historiar(FALSE))
     historia <- reactive(completa()[completa()$PerCod %in% elegidos()$PerCod, , drop = FALSE])
     fechas <- reactive({
       rango <- input$periodo
@@ -442,6 +448,15 @@ Cohortes <- function(id, prosp, acciones, publicaciones) {
                             "también a quienes dejaron de comprar, elija «Descartados y por recuperar»."), "warning")
               })
     })
+    # Activos e inactivos ----
+    .CohortesEstados("estados", reactive(con_ventana()[con_ventana()$PerCod %in% elegidos()$PerCod, , drop = FALSE]),
+      fechas, reactive({
+        p <- prosp$fuente()$operacional$pedidos
+        p <- p[which(p$estado_original == "A"), , drop = FALSE]
+        m <- if (!prosp$simulado()) .tabla_fuente(publicaciones(), "margenes")
+        rbind(data.frame(PerCod = p$PerCod, fecha = p$fecha_creacion, sacos = p$sacos, margen = NA_real_),
+              if (!is.null(m)) data.frame(PerCod = m$PerCod, fecha = m$fecha, sacos = NA_real_, margen = m$MNFCC))
+      }), elegidos, function(codigo) acciones$abrir("ver", codigo))
     # Indicadores ----
     indicadores <- reactive(.coh_indicadores(evolucion()))
     output$kpis <- renderUI({
@@ -504,7 +519,7 @@ Cohortes <- function(id, prosp, acciones, publicaciones) {
       medida <- names(.coh_medidas)[.coh_medidas == input$medida]
       formato <- c(permanencia = "percent", compra = "percent", sacos = "entero", margen = "entero",
                    frecuencia = "unit")[[input$medida]]
-      .rfm_mapa(x, c(x = paste(attr(x, "unidad"), "desde el primer pedido"), y = "Primer pedido"), formato,
+      .ana_mapa(x, c(x = paste(attr(x, "unidad"), "desde el primer pedido"), y = "Primer pedido"), formato,
                 paste0(medida, ":"), alto = 110 + 26 * nrow(x))
     })
   })
