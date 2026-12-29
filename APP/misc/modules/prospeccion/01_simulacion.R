@@ -48,7 +48,7 @@
     criterios <- etapa != "CONTACTO" || elegir(1:2) == 1L
     t$empresas <- rbind(t$empresas, data.frame(empresa_id = id, PerCod = cliente,
       empresa = sprintf("Empresa simulada %02d", i),
-      comprador = if (criterios) elegir(.prosp_compradores, c(4, 3, 2, 1)) else NA_character_,
+      comprador = if (criterios) elegir(.prosp_compradores, c(4, 3, 2)) else NA_character_,
       pais = elegir(paises, 7:1), origen = origen, contacto = sprintf("Contacto simulado %02d", i),
       correo = NA_character_, telefono = NA_character_, sacos = if (criterios) elegir(seq(100, 1500, 50)) else NA_real_,
       margen = if (criterios) elegir(8:30) else NA_real_, referido = NA_character_,
@@ -78,18 +78,17 @@
   }
   mover("DESCARTADO", 2L, list(detalle = "Reactivación simulada"))
   mover("A_RECUPERAR", 3L, list(motivo = "Dejó de comprar café diferenciado", detalle = "Descarte simulado"))
-  # Directorio y potencial de una parte de las entidades.
+  # Directorio, foco y recordatorios de una parte de las entidades.
   for (id in t$empresas$empresa_id[seq(1L, n, 3L)]) {
     for (i in seq_len(elegir(1:3))) {
       t <- .prosp_persona(t, operacional, hoy, id, list(nombre = paste("Persona simulada", i),
-        cargo = elegir(c("Compras", "Calidad", "Gerencia")), telefono = NULL, correo = NULL, red = NULL))
+        cargo = elegir(c("Compras", "Calidad", "Gerencia")), telefono = NULL, correo = NULL,
+        red = if (i == 1L) c("LinkedIn: persona.simulada", "Instagram: @simulada")))
     }
-    respuesta <- function() elegir(.prosp_si_no)
-    criterios <- t$empresas[match(id, t$empresas$empresa_id), c("sacos", "margen")]
-    t <- .prosp_potencial_guardar(t, operacional, hoy, id, c(as.list(criterios), list(tostador = respuesta(),
-      alianza = "No", maquila = "No", anios = elegir(1:40), tipo_compra = elegir(.prosp_tipos_compra),
-      frecuencia = elegir(.prosp_frecuencias), certificaciones = elegir(.prosp_certificaciones))),
-      .prosp_potencial(t, id))
+    actual <- .prosp_segmento(t, id)
+    t <- .prosp_segmentar(t, operacional, hoy, id, utils::modifyList(actual, list(foco = elegir(.prosp_focos))), actual)
+    t <- .prosp_recordar(t, operacional, hoy, id, list(asesor = "LMGRANADOS", canal = elegir(.prosp_canales),
+      fecha = Sys.time() + 86400 * elegir(1:20), mensaje = "Recordatorio simulado"), "SIMULACIÓN")
   }
   list(tablas = t, operacional = operacional)
 }, seed = 7L)()

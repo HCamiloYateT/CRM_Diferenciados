@@ -116,11 +116,7 @@ ComparacionIndicadoresUI <- function(id) {
                  .concepto("Variación", "Diferencia ÷ valor inicial."),
                  .concepto("Celdas vacías", "Faltan datos para mostrar el valor o calcular el cambio."))
   nota <- .nota_pie_crm(puntos)
-  titulo <- "Metodología de la comparación"
-  if (.disponible_api("racafeShiny", "racafeCollapsible")) {
-    return(racafeShiny::racafeCollapsible(id, titulo, open = FALSE, nota, class = "crm-seccion"))
-  }
-  shiny::tags$details(id = id, shiny::tags$summary(titulo), nota)
+  .plegable_crm(id, "Metodología de la comparación", nota)
 }
 
 .FormatoComparacionIndicadores <- function(datos, inicio, fin) {

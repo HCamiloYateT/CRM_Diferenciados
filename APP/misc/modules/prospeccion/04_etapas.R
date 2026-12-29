@@ -95,8 +95,22 @@
   if (is.finite(x)) formatC(x, digits = 1L, format = "f", big.mark = ".", decimal.mark = ",") else "—"
 }
 
-.prosp_tabla_ui <- function(id, ...) {
-  racafeModulos::TablaVancouverUI(id, descargable = requireNamespace("writexl", quietly = TRUE), ...)
+# Con `texto`, la ayuda, los filtros propios, la búsqueda y la descarga quedan en una sola fila sobre la tabla.
+.prosp_tabla_ui <- function(id, ..., texto = NULL, control = NULL) {
+  descargable <- requireNamespace("writexl", quietly = TRUE)
+  if (is.null(texto)) return(racafeModulos::TablaVancouverUI(id, descargable = descargable, ...))
+  ns <- NS(id)
+  sin_margen <- function(campo) tagAppendAttributes(campo, style = "margin-bottom:0;")
+  tagList(
+    div(class = "d-flex flex-wrap align-items-center justify-content-between", style = "gap:10px;",
+        tags$small(class = "text-muted", texto),
+        div(class = "d-flex flex-wrap align-items-center", style = "gap:10px;",
+            if (!is.null(control)) div(style = "width:240px;", sin_margen(control)),
+            div(style = "width:180px;", sin_margen(racafeForms::racafeInputText("buscar", NULL, ns = ns,
+                                                                               placeholder = "Buscar..."))),
+            if (descargable) racafeForms::racafeButtonDownload("descargar_excel", "Excel", ns = ns, size = "xs",
+                                                               variant = "secondary"))),
+    racafeModulos::TablaVancouverUI(id, searchable = FALSE, descargable = FALSE, ...))
 }
 
 # Tabla con la primera columna de grupos y la fila TOTAL resaltada; etiquetas define columnas y orden.
@@ -133,10 +147,6 @@
   }
 }
 
-.prosp_plegable <- function(ns, id, titulo, ..., abierto = TRUE) {
-  racafeShiny::racafeCollapsible(ns(id), titulo, open = abierto, ..., color = "#6C757D", class = "crm-seccion")
-}
-
 .prosp_caja <- function(ns, id, titulo, icono, nota, abrir = NULL) {
   div(class = "mb-3", racafeModulos::cajaValor_ui(ns(id), texto = titulo, icono = icono, footer = nota,
     compact = TRUE, mostrar_boton = !is.null(abrir), label_boton = NULL, tooltip = abrir, button_size = "icon",
@@ -155,6 +165,9 @@
   error <- if (n > 1L) stats::qt(0.975, n - 1L) * stats::sd(x) / sqrt(n) else NA_real_
   c(promedio = mean(x), inferior = max(0, mean(x) - error), superior = mean(x) + error, mediana = stats::median(x))
 }
+
+# Mismo margen en las dos gráficas de tiempos; el inferior alcanza para la leyenda y así plotly no lo cambia.
+.prosp_margen_tiempos <- list(l = 20, r = 20, t = 24, b = 100)
 
 # Colores de los grupos de la curva; del cuarto en adelante se repiten con línea punteada.
 .prosp_colores_grupo <- c("#48515A", "#D8A145", "#2A8FC4")
@@ -183,20 +196,22 @@ AnalisisConversionUI <- function(id, desde, hacia) {
     fluidRow(
       column(6, .titulo_seccion("Tiempo hasta la conversión"), .prosp_grafica_ui(ns("rangos"))),
       column(6, .titulo_seccion("Distribución del tiempo de conversión", metodologia = list(
-        .concepto("Curva", "Densidad estimada con núcleo gaussiano sobre los días de cada conversión. Con menos de",
-                  "tres duraciones distintas se muestran barras."),
-        .concepto("Promedio", "Σ días ÷ número de conversiones."),
-        .concepto("IC 95%", "Promedio ± t × desviación estándar ÷ √conversiones, con t de Student al 97,5 %."),
-        .concepto("Mediana", "Valor central de los días, ordenados de menor a mayor.")),
+        .concepto("Curva", "Suaviza los días que tardó cada registro en avanzar para mostrar dónde se concentran",
+                  "(densidad). Con muy pocos datos se muestran barras."),
+        .concepto("Promedio", "Suma de los días ÷ número de conversiones."),
+        .concepto("IC 95%", "Margen de error del promedio: se calcula con cuánto varían los días y con cuántas",
+                  "conversiones hay (t de Student)."),
+        .concepto("Mediana", "Los días ordenados de menor a mayor: el del medio.")),
         lectura = list(
-          .concepto("Altura", "La curva es más alta donde se concentran más conversiones."),
-          .concepto("IC 95%", "Rango en el que probablemente está el promedio real. Con pocas conversiones",
-                    "es más ancho."),
-          .concepto("Mediana", "Si se aleja del promedio, hay casos muy largos o muy cortos."))),
+          .concepto("Altura", "Donde la curva es más alta, más registros tardaron ese tiempo."),
+          .concepto("Mediana", "La mitad avanzó en ese tiempo o menos. Si el promedio es mucho mayor, unos pocos casos",
+                    "muy lentos lo están subiendo."),
+          .concepto("IC 95%", "Entre esos dos valores está, muy probablemente, el promedio real. Una franja ancha",
+                    "indica que hay pocos datos para confiar en él."))),
         .prosp_grafica_ui(ns("tiempos")))),
     .titulo_seccion(paste("Conversión", .prosp_paso_texto(desde, hacia)), metodologia = list(
-      .concepto("Conversión acumulada", "Método de Kaplan-Meier: 1 − producto, día a día, de (1 − conversiones del día",
-                "÷ registros que seguían sin convertir)."),
+      .concepto("Conversión acumulada", "Cada día se calcula qué parte de los que seguían pendientes avanzó, y esos",
+                "avances se acumulan (método de Kaplan-Meier)."),
       .concepto("Tiempo", "Días entre la entrada a la primera etapa y la llegada a la segunda o a una posterior."),
       .concepto("Sin convertir", "Cuentan hasta hoy, incluidos los descartados. No se dan por perdidos.")),
       lectura = list(
@@ -247,8 +262,16 @@ AnalisisConversion <- function(id, paso, desde, hacia) {
     output$rangos <- plotly::renderPlotly({
       validate(need(length(dias()) > 0, "Sin conversiones para estos filtros."))
       rangos <- table(cut(dias(), c(-Inf, 7, 15, 30, 60, Inf),
-                          c("0 a 7 días", "8 a 15 días", "16 a 30 días", "31 a 60 días", "Más de 60 días")))
-      .prosp_barras(stats::setNames(as.integer(rangos), names(rangos)), "Conversiones")
+                          c("0 a 7", "8 a 15", "16 a 30", "31 a 60", "Más de 60")))
+      # Barras verticales con el mismo margen de la distribución: las dos gráficas comparten la línea base y los días.
+      nombres <- names(rangos)
+      p <- plotly::plot_ly(x = nombres, y = as.integer(rangos), type = "bar", height = 300,
+        marker = list(color = color), text = as.integer(rangos), textposition = "outside", cliponaxis = FALSE,
+        hovertemplate = .plotly_hover_crm("%{x} días", "Conversiones", "%{y}"))
+      .presupuesto_plot(p, list(hovermode = "closest", bargap = 0.35, margin = .prosp_margen_tiempos,
+        xaxis = list(title = list(text = "Días hasta avanzar", standoff = 14L), categoryorder = "array",
+                     categoryarray = nombres),
+        yaxis = list(title = "", showticklabels = FALSE, rangemode = "tozero")))
     })
     output$tiempos <- plotly::renderPlotly({
       x <- dias()
@@ -282,7 +305,7 @@ AnalisisConversion <- function(id, paso, desde, hacia) {
       }
       p <- linea(p, ref[["promedio"]], "Promedio", "meta", "solid")
       p <- linea(p, ref[["mediana"]], "Mediana", "ritmo", "dash")
-      .presupuesto_plot(p, list(hovermode = "closest", showlegend = TRUE, margin = list(l = 20, b = 80),
+      .presupuesto_plot(p, list(hovermode = "closest", showlegend = TRUE, margin = .prosp_margen_tiempos,
         legend = list(orientation = "h", x = 0.5, xanchor = "center", y = -0.28),
         xaxis = list(title = list(text = "Días hasta avanzar", standoff = 14L), rangemode = "tozero"),
         yaxis = list(title = "", showticklabels = FALSE, rangemode = "tozero")))
@@ -406,7 +429,7 @@ AnalisisConversion <- function(id, paso, desde, hacia) {
 # Pestañas y columnas del resumen de cada vista.
 .prosp_pestanas <- function(vista) {
   c(if (vista == "descartados") c("Motivo" = "motivo"),
-    .prosp_dimensiones[c("Responsable", "Origen", "País", "Tipo de comprador")],
+    .prosp_dimensiones,
     if (vista == "clientes") c("Tipo de cliente" = "tipo"))
 }
 
@@ -470,31 +493,29 @@ ProspeccionEtapaUI <- function(id) {
   titulo <- .vistas[[id]]$titulo
   cajas <- .prosp_cajas(id)
   pestanas <- .prosp_pestanas(id)
-  contexto <- function(texto, ...) {
-    div(class = "d-flex flex-wrap align-items-center justify-content-between mb-2",
-        tags$small(class = "text-muted", texto), ...)
-  }
   div(class = "crm-vista", .prosp_encabezado(ns, titulo, nuevo = id == "contactos"),
       fluidRow(
-        div(class = "col-12 col-lg-4", .prosp_plegable(ns, "indicadores", paste("Indicadores de", tolower(titulo)),
+        div(class = "col-12 col-lg-4", .plegable_crm(
+          ns("indicadores"), paste("Indicadores de", tolower(titulo)), abierto = TRUE,
           lapply(names(cajas), function(clave) {
             caja <- cajas[[clave]]
             .prosp_caja(ns, paste0("caja_", clave), caja$titulo, caja$icono, caja$nota,
                         if (!is.null(caja$paso)) paste("Analizar", tolower(caja$titulo)))
           }))),
-        div(class = "col-12 col-lg-8", .prosp_plegable(ns, "resumen", "Resumen por dimensión",
-          contexto(tagList(.prosp_nota_resumen(id), .ayudas_crm(.prosp_metodologia_resumen(id)))),
+        div(class = "col-12 col-lg-8", .plegable_crm(
+          ns("resumen"), "Resumen por dimensión", abierto = TRUE,
+          div(class = "d-flex flex-wrap align-items-center mb-2", tags$small(class = "text-muted",
+              .prosp_nota_resumen(id)), .ayudas_crm(.prosp_metodologia_resumen(id))),
           do.call(racafeForms::racafeTabs, c(lapply(names(pestanas), function(nombre) {
             tabPanel(nombre, div(class = "pt-2", .prosp_tabla_ui(ns(paste0("resumen_", pestanas[[nombre]])))))
           }), list(id = ns("dimension"), engine = "bs4dash")))))),
-      .prosp_plegable(ns, "listado", paste("Detalle de", tolower(titulo)), abierto = FALSE,
-        contexto(paste("Haga clic en", if (id %in% c("clientes", "clientes_recuperar")) "el código" else "la empresa",
-                       "para ver su historial o use su menú de acciones."),
-                 if ("sin_gestion" %in% names(cajas)) {
-                   div(style = "width:180px;", .prosp_selector(ns, "dias", "Días sin gestión", stats::setNames(
-                     c("0", .prosp_alertas), c("Todos", paste(.prosp_alertas, "o más"))), empty = FALSE))
-                 }),
-        .prosp_tabla_ui(ns("detalle"))))
+      .plegable_crm(ns("listado"), paste("Detalle de", tolower(titulo)), .prosp_tabla_ui(ns("detalle"),
+        texto = paste("Haga clic en", if (id %in% c("clientes", "clientes_recuperar")) "el código" else "la empresa",
+                      "para ver su historial o use su menú de acciones."),
+        control = if ("sin_gestion" %in% names(cajas)) {
+          .prosp_selector(ns, "dias", NULL, stats::setNames(c("0", .prosp_alertas),
+            c("Días sin gestión: todos", paste("Sin gestión:", .prosp_alertas, "días o más"))), empty = FALSE)
+        })))
 }
 
 # Servidor de una etapa.
@@ -603,15 +624,18 @@ ProspeccionEtapa <- function(id, prosp, acciones) {
     formato <- function(tipo) list(cell = function(valor) .presupuesto_formato(valor, tipo))
     fecha <- list(cell = function(valor) if (is.na(valor)) "—" else .formato_fecha_crm(valor))
     columnas <- if (cliente) {
-      c("Acciones", "PerCod", "empresa", if (id == "clientes") "tipo", "pais", "origen", "primer", "ultimo", "pedidos",
+      c("Acciones", "PerCod", "empresa", if (id == "clientes") "tipo", "pais", "iso2", "region", "comprador", "foco",
+        "origen", "primer", "ultimo", "pedidos",
         "sacos_anio", "ciclo", "ventana", if (id == "clientes_recuperar") "dias", "Responsable")
     } else {
-      c("Acciones", "empresa", "pais", "comprador", "origen", if (descartado) c("previa", "motivo"), "sacos",
+      c("Acciones", "empresa", "pais", "iso2", "region", "comprador", "foco", "origen",
+        if (descartado) c("previa", "motivo"), "sacos",
         if (!descartado) "margen", "ingreso", if (!descartado) "dias", "Responsable")
     }
     tabla <- .tabla_completa("detalle", detalle, id_col = "empresa_id", modo_seleccion = "fila", nombre_archivo = id,
       columnas = columnas,
-      col_labels = c(PerCod = "Código", empresa = "Empresa", tipo = "Tipo", pais = "País",
+      col_labels = c(PerCod = "Código", empresa = "Empresa", tipo = "Tipo", pais = "País", iso2 = "ISO",
+                     region = "Región", foco = "Foco",
                      comprador = "Tipo de comprador", origen = "Origen", previa = "Etapa previa", motivo = "Motivo",
                      sacos = "Sacos al año", margen = "Margen (US¢/lb)",
                      ingreso = if (descartado) "Fecha del descarte" else "En la etapa desde",

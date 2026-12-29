@@ -65,7 +65,7 @@ for (.archivo in c("config/vistas.R", "compartido/componentes.R", "datos/publica
                    "modules/prospeccion/01_simulacion.R", "modules/prospeccion/02_acciones.R",
                    "modules/prospeccion/03_vistas.R", "modules/prospeccion/04_etapas.R",
                    "modules/prospeccion/05_edicion.R", "modules/prospeccion/06_conversion.R",
-                   "modules/analitica/rfm.R",
+                   "modules/prospeccion/07_relacionamiento.R", "modules/analitica/rfm.R",
                    "modules/indicadores_mercado/constantes.R",
                    "modules/indicadores_mercado/datos.R", "modules/indicadores_mercado/modulos.R",
                    "modules/encabezado/00_header.R", "modules/encabezado/01_tabla_indicadores.R",

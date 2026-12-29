@@ -88,10 +88,17 @@
       data.frame(evento_id = ch, empresa_id = ch, fecha = instante, tipo = ch, desde = ch, hacia = ch, motivo = ch,
                  detalle = ch, usuario = ch),
       list(ref("empresas", "empresa_id")), requeridos = c("empresa_id", "fecha", "tipo", "usuario")),
+    # Las redes de una persona se guardan separadas por «|».
     empresa_personas = contrato("persona_id",
       data.frame(persona_id = ch, empresa_id = ch, nombre = ch, cargo = ch, telefono = ch, correo = ch, red = ch),
       list(ref("empresas", "empresa_id")), requeridos = c("empresa_id", "nombre")),
-    # Las respuestas múltiples se guardan separadas por «|».
+    # La región solo se guarda cuando se corrige a mano: si está vacía, sale del país.
+    empresa_segmento = contrato("empresa_id", data.frame(empresa_id = ch, foco = ch, region = ch),
+                                list(ref("empresas", "empresa_id")), requeridos = character()),
+    # Un recordatorio es una tarea: aquí solo quedan su entidad, su canal y su hora.
+    empresa_recordatorios = contrato("tarea_id", data.frame(tarea_id = ch, empresa_id = ch, canal = ch, hora = ch),
+      list(ref("tareas", "tarea_id"), ref("empresas", "empresa_id")), requeridos = c("empresa_id", "canal", "hora")),
+    # Sin uso hasta que se defina el perfil de los clientes de diferenciados: se conserva para leer lo publicado.
     empresa_potencial = contrato("empresa_id",
       data.frame(empresa_id = ch, tostador = ch, alianza = ch, alianza_detalle = ch, maquila = ch, maquila_detalle = ch,
                  anios = numeric(), tipo_compra = ch, frecuencia = ch, calidades = ch, certificaciones = ch,

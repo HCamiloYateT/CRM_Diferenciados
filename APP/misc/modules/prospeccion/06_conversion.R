@@ -126,11 +126,7 @@
   x[order(x$Grupo == "TOTAL", -x$Total, x$Grupo), , drop = FALSE]
 }
 
-# Código ISO de tres letras de cada país según el catálogo del sistema central; NA si no está homologado.
-.conversion_iso3 <- function(paises, catalogo) {
-  i <- match(toupper(paises), toupper(catalogo$PaiNom))
-  substr(.conversion_iso, 3L, 5L)[match(c(catalogo$iso2, NA)[i], substr(.conversion_iso, 1L, 2L))]
-}
+.conversion_iso3 <- function(iso2) substr(.conversion_iso, 3L, 5L)[match(iso2, substr(.conversion_iso, 1L, 2L))]
 
 # Gráficas ----
 
@@ -159,11 +155,17 @@
                             xaxis = list(visible = FALSE), yaxis = list(visible = FALSE)))
 }
 
+# `x` trae una fila por país con sus entidades y sus tasas de conversión.
 .conversion_mapa <- function(x) {
+  tasa <- function(valor) ifelse(is.finite(valor), vapply(valor, .presupuesto_formato, character(1), "percent"),
+                                 "sin registros")
+  detalle <- paste0(htmltools::htmlEscape(x$Grupo), " (", x$iso2, ")<br><b>Entidades</b> ", x$Total,
+                    "<br><b>Contacto → lead</b> ", tasa(x$TasaContacto), "<br><b>Lead → cliente</b> ",
+                    tasa(x$TasaLead), "<br><b>Contacto → cliente</b> ", tasa(x$Tasa))
   p <- plotly::plot_ly(type = "choropleth", locations = as.list(x$iso3), z = as.list(x$Total),
-    text = as.list(htmltools::htmlEscape(x$Grupo)), colorscale = list(c(0, "#F6C9C5"), c(1, "#DA291C")), zmin = 0,
+    text = as.list(detalle), colorscale = list(c(0, "#F6C9C5"), c(1, "#DA291C")), zmin = 0,
     zmax = max(x$Total), showscale = FALSE, marker = list(line = list(color = "#FFFFFF", width = 0.5)), height = 380,
-    hovertemplate = .plotly_hover_crm("%{text}", "Entidades", "%{z}"))
+    hovertemplate = "%{text}<extra></extra>")
   .presupuesto_plot(p, list(hovermode = "closest", margin = list(l = 0, r = 0, t = 0, b = 0),
     xaxis = list(visible = FALSE), yaxis = list(visible = FALSE),
     geo = list(projection = list(type = "natural earth"), showframe = FALSE, showcoastlines = FALSE, showland = TRUE,
@@ -200,7 +202,6 @@ ConversionUI <- function(id) {
                                      if (clave == "mejor_origen") "Comparar los orígenes"))
     }))
   }
-  dimensiones <- .prosp_dimensiones[c("Responsable", "Origen", "País", "Tipo de comprador")]
   div(class = "crm-vista", .prosp_encabezado(ns, "Conversión"),
       fluidRow(
         column(7, .titulo_seccion("Embudo de conversión",
@@ -211,25 +212,33 @@ ConversionUI <- function(id) {
       .titulo_seccion("Conversión histórica", metodologia = .conversion_metodologia,
                       glosario = .prosp_glosario),
       cajas("tasas", "col-12 col-sm-6 col-lg-3"),
-      do.call(racafeForms::racafeTabs, c(lapply(names(dimensiones), function(nombre) {
-        tabPanel(nombre, div(class = "pt-2", .prosp_tabla_ui(ns(paste0("tabla_", dimensiones[[nombre]])))))
+      do.call(racafeForms::racafeTabs, c(lapply(names(.prosp_dimensiones), function(nombre) {
+        tabPanel(nombre, div(class = "pt-2", .prosp_tabla_ui(ns(paste0("tabla_", .prosp_dimensiones[[nombre]])))))
       }), list(id = ns("dimension"), engine = "bs4dash"))),
       .titulo_seccion("Velocidad del ciclo"), cajas("velocidad", "col-12 col-md-4"),
-      .titulo_seccion("Pérdida y calidad", descripcion = paste("Descartados por etapa, origen y motivo. Pase el cursor",
-                                                              "para ver el detalle o haga clic para ampliar.")),
+      .titulo_seccion("Pérdida y calidad", descripcion = "Descartados por etapa, origen y motivo.", lectura = list(
+        .concepto("Qué muestra", "Dónde se pierden los registros y por qué. Cada recuadro reúne descartados."),
+        .concepto("Tamaño", "Entre más grande el recuadro, más descartados tiene. El número es la cantidad."),
+        .concepto("Niveles", "De afuera hacia adentro: etapa en la que estaban, origen del contacto y motivo."),
+        .concepto("Color", "Un color por etapa; más claro en el origen y en el motivo."),
+        .concepto("Cómo usarla", "Haga clic en un recuadro para ampliarlo y en el título superior para volver."),
+        .concepto("Cuidado", "Son cantidades, no tasas: un origen con muchos contactos puede tener más descartados",
+                  "sin ser peor. Compárelo con las tasas de arriba."))),
       cajas("perdida", "col-12 col-sm-6 col-lg-3"), .prosp_grafica_ui(ns("descartes"), 380),
       .titulo_seccion("Actividad reciente"), cajas("recientes", "col-12 col-md-4"),
       .titulo_seccion("Resultado por mes de registro", descripcion = paste("Últimos 12 meses. Los más recientes han",
                                                                          "tenido menos tiempo para avanzar.")),
       .prosp_grafica_ui(ns("meses")),
       .titulo_seccion("Ubicación por país", descripcion = paste("Todas las entidades. En el mapa, un rojo más intenso",
-                                                              "indica más entidades.")),
+                                                              "indica más entidades; pase el cursor para ver sus",
+                                                              "tasas de conversión.")),
+      uiOutput(ns("sin_iso")),
       fluidRow(column(12, class = "col-lg-6", .prosp_tabla_ui(ns("paises"))),
                column(12, class = "col-lg-6", .prosp_grafica_ui(ns("mapa"), 380), uiOutput(ns("nota_mapa")))))
 }
 
 # Servidor de conversión: las tasas usan los registros de prospección; el estado y los países, todas las entidades.
-Conversion <- function(id, prosp) {
+Conversion <- function(id, prosp, acciones) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     .prosp_fuente_server(input, output, session, prosp)
@@ -295,8 +304,29 @@ Conversion <- function(id, prosp) {
     })
     ubicados <- reactive({
       x <- paises()[paises()$Grupo != "TOTAL", , drop = FALSE]
-      x$iso3 <- .conversion_iso3(x$Grupo, prosp$fuente()$operacional$paises_syscafe)
+      x$iso2 <- prosp$base()$iso2[match(x$Grupo, prosp$base()$pais)]
+      x$iso3 <- .conversion_iso3(x$iso2)
+      tasas <- c("TasaContacto", "TasaLead", "Tasa")
+      medidas <- .prosp_agrupar(recorrido(), recorrido()$pais, .conversion_medir)
+      x[tasas] <- medidas[match(x$Grupo, medidas$Grupo), tasas]
       x
+    })
+    # Registros sin código ISO: se corrigen desde aquí, porque sin él no tienen región ni salen en el mapa.
+    sin_iso <- reactive(prosp$base()[is.na(prosp$base()$iso2), , drop = FALSE])
+    output$sin_iso <- renderUI({
+      n <- nrow(sin_iso())
+      if (!n) return(NULL)
+      tagList(.nota(paste(n, if (n == 1L) "entidad no tiene" else "entidades no tienen",
+                          "un país con código ISO. Haga clic en cada una y elija su país en Segmentación."), "warning"),
+              .plegable_crm(ns("lista_sin_iso"), "Entidades sin código ISO", .prosp_tabla_ui(ns("tabla_sin_iso"))))
+    })
+    tabla_sin_iso <- .tabla_completa("tabla_sin_iso", sin_iso, id_col = "empresa_id", modo_seleccion = "fila",
+      nombre_archivo = "sin_iso", columnas = c("empresa", "PerCod", "pais", "Responsable"),
+      col_labels = c(empresa = "Empresa", PerCod = "Código", pais = "País registrado", Responsable = "Responsable"))
+    observeEvent(tabla_sin_iso$seleccion(), {
+      codigo <- tabla_sin_iso$seleccion()$fila$empresa_id
+      tabla_sin_iso$limpiar()
+      acciones$abrir("editar", codigo)
     })
     output$mapa <- plotly::renderPlotly({
       x <- ubicados()
@@ -307,7 +337,7 @@ Conversion <- function(id, prosp) {
     output$nota_mapa <- renderUI({
       x <- ubicados()
       tags$small(class = "text-muted", sum(x$Total[!is.na(x$iso3)]), "de", sum(x$Total),
-                 "entidades aparecen en el mapa; las demás no tienen país o su país no tiene código ISO.")
+                 "entidades aparecen en el mapa.")
     })
   })
 }

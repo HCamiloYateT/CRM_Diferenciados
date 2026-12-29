@@ -54,10 +54,20 @@
 # Encabezado de sección: título, ayudas, control opcional a la derecha y una línea de contexto.
 .titulo_seccion <- function(texto, control = NULL, descripcion = NULL, ...) {
   div(class = "border-bottom mt-3 mb-2 pb-1",
-      div(class = "d-flex flex-wrap align-items-center justify-content-between",
+      # La altura mínima es la de los iconos de ayuda: así quedan alineadas dos secciones vecinas, con y sin ellos.
+      div(class = "d-flex flex-wrap align-items-center justify-content-between", style = "min-height:30px;",
           div(class = "d-flex flex-wrap align-items-center", tags$h2(class = "h5 mb-0", texto), .ayudas_crm(...)),
           control),
       if (!is.null(descripcion)) tags$small(class = "text-muted", descripcion))
+}
+
+# Sección plegable de toda la app: un título con su flecha, sin recuadro.
+.plegable_crm <- function(id, titulo, ..., abierto = FALSE) {
+  if (.disponible_api("racafeShiny", "racafeCollapsible")) {
+    return(racafeShiny::racafeCollapsible(id, titulo, open = abierto, ..., color = "#6C757D",
+                                          header = tags$h2(class = "h5 mb-0", titulo)))
+  }
+  tags$details(id = id, open = if (abierto) NA, tags$summary(titulo), ...)
 }
 
 # Tabla con todas las filas a la vista: se desplaza por dentro, con el encabezado fijo, y no pasa de 500 px con sus
@@ -160,7 +170,8 @@
   Ultimo = "Último", RetencionPct = "Retención (%)", Items = "Elementos", ItemsInicial = "Elementos iniciales",
   ItemsFinal = "Elementos finales", evidencia = "Cestas con ambos", q_valor = "Valor q",
   nombre = "Nombre", correo = "Correo",
-  telefono = "Teléfono", red = "Red social o enlace", preferencia_calidad = "Preferencia de calidad", unidad = "Unidad",
+  telefono = "Teléfono", red = "Redes sociales o enlaces",
+  preferencia_calidad = "Preferencia de calidad", unidad = "Unidad",
   condiciones = "Condiciones", fecha = "Fecha", calidad = "Calidad", resultado = "Resultado",
   actualizada = "Actualizada", seguimiento = "Seguimiento", iso2 = "País (ISO)", pedidos = "Pedidos",
   clientes = "Clientes", creada = "Fecha de registro", Limite = "Fecha límite",
@@ -284,9 +295,14 @@
 }
 
 # Sugiere marcas o nombres comerciales ya vendidos y admite uno nuevo.
-.selector_comercial <- function(id, etiqueta, opciones = NULL, seleccion = NULL, multiple = FALSE) {
+.selector_comercial <- function(id, etiqueta, opciones = NULL, seleccion = NULL, multiple = FALSE, crear = TRUE,
+                                ayuda = if (crear) "Elija o escriba" else "Elija una opción") {
+  # Al salir del campo también se agrega lo escrito sin pulsar Enter.
   campo <- shiny::selectizeInput(id, etiqueta, opciones, selected = seleccion, multiple = multiple,
-                                 options = list(create = TRUE, placeholder = "Elija o escriba"))
+                                 options = list(create = crear, createOnBlur = crear && multiple, placeholder = ayuda,
+    render = I("{option_create: function(d, escape) {
+      return '<div class=\"create\">Agregar <strong>' + escape(d.input) + '</strong></div>';
+    }}")))
   shiny::tagAppendAttributes(campo, class = "rf-field crm-pedido-selector")
 }
 
