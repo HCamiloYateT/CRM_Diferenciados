@@ -23,13 +23,9 @@
     cohortes = .vista("Clientes nuevos por período", "primer_pedido_cliente",
       "Cada cliente cuenta en el período de su primer pedido observado. La cobertura histórica limita la cohorte.")
   ),
-  # Vistas por construir: la nota describe el alcance propuesto.
+  # En las vistas por construir, la nota describe el alcance propuesto.
   "Analítica comercial" = list(
-    analitica_rfm = .vista("Segmentación RFM", "margenes", c(
-      "Pregunta" = "¿Qué clientes conviene retener, desarrollar o recuperar?",
-      "Alcance propuesto" = paste("Puntajes de recencia, frecuencia y margen, tamaño y valor de cada segmento, y",
-                                  "clientes que cambiaron de segmento entre dos cortes."),
-      "Datos" = "Disponibles. Consulta por cliente ya calcula el segmento de cada cliente.")),
+    analitica_rfm = .vista("Segmentación RFM", "margenes"),
     analitica_canasta = .vista("Canasta de productos", "lineas_pedido", c(
       "Pregunta" = "¿Qué productos compran juntos y qué se le puede ofrecer a cada cliente?",
       "Alcance propuesto" = paste("Market basket con soporte, confianza y lift, por pedido y por cliente, y productos",

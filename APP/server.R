@@ -112,6 +112,9 @@ server <- function(input, output, session) {
   for (id in names(.prosp_vistas)) ProspeccionEtapa(id, prospeccion, acciones_prospeccion)
   Conversion("conversiones", prospeccion)
 
+  ### Analítica comercial ----
+  Rfm("analitica_rfm", publicaciones, operativo, consultar_cliente)
+
   ### Cohortes y administración ----
   .AsesoresServer("catalogos", publicaciones, .raiz_crm, refrescar_gestion)
   CohortesServer("cohortes", publicaciones, operativo, filtros)
