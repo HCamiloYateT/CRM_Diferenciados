@@ -45,7 +45,7 @@ ProspeccionKanbanUI <- function(id) {
                         empty_label = "Todos"),
         .prosp_selector(ns, "origen", "Origen", c(.prosp_origenes, .prosp_carga$origen), multiple = TRUE,
                         empty_label = "Todos"))),
-      .titulo_seccion("Etapas", metodologia = .prosp_metodologia,
+      .titulo_seccion("Etapas", metodologia = .prosp_metodologia, glosario = .prosp_glosario,
                       descripcion = "Arrastre una tarjeta o use su menú para cambiarla de etapa."),
       tablero)
 }
@@ -66,10 +66,7 @@ ProspeccionKanbanUI <- function(id) {
             dato("Margen", paste(numero("margen", "unit"), "US¢/lb")),
             dato("En etapa", .formato_fecha_crm(fila$ingreso)))
   }
-  acciones <- .prosp_disponibles(fila, simulado)
-  menu <- racafeModulos::MenuAccionesUI(fila$empresa_id,
-    stats::setNames(vapply(.prosp_acciones[acciones], `[[`, character(1), "titulo"), acciones), ns = ns,
-    config = lapply(.prosp_acciones, function(x) list(icono = x$icono, color = "#495057")))
+  menu <- .prosp_menu(fila$empresa_id, .prosp_disponibles(fila, simulado), ns)
   tarjeta <- racafeModulos::TarjetaKanbanUI(fila$empresa,
     responsables = tagList(racafeForms::racafeStatusBadge(fila$Responsable, size = "xs"),
                            if (fila$etapa == "CLIENTE_NUEVO") racafeForms::racafeStatusBadge("Nuevo", "info", "xs")),

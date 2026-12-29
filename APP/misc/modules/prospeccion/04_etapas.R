@@ -116,9 +116,8 @@
       list(cell = celda(tipo), style = if (is.null(estilo)) total else estilo(d, columna))
     }), columnas))
   })
-  racafeModulos::TablaVancouverServer(id, datos, columnas = reactive(names(etiquetas())), id_col = "Grupo",
-    col_labels = etiquetas, col_specs = especificar, page_size = 12, nombre_archivo = id,
-    descargable = requireNamespace("writexl", quietly = TRUE), ...)
+  .tabla_completa(id, datos, columnas = reactive(names(etiquetas())), id_col = "Grupo", col_labels = etiquetas,
+                  col_specs = especificar, nombre_archivo = id, ...)
 }
 
 # Intensidad de cada celda frente al mes con más conversiones de su fila; gris si el mes aún no llega.
@@ -132,6 +131,10 @@
     color <- grDevices::colorRamp(c("#FDF1F0", "#F0A9A3"))(valor / maximo)
     list(background = grDevices::rgb(color, maxColorValue = 255), color = "#212529")
   }
+}
+
+.prosp_plegable <- function(ns, id, titulo, ..., abierto = TRUE) {
+  racafeShiny::racafeCollapsible(ns(id), titulo, open = abierto, ..., color = "#6C757D", class = "crm-seccion")
 }
 
 .prosp_caja <- function(ns, id, titulo, icono, nota, abrir = NULL) {
@@ -179,18 +182,28 @@ AnalisisConversionUI <- function(id, desde, hacia) {
                             paste0("No han llegado a ", fin, "; incluye a los descartados.")))),
     fluidRow(
       column(6, .titulo_seccion("Tiempo hasta la conversión"), .prosp_grafica_ui(ns("rangos"))),
-      column(6, .titulo_seccion("Distribución del tiempo de conversión", metodologia = c(
-        "La curva es más alta donde se concentran más conversiones.",
-        paste("IC 95%: rango, en días, en el que probablemente está el promedio real. Con pocas",
-              "conversiones es más ancho y es solo una guía."),
-        "Mediana: la mitad de las conversiones tardó menos. Si se aleja del promedio, hay casos muy largos o cortos.")),
+      column(6, .titulo_seccion("Distribución del tiempo de conversión", metodologia = list(
+        .concepto("Curva", "Densidad estimada con núcleo gaussiano sobre los días de cada conversión. Con menos de",
+                  "tres duraciones distintas se muestran barras."),
+        .concepto("Promedio", "Σ días ÷ número de conversiones."),
+        .concepto("IC 95%", "Promedio ± t × desviación estándar ÷ √conversiones, con t de Student al 97,5 %."),
+        .concepto("Mediana", "Valor central de los días, ordenados de menor a mayor.")),
+        lectura = list(
+          .concepto("Altura", "La curva es más alta donde se concentran más conversiones."),
+          .concepto("IC 95%", "Rango en el que probablemente está el promedio real. Con pocas conversiones",
+                    "es más ancho."),
+          .concepto("Mediana", "Si se aleja del promedio, hay casos muy largos o muy cortos."))),
         .prosp_grafica_ui(ns("tiempos")))),
-    .titulo_seccion(paste("Conversión", .prosp_paso_texto(desde, hacia)), metodologia = c(
-      "Muestra qué porcentaje ya avanzó a medida que pasa el tiempo. Una curva que sube antes avanza más rápido.",
-      "Por ejemplo, 40% a los 30 días es el avance estimado del grupo, no el de cada empresa.",
-      "Quienes no han avanzado, incluidos los descartados, cuentan hasta hoy: no se dan por perdidos.",
-      paste("Por eso termina por encima de la tasa simple, y con pocos registros un solo avance puede llevarla a 100%.",
-            "Sirve para comparar, no para prometer fechas."))),
+    .titulo_seccion(paste("Conversión", .prosp_paso_texto(desde, hacia)), metodologia = list(
+      .concepto("Conversión acumulada", "Método de Kaplan-Meier: 1 − producto, día a día, de (1 − conversiones del día",
+                "÷ registros que seguían sin convertir)."),
+      .concepto("Tiempo", "Días entre la entrada a la primera etapa y la llegada a la segunda o a una posterior."),
+      .concepto("Sin convertir", "Cuentan hasta hoy, incluidos los descartados. No se dan por perdidos.")),
+      lectura = list(
+        .concepto("Pendiente", "Una curva que sube antes avanza más rápido."),
+        .concepto("Altura", "40 % a los 30 días es el avance estimado del grupo, no el de cada empresa."),
+        .concepto("Final de la curva", "Queda por encima de la tasa simple. Con pocos registros, un solo avance puede",
+                  "llevarla a 100 %. Sirve para comparar, no para prometer fechas."))),
     fluidRow(
       column(4, .prosp_selector(ns, "desglose", "Desglosar por",
                                 c("Solo total" = "total", .prosp_dimensiones, "Mes de entrada" = "cohorte"),
@@ -418,48 +431,70 @@ AnalisisConversion <- function(id, paso, desde, hacia) {
                     LEAD = "Lead", A_RECUPERAR = "Por recuperar", Potencial = "Sacos al año"))
 }
 
+# Qué registros incluye el resumen de cada vista.
 .prosp_nota_resumen <- function(vista) {
-  historia <- "Incluye a todos los que llegaron a la etapa o a una posterior, sin importar su etapa actual."
-  switch(vista,
-         prospectos = , leads = c(historia, paste("Días desde contacto y gestiones antes y después del cambio:",
-                                                  "promedios de quienes avanzaron.")),
-         clientes = c(paste0("«Clientes hoy» incluye a los de origen «", .prosp_carga$origen, "», que no cuentan en ",
-                             "la conversión porque ya compraban antes del registro."),
-                      "Convertidos también cuenta a quienes compraron y hoy están por recuperar o descartados.",
-                      "Días hasta el primer pedido y gestiones antes y después de él: promedios de los convertidos."),
-         contactos = paste("Incluye solo a los que están hoy en la etapa. Días es un promedio y sacos, el",
-                           "potencial estimado."),
-         clientes_recuperar = "Incluye solo a los que están hoy en la etapa. Días es un promedio.",
-         descartados = paste("Incluye solo a los que hoy están descartados, según la etapa en que estaban. Sacos es el",
-                             "potencial estimado."))
+  hoy <- "Solo los que están hoy en la etapa."
+  switch(vista, contactos = paste(hoy, "Días es un promedio y sacos, el potencial estimado."),
+         prospectos = , leads = "Todos los que llegaron a la etapa o a una posterior, sin importar su etapa actual.",
+         clientes = "«Clientes hoy» incluye la carga inicial; lo demás, solo a los registrados en prospección.",
+         clientes_recuperar = paste(hoy, "Días es un promedio."),
+         descartados = paste(hoy, "Se cuentan según la etapa en que estaban; sacos es el potencial estimado."))
 }
 
-# Interfaz de una etapa: indicadores, resumen por dimensión y detalle.
+# Cálculo de las columnas de conversión; las demás vistas solo cuentan y no lo necesitan.
+.prosp_metodologia_resumen <- function(vista) {
+  if (!vista %in% c("prospectos", "leads", "clientes")) return(NULL)
+  fin <- switch(vista, prospectos = "prospecto", leads = "lead", clientes = "cliente")
+  comunes <- list(
+    .concepto("Gestiones previas", paste0("Promedio, por registro convertido, de las gestiones entre contacto y ", fin,
+                                          ".")),
+    .concepto("Gestiones después", paste0("Promedio, por registro convertido, de las gestiones desde que llegó a ", fin,
+                                          ".")))
+  if (vista == "clientes") {
+    return(c(list(
+      .concepto("Convertidos", "Registrados en prospección que hicieron su primer pedido, aunque hoy estén por",
+                "recuperar o descartados."),
+      .concepto("Contacto → cliente", "Convertidos ÷ registros que pasaron por Contacto."),
+      .concepto("Días", "Promedio entre la entrada a Contacto y el primer pedido."),
+      .concepto("Lead → cliente", "Leads con primer pedido ÷ registros que pasaron por Lead."),
+      .concepto("Días desde lead", "Promedio entre la entrada a Lead y el primer pedido.")), comunes))
+  }
+  c(list(.concepto("Conversión", paste0("Registros que llegaron a ", fin, " o a una etapa posterior ÷ contactos.")),
+         .concepto("% del total", "Convertidos de la fila ÷ total de convertidos."),
+         .concepto("Días", paste0("Promedio entre la entrada a Contacto y la llegada a ", fin, "."))), comunes)
+}
+
+# Interfaz de una etapa, con la forma de CRM Nacional: indicadores y resumen en una fila y el detalle plegado.
 ProspeccionEtapaUI <- function(id) {
   ns <- NS(id)
   titulo <- .vistas[[id]]$titulo
   cajas <- .prosp_cajas(id)
   pestanas <- .prosp_pestanas(id)
+  contexto <- function(texto, ...) {
+    div(class = "d-flex flex-wrap align-items-center justify-content-between mb-2",
+        tags$small(class = "text-muted", texto), ...)
+  }
   div(class = "crm-vista", .prosp_encabezado(ns, titulo, nuevo = id == "contactos"),
-      .titulo_seccion("Indicadores"),
-      fluidRow(lapply(names(cajas), function(clave) {
-        caja <- cajas[[clave]]
-        div(class = paste0("col-12 col-md-", 12L / length(cajas)),
+      fluidRow(
+        div(class = "col-12 col-lg-4", .prosp_plegable(ns, "indicadores", paste("Indicadores de", tolower(titulo)),
+          lapply(names(cajas), function(clave) {
+            caja <- cajas[[clave]]
             .prosp_caja(ns, paste0("caja_", clave), caja$titulo, caja$icono, caja$nota,
-                        if (!is.null(caja$paso)) paste("Analizar", tolower(caja$titulo))))
-      })),
-      .titulo_seccion("Resumen por dimensión", metodologia = .prosp_nota_resumen(id)),
-      do.call(racafeForms::racafeTabs, c(lapply(names(pestanas), function(nombre) {
-        tabPanel(nombre, div(class = "pt-2", .prosp_tabla_ui(ns(paste0("resumen_", pestanas[[nombre]])))))
-      }), list(id = ns("dimension"), engine = "bs4dash"))),
-      .titulo_seccion(paste("Detalle de", tolower(titulo)),
-        if ("sin_gestion" %in% names(cajas)) {
-          div(style = "width:180px;", .prosp_selector(ns, "dias", "Días sin gestión", stats::setNames(
-            c("0", .prosp_alertas), c("Todos", paste(.prosp_alertas, "o más"))), empty = FALSE))
-        },
-        paste("Haga clic en", if (id %in% c("clientes", "clientes_recuperar")) "el código" else "la empresa",
-              "para ver su historial y sus acciones.")),
-      .prosp_tabla_ui(ns("detalle")))
+                        if (!is.null(caja$paso)) paste("Analizar", tolower(caja$titulo)))
+          }))),
+        div(class = "col-12 col-lg-8", .prosp_plegable(ns, "resumen", "Resumen por dimensión",
+          contexto(tagList(.prosp_nota_resumen(id), .ayudas_crm(.prosp_metodologia_resumen(id)))),
+          do.call(racafeForms::racafeTabs, c(lapply(names(pestanas), function(nombre) {
+            tabPanel(nombre, div(class = "pt-2", .prosp_tabla_ui(ns(paste0("resumen_", pestanas[[nombre]])))))
+          }), list(id = ns("dimension"), engine = "bs4dash")))))),
+      .prosp_plegable(ns, "listado", paste("Detalle de", tolower(titulo)), abierto = FALSE,
+        contexto(paste("Haga clic en", if (id %in% c("clientes", "clientes_recuperar")) "el código" else "la empresa",
+                       "para ver su historial o use su menú de acciones."),
+                 if ("sin_gestion" %in% names(cajas)) {
+                   div(style = "width:180px;", .prosp_selector(ns, "dias", "Días sin gestión", stats::setNames(
+                     c("0", .prosp_alertas), c("Todos", paste(.prosp_alertas, "o más"))), empty = FALSE))
+                 }),
+        .prosp_tabla_ui(ns("detalle"))))
 }
 
 # Servidor de una etapa.
@@ -559,19 +594,23 @@ ProspeccionEtapa <- function(id, prosp, acciones) {
     detalle <- reactive({
       d <- actuales()
       d$previa <- unname(.etapas_crm[d$previa])
-      if (is.null(input$dias)) d else d[d$dias >= as.numeric(input$dias), , drop = FALSE]
+      if (!is.null(input$dias)) d <- d[d$dias >= as.numeric(input$dias), , drop = FALSE]
+      # Vacía para que la búsqueda no encuentre texto del menú, que se pinta aparte.
+      d$Acciones <- rep("", nrow(d))
+      d
     })
+    menus <- reactive(.prosp_menus(actuales(), prosp$simulado(), ns))
     formato <- function(tipo) list(cell = function(valor) .presupuesto_formato(valor, tipo))
     fecha <- list(cell = function(valor) if (is.na(valor)) "—" else .formato_fecha_crm(valor))
     columnas <- if (cliente) {
-      c("PerCod", "empresa", if (id == "clientes") "tipo", "pais", "origen", "primer", "ultimo", "pedidos",
+      c("Acciones", "PerCod", "empresa", if (id == "clientes") "tipo", "pais", "origen", "primer", "ultimo", "pedidos",
         "sacos_anio", "ciclo", "ventana", if (id == "clientes_recuperar") "dias", "Responsable")
     } else {
-      c("empresa", "pais", "comprador", "origen", if (descartado) c("previa", "motivo"), "sacos",
+      c("Acciones", "empresa", "pais", "comprador", "origen", if (descartado) c("previa", "motivo"), "sacos",
         if (!descartado) "margen", "ingreso", if (!descartado) "dias", "Responsable")
     }
-    tabla <- racafeModulos::TablaVancouverServer("detalle", detalle, id_col = "empresa_id", modo_seleccion = "fila",
-      descargable = requireNamespace("writexl", quietly = TRUE), nombre_archivo = id, columnas = columnas,
+    tabla <- .tabla_completa("detalle", detalle, id_col = "empresa_id", modo_seleccion = "fila", nombre_archivo = id,
+      columnas = columnas,
       col_labels = c(PerCod = "Código", empresa = "Empresa", tipo = "Tipo", pais = "País",
                      comprador = "Tipo de comprador", origen = "Origen", previa = "Etapa previa", motivo = "Motivo",
                      sacos = "Sacos al año", margen = "Margen (US¢/lb)",
@@ -582,16 +621,22 @@ ProspeccionEtapa <- function(id, prosp, acciones) {
       col_specs = list(sacos = formato("entero"), margen = formato("unit"), ingreso = fecha, primer = fecha,
                        ultimo = fecha, pedidos = formato("entero"), sacos_anio = formato("entero"),
                        ciclo = formato("entero"), ventana = formato("entero"),
-                       dias = c(formato("entero"), list(style = function(valor) {
-                         if (valor >= .prosp_alertas[2L]) {
-                           list(color = .presupuesto_semaforo[["bajo"]], fontWeight = "bold")
-                         }
-                       }))))
+                       # El color va en la celda: el estilo por fila de gt es lento con todas las filas a la vista.
+                       dias = list(cell = function(valor) {
+                         if (valor < .prosp_alertas[2L]) return(.presupuesto_formato(valor, "entero"))
+                         HTML(sprintf("<b style='color:%s'>%s</b>", .presupuesto_semaforo[["bajo"]],
+                                      .presupuesto_formato(valor, "entero")))
+                       }),
+                       Acciones = list(align = "center", cell = function(valor, i) {
+                         HTML(menus()[match(detalle()$empresa_id[i], actuales()$empresa_id)])
+                       })))
     observeEvent(tabla$seleccion(), {
       codigo <- tabla$seleccion()$fila$empresa_id
       tabla$limpiar()
       acciones$abrir("ver", codigo)
     })
+    observeEvent(input$AccionSeleccionada, acciones$abrir(input$AccionSeleccionada$accion,
+                                                          input$AccionSeleccionada$codigo))
     observeEvent(input$nuevo, acciones$nuevo())
   })
 }

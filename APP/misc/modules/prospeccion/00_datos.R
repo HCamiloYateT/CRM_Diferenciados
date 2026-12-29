@@ -19,23 +19,29 @@
 # Ventana de actividad, en días: ciclos de compra del cliente, con un mínimo y un máximo.
 .prosp_ventana <- list(ciclos = 2, minimo = 90, maximo = 365)
 
-.prosp_metodologia <- c(
-  "Contacto: primera interacción. Prospecto: cumple los criterios de volumen y margen. Lead: interés de ambas partes.",
-  paste("Cliente: cambia solo cuando el sistema central tiene un pedido vigente del código de cliente vinculado; no se",
-        "espera la factura."),
-  "Cliente nuevo: desde su primer pedido vigente (estado A). Con un pedido en otra fecha pasa a cliente activo.",
-  paste0("Por recuperar: días sin pedidos por encima de ", .prosp_ventana$ciclos,
-         " veces el ciclo del cliente, que es la mediana de días entre sus pedidos. La ventana va de ",
-         .prosp_ventana$minimo, " a ", .prosp_ventana$maximo, " días; con menos de tres fechas de pedido se usa ",
-         .prosp_ventana$maximo, "."),
-  paste0("Origen «", .prosp_carga$origen, "»: clientes que ya compraban al ", format(.prosp_carga$hasta, "%d/%m/%Y"),
-         ". No se sabe cuándo pasaron por las etapas anteriores, así que no cuentan en Conversión."),
-  paste("Un cliente posterior a esa fecha sin contacto previo queda con origen sin registrar hasta crear su contacto y",
-        "vincularle el código de cliente."),
-  "Un pedido posterior devuelve al cliente a activo, aunque esté descartado, y conserva su antigüedad.",
-  paste("Sin gestión: días desde el último registro o cambio de etapa. Alerta desde", .prosp_alertas[1L],
-        "días y crítica desde", .prosp_alertas[2L], "."),
-  "Los filtros del panel derecho solo limitan a los clientes; los registros sin código de cliente siempre se muestran.")
+.prosp_metodologia <- list(
+  .concepto("Días sin gestión", paste("Hoy − fecha del último registro o cambio de etapa. Alerta desde",
+                                      .prosp_alertas[1L], "días y crítica desde", paste0(.prosp_alertas[2L], "."))),
+  .concepto("Ciclo de compra", "Mediana de los días entre las fechas de pedido consecutivas del cliente.",
+            "Necesita al menos tres fechas."),
+  .concepto("Ventana de compra", paste0(.prosp_ventana$ciclos, " × ciclo de compra, entre ", .prosp_ventana$minimo,
+                                        " y ", .prosp_ventana$maximo, " días. Sin ciclo, el máximo.")),
+  .concepto("Por recuperar", "Días desde el último pedido mayores que la ventana de compra."),
+  .concepto("Filtros del panel derecho", "Solo limitan a los clientes. Los registros sin código de cliente siempre se",
+            "cuentan."))
+.prosp_glosario <- list(
+  .concepto("Contacto", "Primera interacción registrada con la empresa."),
+  .concepto("Prospecto", "Cumple los criterios de volumen y margen."),
+  .concepto("Lead", "Hay interés de ambas partes."),
+  .concepto("Cliente nuevo", "Tiene pedidos vigentes en una sola fecha."),
+  .concepto("Cliente activo", "Tiene pedidos vigentes en dos o más fechas y sigue dentro de su ventana de compra."),
+  .concepto("Por recuperar", "Cliente que superó su ventana de compra sin un pedido nuevo."),
+  .concepto("Descartado", "Se cerró a mano, con un motivo. Un pedido posterior lo devuelve a cliente."),
+  .concepto("Pedido vigente", "Pedido en estado A del sistema central. No se espera la factura."),
+  .concepto(paste0("Origen «", .prosp_carga$origen, "»"), paste0("Cliente que ya compraba al ",
+    format(.prosp_carga$hasta, "%d/%m/%Y"), ". No cuenta en Conversión: no se sabe cuándo pasó por cada etapa.")),
+  .concepto("Origen sin registrar", "Cliente posterior a esa fecha, hasta que se cree su contacto y se le vincule el",
+            "código de cliente."))
 
 # Etapas a las que se puede pasar a mano; cliente nunca aparece porque depende de los pedidos.
 .prosp_destinos <- function(etapa, previa = NA_character_) {

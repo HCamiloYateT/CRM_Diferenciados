@@ -32,23 +32,59 @@
 
 .subtitulo <- function(texto, nivel = tags$h2) nivel(class = "rf-group-title", texto)
 
-# Ayuda al pasar el cursor e icono de metodología. Requieren racafeForms 0.10.0.
+# Ayuda al pasar el cursor e iconos desplegables. Requieren racafeForms 0.10.0.
 .ayuda_crm <- function(...) if (.disponible_api("racafeForms", "racafeHint")) racafeForms::racafeHint(...)
-.metodologia_crm <- function(items) {
+.metodologia_crm <- function(items, titulo = "Metodología", icono = "lightbulb") {
+  if (is.null(items)) return(NULL)
   if (.disponible_api("racafeForms", "racafeMethodology")) {
-    return(racafeForms::racafeMethodology(.nota_pie_crm(items)))
+    return(racafeForms::racafeMethodology(.nota_pie_crm(items), title = titulo, icon = icono))
   }
-  tags$details(class = "ml-2", tags$summary("Metodología"), .nota_pie_crm(items))
+  tags$details(class = "ml-2", tags$summary(titulo), .nota_pie_crm(items))
 }
 
-# Encabezado de sección: título, metodología, control opcional a la derecha y una línea de contexto.
-.titulo_seccion <- function(texto, control = NULL, descripcion = NULL, metodologia = NULL) {
+# Elemento de una metodología o de un glosario: el concepto en negrita y su cálculo o definición.
+.concepto <- function(nombre, ...) tags$span(tags$strong(paste0(nombre, ". ")), ...)
+
+# Iconos de ayuda de una sección: cómo se calcula, qué significa cada término y cómo se lee la gráfica.
+.ayudas_crm <- function(metodologia = NULL, glosario = NULL, lectura = NULL) {
+  tagList(.metodologia_crm(metodologia), .metodologia_crm(glosario, "Glosario", "book"),
+          .metodologia_crm(lectura, "Cómo leer la gráfica", "eye"))
+}
+
+# Encabezado de sección: título, ayudas, control opcional a la derecha y una línea de contexto.
+.titulo_seccion <- function(texto, control = NULL, descripcion = NULL, ...) {
   div(class = "border-bottom mt-3 mb-2 pb-1",
       div(class = "d-flex flex-wrap align-items-center justify-content-between",
-          div(class = "d-flex flex-wrap align-items-center", tags$h2(class = "h5 mb-0", texto),
-              if (!is.null(metodologia)) .metodologia_crm(metodologia)),
+          div(class = "d-flex flex-wrap align-items-center", tags$h2(class = "h5 mb-0", texto), .ayudas_crm(...)),
           control),
       if (!is.null(descripcion)) tags$small(class = "text-muted", descripcion))
+}
+
+# Tabla con todas las filas a la vista: se desplaza por dentro, con el encabezado fijo, y no pasa de 500 px con sus
+# controles.
+.tabla_desplazable <- function(d, ...) {
+  tabla <- racafeShiny::racafeTableVancouver(d, header_color = "#495057", header_width = 1.5, decimals = NULL,
+                                             max_height = 440, ...)
+  tabla <- gt::tab_style(tabla, "position:sticky;top:0;z-index:1;background:#FFFFFF;", gt::cells_column_labels())
+  structure(tabla, class = c("crm_tabla", setdiff(class(tabla), c("rsh_vancouver_gt", "rsh_compact_gt"))))
+}
+
+# Hace únicos los id de los encabezados, como racafeShiny, pero en una pasada: allí 800 filas tardan más de 30 s.
+# shortcut: solo para encabezados de un nivel; quitar cuando racafeShiny::as.tags.rsh_compact_gt sea lineal.
+.as_tags_crm_tabla <- function(x, ...) {
+  tag <- NextMethod("as.tags")
+  tag$attribs$style <- paste0(tag$attribs$style, ";max-height:", attr(x, "rsh_max_height"), ";max-width:100%;")
+  tag$children <- lapply(tag$children, function(hijo) {
+    if (!inherits(hijo, "html")) return(hijo)
+    HTML(gsub('(<t[hd]\\b[^>]*?\\s(?:id|headers)=")', paste0("\\1", tag$attribs$id, "-"), hijo, perl = TRUE))
+  })
+  tag
+}
+registerS3method("as.tags", "crm_tabla", .as_tags_crm_tabla, envir = asNamespace("htmltools"))
+
+.tabla_completa <- function(id, datos, ...) {
+  racafeModulos::TablaVancouverServer(id, datos, ..., page_size = .Machine$integer.max, tabla_fn = .tabla_desplazable,
+                                      descargable = requireNamespace("writexl", quietly = TRUE))
 }
 
 # Interruptor sin margen inferior, para que quede centrado con el título que lo acompaña.

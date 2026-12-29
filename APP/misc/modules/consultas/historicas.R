@@ -13,15 +13,18 @@
 .historico_periodos <- c("Trimestre" = "trimestre", "Mes" = "mes", "Año" = "anio")
 .historico_colores <- c("#DA291C", "#1F77A4", "#D08A00", "#6A4FA3", "#2E9E6B")
 .historico_colores_anio <- c("#DA291C", "#48515A", "#8A949E", "#C3C9CF")
-.historico_metodologia <- c(
-  "Pedidos: vigentes (estado A) de la línea 20000 hasta el corte, con los filtros del panel derecho.",
-  "Sacos: volumen contratado en sacos de 70 kg. Es la misma base de Presupuesto y Oportunidades.",
-  paste("Fecha: la de creación del pedido o el mes de embarque pactado; sin mes pactado, el pedido no aparece en ese",
-        "calendario. El margen se ubica en la fecha de su pedido."),
-  "MNFCC y margen: solo los cierres del PyG vinculados a una línea de pedido. Margen con la fórmula de Presupuesto.",
-  "Variación: últimos 12 meses hasta el final del rango frente a los 12 anteriores, aunque queden fuera del rango.",
-  "MNFCC: no muestra variación porque los pedidos recientes aún no cierran; indica qué parte de los sacos ya cerró.",
-  "Sin clasificar: volumen sin ese dato en la línea o que no se puede repartir entre las líneas del pedido.")
+.historico_metodologia <- list(
+  .concepto("Sacos", "Volumen contratado, en sacos de 70 kg. Es la misma base de Presupuesto y Oportunidades."),
+  .concepto("MNFCC", "Suma de los cierres del PyG vinculados a una línea de pedido. No muestra variación porque los",
+            "pedidos recientes aún no cierran; indica qué parte de los sacos ya cerró."),
+  .concepto("Margen (US¢/lb)", "Fórmula de Presupuesto, con esos mismos cierres. Se ubica en la fecha de su pedido."),
+  .concepto("Variación", "(Últimos 12 meses − 12 anteriores) ÷ 12 anteriores, hasta el final del rango, aunque queden",
+            "meses fuera de él."))
+.historico_glosario <- list(
+  .concepto("Pedidos", "Vigentes (estado A), de la línea 20000 hasta el corte y con los filtros del panel derecho."),
+  .concepto("Creación del pedido", "Ubica cada pedido en la fecha en que se creó."),
+  .concepto("Mes de embarque", "Lo ubica en el mes pactado. Sin mes pactado, el pedido no aparece en ese calendario."),
+  .concepto("Sin clasificar", "Volumen sin ese dato en la línea o que no se puede repartir entre sus líneas."))
 
 # Pedidos vigentes por línea, con su creador y el margen de sus cierres.
 .historico_base <- function(pub, operativo) {
@@ -124,7 +127,8 @@ HistoricasUI <- function(id) {
         column(6, .selector_clientes(ns("elementos"), "Comparar", multiple = TRUE,
                                      placeholder = "Todos; la gráfica muestra los 5 de mayor volumen"))),
       conditionalPanel("output.hay_datos", ns = ns,
-        .titulo_seccion("Indicadores", metodologia = .historico_metodologia), uiOutput(ns("kpis")),
+        .titulo_seccion("Indicadores", metodologia = .historico_metodologia,
+                        glosario = .historico_glosario), uiOutput(ns("kpis")),
         fluidRow(grafica("Tendencia", "tendencia"), grafica("Comparación entre años", "anios")),
         .titulo_seccion("Detalle", descripcion = "Totales del rango. La variación compara los sacos de 12 meses."),
         tabla("detalle"),
@@ -233,8 +237,7 @@ HistoricasServer <- function(id, base, activa) {
       d[order(-d$Sacos), columnas, drop = FALSE]
     })
     formato <- function(tipo) list(cell = function(valor) .presupuesto_formato(valor, tipo))
-    descargable <- requireNamespace("writexl", quietly = TRUE)
-    racafeModulos::TablaVancouverServer("detalle", detalle, descargable = descargable, nombre_archivo = id,
+    .tabla_completa("detalle", detalle, nombre_archivo = id,
       col_labels = reactive(c(elemento = columna(), Actual = "Últimos 12 meses", Anterior = "12 meses anteriores",
                               MNFCC = "MNFCC ($COP)", Margen = "Margen (US¢/lb)", Ultimo = "Último pedido")),
       col_specs = list(Sacos = formato("entero"), Participación = formato("percent"), Actual = formato("entero"),
@@ -279,7 +282,7 @@ HistoricasServer <- function(id, base, activa) {
       salida <- data.frame(Período = etiquetas(rownames(d)), d, Total = total[, 1L], check.names = FALSE)
       salida[rev(seq_len(nrow(salida))), , drop = FALSE]
     })
-    racafeModulos::TablaVancouverServer("serie", tabla_serie, descargable = descargable, searchable = FALSE,
+    .tabla_completa("serie", tabla_serie, searchable = FALSE,
       nombre_archivo = paste0(id, "_serie"), col_specs = reactive({
         campos <- names(tabla_serie())[-1L]
         stats::setNames(rep(list(formato(.historico_formatos[[input$medida]])), length(campos)), campos)

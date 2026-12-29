@@ -106,14 +106,15 @@ ComparacionIndicadoresUI <- function(id) {
   inicio <- .formato_fecha_crm(valor$inicio)
   fin <- .formato_fecha_crm(valor$fin)
   referencia <- if (isTRUE(valor$vigente)) {
-    sprintf("El valor final del %s corresponde a los datos de mercado disponibles al consultar.", fin)
+    sprintf("Datos de mercado disponibles al consultar, del %s.", fin)
   } else {
-    sprintf("El valor final corresponde a los indicadores registrados el %s.", fin)
+    sprintf("Indicadores registrados el %s.", fin)
   }
-  puntos <- c(sprintf("El valor inicial corresponde a los indicadores registrados el %s.", inicio), referencia,
-              "La diferencia indica cuánto subió o bajó cada indicador en su propia unidad.",
-              "La variación expresa ese cambio como porcentaje del valor inicial.",
-              "Las celdas quedan vacías cuando faltan datos para mostrar un valor o calcular el cambio.")
+  puntos <- list(.concepto("Valor inicial", sprintf("Indicadores registrados el %s.", inicio)),
+                 .concepto("Valor final", referencia),
+                 .concepto("Diferencia", "Valor final − valor inicial, en la unidad de cada indicador."),
+                 .concepto("Variación", "Diferencia ÷ valor inicial."),
+                 .concepto("Celdas vacías", "Faltan datos para mostrar el valor o calcular el cambio."))
   nota <- .nota_pie_crm(puntos)
   titulo <- "Metodología de la comparación"
   if (.disponible_api("racafeShiny", "racafeCollapsible")) {

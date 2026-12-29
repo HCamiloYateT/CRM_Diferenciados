@@ -12,19 +12,24 @@
 .rfm_cajas <- c(`Clientes con compras` = "users", `Leales de alto margen` = "medal",
                 `Alto margen en riesgo` = "triangle-exclamation", `Compra única` = "1",
                 `Cambiaron de segmento` = "right-left")
-.rfm_metodologia <- c(
-  "Fuente: PyG hasta la fecha de corte. Una compra es un día con sacos cerrados mayores que cero.",
-  "R (recencia): días desde la última compra. F (frecuencia): días con compra. M (margen): MNFCC histórico.",
-  paste("Cada medida se puntúa de 1 a 5 por su posición entre todos los clientes: 5 es el mejor quinto. El puntaje es",
-        "relativo, así que puede cambiar por lo que compren los demás."),
-  paste("Compra única: un solo día con compra. Leales: R y F de 4 o 5; son de alto margen si M también es de 4 o 5.",
-        "Alto margen en riesgo: R de 1 o 2 y M de 4 o 5, con cualquier frecuencia."),
-  paste("Leales en riesgo: R de 1 o 2 y F de 4 o 5, con menor margen. Inactivos relativos: los demás con R de 1 o 2.",
-        "En desarrollo: el resto."),
-  "M suma el margen de toda la historia, así que favorece a los clientes antiguos y de mayor volumen.",
-  paste("El segmento anterior repite el cálculo con las compras conocidas a esa fecha. No equivale a las etapas de",
-        "Prospección, que usan el ciclo propio de cada cliente y los pedidos."),
-  "Los filtros del panel derecho limitan los clientes que se muestran, sin cambiar sus puntajes.")
+.rfm_metodologia <- list(
+  .concepto("Recencia (R)", "Fecha de corte − última compra, en días."),
+  .concepto("Frecuencia (F)", "Número de días con compra."),
+  .concepto("Margen (M)", "Suma del MNFCC de toda la historia. Favorece a los clientes antiguos y de mayor volumen."),
+  .concepto("Puntaje", "De 1 a 5, según la posición entre todos los clientes: 5 es el mejor quinto. Es relativo, así",
+            "que puede cambiar por lo que compren los demás."),
+  .concepto("Segmento anterior", "El mismo cálculo con las compras conocidas a esa fecha."),
+  .concepto("Filtros del panel derecho", "Limitan los clientes que se muestran, sin cambiar sus puntajes."))
+.rfm_glosario <- list(
+  .concepto("Compra", "Día con sacos cerrados mayores que cero en el PyG, hasta la fecha de corte."),
+  .concepto("Leales de alto margen", "R, F y M de 4 o 5."),
+  .concepto("Leales de menor margen", "R y F de 4 o 5, con M de 1 a 3."),
+  .concepto("En desarrollo", "Los que no entran en ningún otro segmento."),
+  .concepto("Compra única observada", "Un solo día con compra."),
+  .concepto("Alto margen en riesgo", "R de 1 o 2 y M de 4 o 5, con cualquier frecuencia."),
+  .concepto("Leales en riesgo", "R de 1 o 2 y F de 4 o 5, con M de 1 a 3."),
+  .concepto("Inactivos relativos", "Los demás con R de 1 o 2."),
+  .concepto("Etapas de Prospección", "No equivalen a estos segmentos: usan los pedidos y el ciclo de cada cliente."))
 
 # Segmento actual y anterior de cada cliente, con su margen y sus sacos de los últimos 12 meses.
 .rfm_base <- function(margenes, corte, meses) {
@@ -111,7 +116,7 @@ RfmUI <- function(id) {
                  column(3, .prosp_selector(ns, "medida", "Medida del mapa",
                                            c("Clientes" = "clientes", "Margen, 12 meses (COP millones)" = "margen"),
                                            empty = FALSE))),
-        .titulo_seccion("Indicadores", metodologia = .rfm_metodologia), uiOutput(ns("kpis")),
+        .titulo_seccion("Indicadores", metodologia = .rfm_metodologia, glosario = .rfm_glosario), uiOutput(ns("kpis")),
         .titulo_seccion("Segmentos", descripcion = "Haga clic en un segmento para ver sus clientes en el detalle."),
         tabla("segmentos", searchable = FALSE),
         fluidRow(
@@ -217,8 +222,8 @@ Rfm <- function(id, publicaciones, operativo, consultar) {
       }
       d
     })
-    tabla <- racafeModulos::TablaVancouverServer("detalle", detalle, id_col = "PerCod", modo_seleccion = "fila",
-      descargable = requireNamespace("writexl", quietly = TRUE), nombre_archivo = "rfm_clientes",
+    tabla <- .tabla_completa("detalle", detalle, id_col = "PerCod", modo_seleccion = "fila",
+      nombre_archivo = "rfm_clientes",
       columnas = c("PerCod", "Cliente", "SegmentoRFM", "Anterior", "Puntaje", "RecenciaDias", "SacosAnio", "MargenAnio",
                    "Margen"),
       col_labels = c(PerCod = "Código", SegmentoRFM = "Segmento", Anterior = "Segmento anterior",
