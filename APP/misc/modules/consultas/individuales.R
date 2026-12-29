@@ -42,6 +42,15 @@
     datos_ficha <- function(i) {
       nombre <- unname(.ficha[i])
       datos <- .vista_datos(publicaciones(), operativo(), nombre, filtros())
+      # Reúne los contactos creados aquí con el directorio de la entidad en Prospección.
+      if (nombre == "contactos") {
+        tablas <- publicaciones()$crm$tablas
+        empresas <- .gestion_filas(tablas, "empresas")
+        entidad <- empresas$empresa_id[which(empresas$PerCod == input$cliente)]
+        directorio <- .prosp_directorio(tablas, entidad, input$cliente)
+        directorio$PerCod <- rep(input$cliente, nrow(directorio))
+        return(directorio[names(directorio) != "contacto_id"])
+      }
       if (nombre == "oportunidades" && !is.null(datos)) {
         datos <- .oportunidades_publicadas(publicaciones())$datos
         datos$CumplSacos <- vapply(datos$CumplSacos, .presupuesto_formato, character(1), "percent")

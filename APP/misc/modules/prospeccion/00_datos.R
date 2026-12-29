@@ -8,6 +8,10 @@
 .prosp_motivos <- c("No cumple el volumen mínimo", "Margen no viable", "Sin interés comercial", "Sin respuesta",
   "Compra a otro proveedor", "Precio no competitivo", "Calidad o certificación no disponible",
   "Riesgo de pago o de crédito", "Dejó de comprar café diferenciado", "Datos inválidos o duplicados", "Otro")
+.prosp_si_no <- c("Sí", "No")
+.prosp_tipos_compra <- c("Verde", "Tostado", "Ambos")
+.prosp_frecuencias <- c("Semanal", "Quincenal", "Mensual", "Trimestral", "Esporádica")
+.prosp_certificaciones <- c("Orgánico", "Rainforest Alliance", "Fair Trade", "UTZ", "Ninguna")
 .prosp_previas <- c("CONTACTO", "PROSPECTO", "LEAD")
 .prosp_clientes <- c("CLIENTE_NUEVO", "CLIENTE_ACTIVO", "A_RECUPERAR")
 # Días sin gestión desde los que una tarjeta se marca en amarillo y en rojo.
@@ -130,25 +134,6 @@
   d
 }
 
-# Entradas, salidas y tiempo de cada etapa previa a cliente.
-.prosp_tasas <- function(recorrido) {
-  etapas <- c(.prosp_previas, "CLIENTE")
-  filas <- lapply(seq_along(.prosp_previas), function(i) {
-    d <- recorrido[!is.na(recorrido[[etapas[i]]]), , drop = FALSE]
-    siguientes <- lapply(d[etapas[(i + 1L):length(etapas)]], as.numeric)
-    avance <- do.call(pmin, c(siguientes, na.rm = TRUE)) - as.numeric(d[[etapas[i]]])
-    avance <- replace(avance, which(avance < 0), NA)
-    descartadas <- sum(d$resultado == "Descartada" & d$previa %in% etapas[i])
-    avanzaron <- sum(!is.na(avance))
-    data.frame(etapa = etapas[i], Etapa = .etapas_crm[[etapas[i]]], Ingresaron = nrow(d), Avanzaron = avanzaron,
-               Descartadas = descartadas, Siguen = sum(d$etapa == etapas[i]),
-               Avance = .presupuesto_razon(avanzaron, nrow(d)),
-               Conversion = .presupuesto_razon(sum(d$resultado == "Cliente"), nrow(d)),
-               Dias = if (avanzaron) stats::median(avance, na.rm = TRUE) else NA_real_)
-  })
-  do.call(rbind, filas)
-}
-
 # Operaciones sobre las tablas ----
 # Reciben y devuelven las tablas, para que la simulación use las mismas reglas que los datos reales.
 
@@ -161,10 +146,10 @@
 }
 
 # Entidad vigente; si es un cliente sin registro, lo crea para poder guardarle historia.
-.prosp_tomar <- function(t, operacional, corte, id, etapa) {
+.prosp_tomar <- function(t, operacional, corte, id, etapa = NULL) {
   base <- .prosp_base(t, operacional, corte)
   fila <- base[which(base$empresa_id == id), , drop = FALSE]
-  if (nrow(fila) != 1L || !identical(fila$etapa, etapa)) {
+  if (nrow(fila) != 1L || (!is.null(etapa) && !identical(fila$etapa, etapa))) {
     stop("El registro cambió de etapa desde que lo abrió. Vuelva a consultarlo.", call. = FALSE)
   }
   if (!fila$registrada) {
@@ -204,8 +189,10 @@
     empresa = empresa, comprador = opcion(campos$comprador, .prosp_compradores),
     pais = .gestion_campo(campos$pais, "país"), origen = .gestion_dominio(campos$origen, .prosp_origenes),
     contacto = .gestion_campo(campos$contacto, "persona de contacto"), correo = correo,
-    telefono = .gestion_texto(campos$telefono), sacos = .gestion_numero(campos$sacos, "volumen potencial", TRUE),
-    margen = .gestion_numero(campos$margen, "margen esperado", TRUE),
+    telefono = .gestion_texto(campos$telefono),
+    # Al editar, el volumen y el margen se cambian en Potencial.
+    sacos = if (nuevo) .gestion_numero(campos$sacos, "volumen potencial", TRUE) else actual$sacos,
+    margen = if (nuevo) .gestion_numero(campos$margen, "margen esperado", TRUE) else actual$margen,
     referido = cliente(campos$referido, "El cliente de referencia"),
     responsable = .asesor_asignado(t, usuario, campos$responsable %||% ""),
     etapa = if (nuevo) "CONTACTO" else actual$etapa, creada = if (nuevo) ahora else actual$creada, actualizada = ahora)
@@ -250,4 +237,94 @@
   t <- .prosp_tomar(t, operacional, corte, id, etapa)$tablas
   .prosp_evento(t, id, "GESTION", usuario, motivo = .gestion_dominio(campos$medio, .prosp_medios),
                 detalle = .gestion_campo(campos$detalle, "resultado de la gestión"))
+}
+
+# Directorio y potencial ----
+
+# Personas de una entidad: el contacto principal, el directorio y los contactos creados en Consulta por cliente.
+.prosp_directorio <- function(tablas, id, cliente = NA_character_) {
+  empresas <- .gestion_filas(tablas, "empresas")
+  principal <- empresas[empresas$empresa_id %in% id & !is.na(empresas$contacto), , drop = FALSE]
+  personas <- .gestion_filas(tablas, "empresa_personas")
+  personas <- personas[personas$empresa_id %in% id, , drop = FALSE]
+  contactos <- .gestion_filas(tablas, "contactos")
+  contactos <- contactos[!is.na(contactos$PerCod) & contactos$PerCod %in% cliente, , drop = FALSE]
+  vacio <- function(d) rep(NA_character_, nrow(d))
+  rbind(
+    data.frame(contacto_id = principal$empresa_id, nombre = principal$contacto,
+               cargo = rep("Contacto principal", nrow(principal)), telefono = principal$telefono,
+               correo = principal$correo, red = vacio(principal), preferencia_calidad = vacio(principal)),
+    data.frame(contacto_id = personas$persona_id, personas[c("nombre", "cargo", "telefono", "correo", "red")],
+               preferencia_calidad = vacio(personas)),
+    data.frame(contacto_id = contactos$contacto_id, nombre = contactos$nombre, cargo = vacio(contactos),
+               telefono = contactos$telefono, correo = contactos$correo, red = vacio(contactos),
+               preferencia_calidad = contactos$preferencia_calidad))
+}
+
+# Crea, edita o, si no recibe campos, elimina una persona del directorio.
+.prosp_persona <- function(t, operacional, corte, id, campos = NULL, esperada = NULL) {
+  t <- .prosp_tomar(t, operacional, corte, id)$tablas
+  personas <- .gestion_filas(t, "empresa_personas")
+  actual <- personas$persona_id %in% esperada$persona_id
+  if (!is.null(esperada) && !identical(as.list(personas[actual, , drop = FALSE]), esperada)) {
+    stop("La persona cambió desde que abrió el formulario. Vuelva a consultarla.", call. = FALSE)
+  }
+  if (is.null(campos)) {
+    t$empresa_personas <- personas[!actual, , drop = FALSE]
+    return(t)
+  }
+  nombre <- .gestion_campo(campos$nombre, "nombre")
+  correo <- .gestion_texto(campos$correo)
+  if (!is.na(correo) && !.asesor_correo_valido(correo)) stop("Escriba un correo válido.", call. = FALSE)
+  otras <- .prosp_directorio(t, id)
+  otras <- otras$nombre[!otras$contacto_id %in% esperada$persona_id]
+  if (toupper(nombre) %in% toupper(trimws(otras))) stop("Esa persona ya está en el directorio.", call. = FALSE)
+  fila <- data.frame(persona_id = esperada$persona_id %||% basename(tempfile("persona-")), empresa_id = id,
+                     nombre = nombre, cargo = .gestion_texto(campos$cargo), telefono = .gestion_texto(campos$telefono),
+                     correo = correo, red = .gestion_texto(campos$red))
+  t$empresa_personas <- .gestion_upsert(personas, fila, "persona_id")
+  t
+}
+
+# Potencial de una entidad, con el volumen y el margen de su registro; vacío si no se ha diligenciado.
+.prosp_potencial <- function(tablas, id) {
+  d <- .gestion_filas(tablas, "empresa_potencial")
+  empresas <- .gestion_filas(tablas, "empresas")
+  c(as.list(d[match(id, d$empresa_id), names(d) != "empresa_id"]),
+    as.list(empresas[match(id, empresas$empresa_id), c("sacos", "margen")]))
+}
+
+# Guarda el potencial completo; volumen y margen quedan en el registro porque también son criterios de etapa.
+.prosp_potencial_guardar <- function(t, operacional, corte, id, campos, esperado) {
+  tomada <- .prosp_tomar(t, operacional, corte, id)
+  t <- tomada$tablas
+  if (!identical(.prosp_potencial(t, id), esperado)) {
+    stop("El potencial cambió desde que abrió el formulario. Vuelva a consultarlo.", call. = FALSE)
+  }
+  opcion <- function(valor, opciones) {
+    if (is.na(.gestion_texto(valor))) NA_character_ else .gestion_dominio(valor, opciones)
+  }
+  detalle <- function(respuesta, valor, etiqueta) if (respuesta %in% "Sí") .gestion_campo(valor, etiqueta) else
+    NA_character_
+  varios <- function(valores) .gestion_texto(paste(unique(trimws(valores[nzchar(trimws(valores))])), collapse = "|"))
+  if (!all(campos$certificaciones %in% .prosp_certificaciones)) stop("Seleccione un valor permitido.", call. = FALSE)
+  if ("Ninguna" %in% campos$certificaciones && length(campos$certificaciones) > 1L) {
+    stop("«Ninguna» no se combina con otras certificaciones.", call. = FALSE)
+  }
+  anios <- .gestion_numero(campos$anios, "años de operación")
+  if (isTRUE(anios < 0)) stop("Valor inválido para años de operación.", call. = FALSE)
+  alianza <- opcion(campos$alianza, .prosp_si_no)
+  maquila <- opcion(campos$maquila, .prosp_si_no)
+  fila <- data.frame(empresa_id = id, tostador = opcion(campos$tostador, .prosp_si_no), alianza = alianza,
+    alianza_detalle = detalle(alianza, campos$alianza_detalle, "la tostadora aliada"), maquila = maquila,
+    maquila_detalle = detalle(maquila, campos$maquila_detalle, "el detalle de la maquila"), anios = anios,
+    tipo_compra = opcion(campos$tipo_compra, .prosp_tipos_compra),
+    frecuencia = opcion(campos$frecuencia, .prosp_frecuencias), calidades = varios(campos$calidades),
+    certificaciones = varios(campos$certificaciones), observaciones = .gestion_texto(campos$observaciones))
+  i <- match(id, t$empresas$empresa_id)
+  t$empresas$sacos[i] <- .gestion_numero(campos$sacos, "volumen potencial", TRUE)
+  t$empresas$margen[i] <- .gestion_numero(campos$margen, "margen esperado", TRUE)
+  if (tomada$fila$etapa %in% c("PROSPECTO", "LEAD")) .prosp_criterios(t$empresas[i, , drop = FALSE])
+  t$empresa_potencial <- .gestion_upsert(.gestion_filas(t, "empresa_potencial"), fila, "empresa_id")
+  t
 }

@@ -158,145 +158,18 @@ ProspeccionKanban <- function(id, prosp, acciones) {
 }
 
 # Barras horizontales con las diez categorías principales.
-.prosp_barras <- function(valores, color, etiqueta, formato = "entero") {
+.prosp_barras <- function(valores, etiqueta, formato = "entero") {
   validate(need(length(valores) > 0, "Sin registros para graficar."))
   valores <- utils::head(valores, 10L)
   textos <- vapply(valores, .presupuesto_formato, character(1), formato)
   nombres <- htmltools::htmlEscape(names(valores))
   margen <- list(l = 24 + 8 * max(nchar(strtrim(nombres, 28L))), r = 48)
   p <- plotly::plot_ly(x = as.numeric(valores), y = nombres, type = "bar", orientation = "h", height = 300,
-                       marker = list(color = color), text = textos, textposition = "outside", cliponaxis = FALSE,
+                       marker = list(color = .presupuesto_colores_grafica[["real"]]), text = textos,
+                       textposition = "outside", cliponaxis = FALSE,
                        hovertemplate = .plotly_hover_crm("%{y}", etiqueta, "%{text}"))
   .presupuesto_plot(p, list(hovermode = "closest", bargap = 0.35, margin = margen,
     xaxis = list(title = "", showticklabels = FALSE, rangemode = "tozero"),
     yaxis = list(title = "", automargin = TRUE, categoryorder = "array", categoryarray = rev(nombres),
                  tickmode = "array", tickvals = nombres, ticktext = strtrim(names(valores), 28L))))
-}
-
-.prosp_ultimos_meses <- function(hoy = .HoyProductos()) {
-  rev(format(seq(as.Date(format(hoy, "%Y-%m-01")), by = "-1 month", length.out = 12L), "%Y-%m"))
-}
-
-# Conversión ----
-
-.conversion_cajas <- c(Registros = "address-book", `En proceso` = "spinner",
-                       `Se convirtieron en clientes` = "handshake", `Días hasta el primer pedido` = "stopwatch",
-                       Descartados = "ban")
-.conversion_colores <- c(Cliente = .colores_etapa_crm[["CLIENTE_ACTIVO"]], `En proceso` = .colores_etapa_crm[["LEAD"]],
-                         Descartada = .colores_etapa_crm[["DESCARTADO"]])
-.conversion_metodologia <- c(
-  "Base: entidades registradas en prospección. No cuenta a los clientes que ya compraban antes de registrarse.",
-  "Conversión: registros con un primer pedido vigente, sobre los registros de la misma clase o etapa.",
-  "Avanzaron: pasaron a una etapa posterior, aunque después se descartaran. Se puede pasar de contacto a lead.",
-  "Un registro reciente ha tenido menos tiempo para avanzar: compare sobre todo los meses más antiguos.")
-
-# Interfaz de conversión: avance por etapa y comparación por dimensión.
-ConversionUI <- function(id) {
-  ns <- NS(id)
-  grafica <- function(salida) div(class = "crm-plot-frame-compact",
-                                  plotly::plotlyOutput(ns(salida), width = "100%", height = "300px"))
-  tabla <- function(salida) racafeModulos::TablaVancouverUI(ns(salida), searchable = FALSE,
-                                                            descargable = requireNamespace("writexl", quietly = TRUE))
-  div(class = "crm-vista", .prosp_encabezado(ns, "Conversión"),
-      .titulo_seccion("Indicadores", metodologia = .conversion_metodologia), uiOutput(ns("kpis")),
-      .titulo_seccion("Avance por etapa", descripcion = "Días: mediana entre el ingreso a la etapa y el avance."),
-      tabla("etapas"),
-      fluidRow(
-        column(6, .titulo_seccion("Conversión a cliente"),
-               div(class = "row", column(6, .prosp_selector(ns, "dimension", "Analizar por", .prosp_dimensiones,
-                                                            empty = FALSE))), grafica("tasas")),
-        column(6, .titulo_seccion("Resultado por mes de registro", descripcion = "Últimos 12 meses."),
-               grafica("cohortes"))),
-      .titulo_seccion("Comparación", descripcion = "Resultado de los registros por la dimensión elegida."),
-      tabla("comparacion"))
-}
-
-# Resultado de los registros por la dimensión elegida.
-.conversion_resumen <- function(d, dimension) {
-  valor <- d[[dimension]]
-  valor[is.na(valor)] <- "Sin registrar"
-  conteo <- table(valor, factor(d$resultado, names(.conversion_colores)))
-  dias <- tapply(as.numeric(d$CLIENTE - d$ingreso_registro), valor, stats::median, na.rm = TRUE)
-  salida <- data.frame(Dimensión = rownames(conteo), Registros = as.integer(rowSums(conteo)),
-                       Clientes = as.integer(conteo[, "Cliente"]), Proceso = as.integer(conteo[, "En proceso"]),
-                       Descartadas = as.integer(conteo[, "Descartada"]), Dias = as.numeric(dias[rownames(conteo)]))
-  salida$Conversion <- .presupuesto_razon(salida$Clientes, salida$Registros)
-  salida[order(-salida$Conversion, -salida$Registros), , drop = FALSE]
-}
-
-# Servidor de conversión, solo con las entidades registradas en prospección.
-Conversion <- function(id, prosp) {
-  moduleServer(id, function(input, output, session) {
-    ns <- session$ns
-    .prosp_fuente_server(input, output, session, prosp)
-    recorrido <- reactive(.prosp_recorrido(prosp$base(), prosp$eventos()))
-    indicadores <- reactive({
-      d <- recorrido()
-      cuantos <- function(resultado) sum(d$resultado == resultado)
-      parte <- function(resultado) {
-        paste(.presupuesto_formato(.presupuesto_razon(cuantos(resultado), nrow(d)), "percent"), "de los registros")
-      }
-      dias <- as.numeric(d$CLIENTE - d$ingreso_registro)
-      n <- function(x) .presupuesto_formato(x, "entero")
-      list(c(n(nrow(d)), n(cuantos("En proceso")), n(cuantos("Cliente")), n(stats::median(dias, na.rm = TRUE)),
-             n(cuantos("Descartada"))),
-           c(paste("En 30 días:", sum(d$ingreso_registro > .HoyProductos() - 30)), parte("En proceso"),
-             parte("Cliente"), "Mediana desde el registro", parte("Descartada")))
-    })
-    output$kpis <- renderUI({
-      d <- indicadores()
-      div(class = "crm-pedido-kpis mb-2", lapply(seq_along(.conversion_cajas), function(i) {
-        .traza_caja(paste0("caja_", i), ns, names(.conversion_cajas)[i], .conversion_cajas[[i]], d[[1L]][i],
-                    d[[2L]][i])
-      }))
-    })
-    for (i in seq_along(.conversion_cajas)) local({
-      posicion <- i
-      racafeModulos::cajaValor_server(paste0("caja_", posicion), reactive(indicadores()[[1L]][posicion]),
-                                      formato = NULL, formatear = function(valor) tags$span(valor))
-    })
-    formato <- function(tipo) list(cell = function(valor) .presupuesto_formato(valor, tipo))
-    tabla <- function(id, datos, columnas, etiquetas = c()) {
-      racafeModulos::TablaVancouverServer(id, datos, columnas = columnas, searchable = FALSE,
-        descargable = requireNamespace("writexl", quietly = TRUE), nombre_archivo = paste0("conversion_", id),
-        col_labels = reactive(c(Conversion = "Conversión a cliente", Avance = "Avance", Proceso = "En proceso",
-                                Dias = "Días", if (id == "comparacion") c(Dimensión = names(.prosp_dimensiones)[
-                                  match(input$dimension, .prosp_dimensiones)]))),
-        col_specs = list(Ingresaron = formato("entero"), Avanzaron = formato("entero"), Siguen = formato("entero"),
-                         Descartadas = formato("entero"), Registros = formato("entero"), Clientes = formato("entero"),
-                         Proceso = formato("entero"), Avance = formato("percent"), Conversion = formato("percent"),
-                         Dias = formato("entero")))
-    }
-    tabla("etapas", reactive(.prosp_tasas(recorrido())),
-          c("Etapa", "Ingresaron", "Avanzaron", "Avance", "Dias", "Siguen", "Descartadas", "Conversion"))
-    resumen <- reactive({
-      req(input$dimension %in% .prosp_dimensiones)
-      .conversion_resumen(recorrido(), input$dimension)
-    })
-    tabla("comparacion", resumen,
-          c("Dimensión", "Registros", "Clientes", "Conversion", "Dias", "Proceso", "Descartadas"))
-    output$tasas <- plotly::renderPlotly({
-      d <- resumen()
-      .prosp_barras(stats::setNames(d$Conversion, d$Dimensión), .conversion_colores[["Cliente"]], "Conversión",
-                    "percent")
-    })
-    output$cohortes <- plotly::renderPlotly({
-      d <- recorrido()
-      validate(need(nrow(d) > 0, "Sin registros para graficar."))
-      meses <- .prosp_ultimos_meses()
-      conteo <- table(factor(format(d$ingreso_registro, "%Y-%m"), meses),
-                      factor(d$resultado, names(.conversion_colores)))
-      etiquetas <- .etiquetas_mes_crm(meses)
-      p <- plotly::plot_ly(height = 300)
-      for (resultado in names(.conversion_colores)) {
-        p <- plotly::add_bars(p, x = I(etiquetas), y = as.integer(conteo[, resultado]), name = resultado,
-          marker = list(color = .conversion_colores[[resultado]], line = list(color = "#FFFFFF", width = 2)),
-          hovertemplate = .plotly_hover_crm("%{x}", resultado, "%{y}"))
-      }
-      .presupuesto_plot(p, list(barmode = "stack", hovermode = "closest", showlegend = TRUE, bargap = 0.35,
-        margin = list(b = 70), legend = list(orientation = "h", y = -0.2, traceorder = "normal"),
-        yaxis = list(title = "", rangemode = "tozero", tickformat = "d"),
-        xaxis = list(title = "", categoryorder = "array", categoryarray = etiquetas)))
-    })
-  })
 }
