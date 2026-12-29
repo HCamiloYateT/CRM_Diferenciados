@@ -30,7 +30,7 @@ header <- bs4DashNavbar(
           tagAppendAttributes(.boton_header("escalas_color", "Escalas de color", "palette"),
                               `data-toggle` = "dropdown", `aria-haspopup` = "true", `aria-expanded` = "false"),
           div(class = "dropdown-menu kb-scale-menu",
-              .escala_header("ETAPA DE LA ENTIDAD", .colores_etapa_crm),
+              .escala_header("ETAPA DE LA ENTIDAD", stats::setNames(.colores_etapa_crm, .etapas_crm)),
               tags$hr(),
               .escala_header("PRIORIDAD DE TAREAS", .colores_prioridad_crm)))
     )

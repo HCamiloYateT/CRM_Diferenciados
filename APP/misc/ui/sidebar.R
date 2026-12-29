@@ -6,8 +6,9 @@
     consulta_cliente = "user", consulta_pedido = "receipt", historico_producto = "mug-hot",
     historico_pais = "location-dot", historico_cliente = "user-clock", historico_creador = "user-pen",
     kanban = "table-columns", contactos = "address-book", prospectos = "handshake",
-    leads = "user-plus", prospectos_clientes = "users", descartados = "ban", conversiones = "right-left",
-    embudo = "filter-circle-dollar", cohortes = "people-arrows", muestras = "vial", catalogos = "book",
+    leads = "user-plus", clientes_nuevos = "user-check", clientes_activos = "users",
+    clientes_recuperar = "user-clock", descartados = "ban", conversiones = "right-left",
+    cohortes = "people-arrows", muestras = "vial", catalogos = "book",
     usuarios = "user-tie", tipologias = "tags", catalogo_paises = "earth-americas", productos = "mug-saucer",
     parametros = "sliders", tier_admin = "ranking-star", estado = "database", auditoria = "clock-rotate-left"
   )

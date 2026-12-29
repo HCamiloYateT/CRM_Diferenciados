@@ -79,6 +79,15 @@
     tarea_comentarios = contrato("comentario_id",
       data.frame(comentario_id = ch, tarea_id = ch, autor = ch, fecha = instante, comentario = ch),
       list(ref("tareas", "tarea_id")), requeridos = c("tarea_id", "autor", "fecha", "comentario")),
+    empresas = contrato("empresa_id",
+      data.frame(empresa_id = ch, PerCod = ch, empresa = ch, comprador = ch, pais = ch, origen = ch, contacto = ch,
+                 correo = ch, telefono = ch, sacos = numeric(), margen = numeric(), referido = ch, responsable = ch,
+                 etapa = ch, creada = instante, actualizada = instante),
+      requeridos = c("empresa", "responsable", "etapa", "creada")),
+    empresa_eventos = contrato("evento_id",
+      data.frame(evento_id = ch, empresa_id = ch, fecha = instante, tipo = ch, desde = ch, hacia = ch, motivo = ch,
+                 detalle = ch, usuario = ch),
+      list(ref("empresas", "empresa_id")), requeridos = c("empresa_id", "fecha", "tipo", "usuario")),
     contactos = contrato("contacto_id", data.frame(contacto_id = ch, PerCod = ch, nombre = ch,
                                                    correo = ch, telefono = ch, preferencia_calidad = ch))
   )

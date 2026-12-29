@@ -29,13 +29,15 @@
       tagList(div(class = "d-flex flex-wrap align-items-center justify-content-between",
                   .titulo_dato(resumen$Cliente),
                   div(class = "crm-controles-registro", .boton(ns("seguimiento"), "Próxima acción", "calendar-check"),
-                      .boton(ns("oportunidad"), "Oportunidad", "bullseye"), .boton(ns("muestra"), "Muestra", "flask"))),
+                      .boton(ns("oportunidad"), "Oportunidad", "bullseye"), .boton(ns("muestra"), "Muestra", "flask"),
+                      .boton(ns("contacto"), "Contacto", "address-book"))),
               .traza_vancouver_completa(resumen, 0L),
               if (nrow(clasificacion)) .traza_vancouver_completa(clasificacion, 0L), .nota(.comercial_potencial))
     })
     observeEvent(input$seguimiento, abrir_accion("tarea", cliente = input$cliente))
     observeEvent(input$oportunidad, abrir_accion("oportunidad", cliente = input$cliente))
     observeEvent(input$muestra, abrir_accion("muestra", cliente = input$cliente))
+    observeEvent(input$contacto, abrir_accion("contacto", cliente = input$cliente))
     # Historial por pestañas ----
     datos_ficha <- function(i) {
       nombre <- unname(.ficha[i])

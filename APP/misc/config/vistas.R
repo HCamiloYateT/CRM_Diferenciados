@@ -1,7 +1,7 @@
 # Catálogo de navegación y dependencias ----
 
-.vista <- function(titulo, fuente, nota = NULL, grafico = NULL, filtros = NULL) {
-  list(titulo = titulo, fuente = fuente, nota = nota, grafico = grafico, filtros = filtros)
+.vista <- function(titulo, fuente, nota = NULL, filtros = NULL) {
+  list(titulo = titulo, fuente = fuente, nota = nota, filtros = filtros)
 }
 
 .grupos <- list(
@@ -12,18 +12,16 @@
     notas = .vista("Notas y tareas", "tareas")
   ),
   "Prospección" = list(
-    kanban = .vista("Kanban", "empresas"), contactos = .vista("Contactos", "contactos"),
+    kanban = .vista("Kanban", "empresas"), contactos = .vista("Contactos", "empresas"),
     prospectos = .vista("Prospectos", "empresas"), leads = .vista("Leads", "empresas"),
-    prospectos_clientes = .vista("Clientes", "clientes_comerciales"),
-    descartados = .vista("Descartados", "descartados"),
-    conversiones = .vista("Conversión", "primer_pedido_cliente",
-                          "Primera creación observada de un pedido 20000.", "cohortes"),
-    embudo = .vista("Embudo comercial", "empresas")
+    clientes_nuevos = .vista("Clientes nuevos", "empresas"),
+    clientes_activos = .vista("Clientes activos", "empresas"),
+    clientes_recuperar = .vista("Por recuperar", "empresas"), descartados = .vista("Descartados", "empresas"),
+    conversiones = .vista("Conversión", "empresas")
   ),
   "Cohortes de clientes" = list(
     cohortes = .vista("Clientes nuevos por período", "primer_pedido_cliente",
-      "Cada cliente cuenta en el período de su primer pedido observado. La cobertura histórica limita la cohorte.",
-      "cohortes")
+      "Cada cliente cuenta en el período de su primer pedido observado. La cobertura histórica limita la cohorte.")
   ),
   "Muestras" = list(muestras = .vista("Muestras", "muestras")),
   "Rentabilidad" = list(
@@ -96,7 +94,7 @@
   margenes = .fuente("operacional", "margen_id"), presupuesto = .fuente("operacional", "meta_id"),
   potencial = .fuente("operacional", "potencial_id"), cartera = .fuente("operacional", "obligacion_id"),
   empresas = .fuente("crm", "empresa_id"), contactos = .fuente("crm", "contacto_id"),
-  descartados = .fuente("crm", "evento_id"), oportunidades = .fuente("crm", "oportunidad_id"),
+  empresa_eventos = .fuente("crm", "evento_id"), oportunidades = .fuente("crm", "oportunidad_id"),
   ofertas = .fuente("crm", "oferta_id"), hechos_productos = .fuente("operacional", c("pedido_id", "PdcLin")),
   gestiones = .fuente("crm", "gestion_id"), tareas = .fuente("crm", "tarea_id"), notas = .fuente("crm", "nota_id"),
   muestras = .fuente("crm", "muestra_id"), remisiones = .fuente("crm", "remision_id"),
@@ -115,9 +113,9 @@
 
 .dependencias_vista <- list(
   resumen = c("Clientes por cohorte" = "cohortes_clientes", "Distribución por comercial" = "responsables",
-              "Embudo de conversión" = "empresas", "Compromisos" = "referencias_embarque"),
-  embudo = c("Condición histórica de cliente" = "primer_pedido_cliente", "Descartes" = "descartados"),
-  conversiones = c("Duración desde captación y origen" = "empresas", "Conversión por comercial" = "responsables"),
+              "Etapas de prospección" = "empresas", "Compromisos" = "referencias_embarque"),
+  kanban = c("Historial de etapas y gestiones" = "empresa_eventos", "Pedidos del cliente" = "pedidos"),
+  conversiones = c("Historial de etapas" = "empresa_eventos", "Primer pedido" = "pedidos"),
   muestras = c("Envíos" = "remisiones", "Evaluaciones" = "evaluaciones"),
   seguimiento = c("Historial de envío" = "remisiones", "Resultados" = "evaluaciones"),
   cohortes = c("Parámetros de retención y reactivación" = "parametros"),
@@ -129,7 +127,6 @@
 )
 
 .acciones_pendientes <- list(
-  kanban = c("Cambiar etapa", "Abrir detalle de empresa"),
   oportunidades = c("Editar", "Asignar responsable", "Registrar acción", "Aceptar sugerencia",
                     "Descartar sugerencia", "Cerrar oportunidad", "Consultar historial"),
   tareas = c("Asignar tarea", "Marcar finalizada"),
@@ -138,8 +135,10 @@
 
 # Colores de etapa y prioridad ----
 
-.colores_etapa_crm <- c(CONTACTO = "#6C757D", PROSPECTO = "#E69F00", LEAD = "#0072B2",
-                        CLIENTE = "#009E73", DESCARTADO = "#CC79A7")
+.etapas_crm <- c(CONTACTO = "Contacto", PROSPECTO = "Prospecto", LEAD = "Lead", CLIENTE_NUEVO = "Cliente nuevo",
+                 CLIENTE_ACTIVO = "Cliente activo", A_RECUPERAR = "Por recuperar", DESCARTADO = "Descartado")
+.colores_etapa_crm <- c(CONTACTO = "#6C757D", PROSPECTO = "#E69F00", LEAD = "#0072B2", CLIENTE_NUEVO = "#56B4E9",
+                        CLIENTE_ACTIVO = "#009E73", A_RECUPERAR = "#D55E00", DESCARTADO = "#CC79A7")
 .colores_prioridad_crm <- c(URGENTE = "#D55E00", IMPORTANTE = "#E69F00", MEDIA = "#0072B2", BAJA = "#009E73")
 
 # Acciones de captura ----

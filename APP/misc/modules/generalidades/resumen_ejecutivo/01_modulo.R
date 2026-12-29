@@ -20,10 +20,10 @@
                            "Tareas abiertas y sin archivar visibles para la sesión.", "notas")
   )),
   "Prospección" = list(icono = "filter", cajas = list(
-    contactos = .resumen_caja("Contactos", "address-book", "Contactos de los clientes seleccionados.", "contactos"),
+    contactos = .resumen_caja("Contactos", "address-book", "Registros en etapa Contacto.", "contactos"),
     leads = .resumen_caja("Leads", "bullseye", "Registros en etapa Lead.", "leads"),
-    clientes = .resumen_caja("Clientes", "users", "Clientes con al menos un pedido en el historial.",
-                             "prospectos_clientes"),
+    clientes = .resumen_caja("Clientes activos", "users", "Clientes con pedidos dentro de su ventana de actividad.",
+                             "clientes_activos"),
     descartados = .resumen_caja("Descartados", "ban", "Registros descartados en prospección.", "descartados")
   )),
   "Cohortes de clientes" = list(icono = "chart-gantt", cajas = list(
@@ -64,7 +64,8 @@
 }
 
 # Servidor del resumen: calcula los indicadores y abre la vista de cada caja.
-.ResumenEjecutivo <- function(id, publicaciones, operativo, filtros, navegar, cumplimiento = function() NA_real_) {
+.ResumenEjecutivo <- function(id, publicaciones, operativo, filtros, navegar, prospeccion,
+                              cumplimiento = function() NA_real_) {
   moduleServer(id, function(input, output, session) {
     identidad <- .crm_identidad_notas(session)
     valores <- reactive({
@@ -75,8 +76,8 @@
       contar <- function(d) if (is.null(d)) NA_integer_ else nrow(d)
       tablas <- pub$crm$tablas
       oportunidades <- if (!is.null(tabla("oportunidades"))) .oportunidades_publicadas(pub)$datos
-      empresas <- tabla("empresas")
-      clientes <- tabla("clientes_comerciales")
+      etapas <- prospeccion()$etapa
+      en_etapa <- function(etapa) sum(etapas == etapa)
       pendientes <- .notas_header_registros(tablas, identidad)
       c(pedidos = contar(operacion$pedidos),
         sacos = if (!is.null(operacion$pedidos)) .dp_suma(operacion$pedidos$sacos) else NA_real_,
@@ -84,11 +85,9 @@
         oportunidades = if (is.null(oportunidades)) NA_integer_ else
           sum(oportunidades$activa & oportunidades$PerCod %in% operacion$clientes$PerCod),
         tareas = if (is.null(tablas)) NA_integer_ else sum(pendientes$Tipo == "list", na.rm = TRUE),
-        contactos = contar(tabla("contactos")),
-        leads = if (!"etapa" %in% names(empresas)) NA_integer_ else sum(empresas$etapa == "LEAD", na.rm = TRUE),
-        clientes = if (!"tiene_pedidos" %in% names(clientes)) NA_integer_ else
-          sum(clientes$tiene_pedidos, na.rm = TRUE),
-        descartados = contar(tabla("descartados")),
+        contactos = en_etapa("CONTACTO"), leads = en_etapa("LEAD"),
+        clientes = if (is.null(operacion$pedidos)) NA_integer_ else en_etapa("CLIENTE_ACTIVO"),
+        descartados = en_etapa("DESCARTADO"),
         nuevos = contar(tabla("primer_pedido_cliente")))
     })
     for (seccion in .resumen_secciones) for (id_caja in names(seccion$cajas)) local({

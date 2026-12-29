@@ -1,6 +1,6 @@
 # Agenda, descarte de oportunidades, muestras y contactos ----
 
-.gestion_vistas <- c(contactos = "contacto", actividades = "tarea",
+.gestion_vistas <- c(actividades = "tarea",
                      muestras = "muestra",
                      solicitudes = "muestra", envios = "muestra", evaluaciones = "muestra", seguimiento = "muestra",
                      indicadores = "muestra")

@@ -6,10 +6,7 @@ controlbar <- bs4DashControlbar(
     id = "controlbarMenu", type = "tabs",
     controlbarItem("Filtros", FiltrosUI("Filtros")),
     controlbarItem("Tareas y notas", CrearNotasUI("CrearNota")),
-    controlbarItem(
-      "Contactos",
-      div(class = "crm-control", .boton("control_contacto", .acciones$contacto$titulo, "plus"))
-    ),
+    controlbarItem("Contactos", CapturaContactoUI("CapturaContacto")),
     controlbarItem("Oportunidades", CapturaOportunidadUI("CapturaOportunidad")),
     controlbarItem(
       "Muestras",
