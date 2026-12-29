@@ -113,13 +113,13 @@ server <- function(input, output, session) {
   Conversion("conversiones", prospeccion, acciones_prospeccion)
 
   ### Analítica comercial ----
+  Cohortes("cohortes", prospeccion, acciones_prospeccion, publicaciones)
   Rfm("analitica_rfm", publicaciones, operativo, consultar_cliente)
 
-  ### Cohortes y administración ----
+  ### Administración ----
   .AsesoresServer("catalogos", publicaciones, .raiz_crm, refrescar_gestion)
-  CohortesServer("cohortes", publicaciones, operativo, filtros)
   consultas <- setdiff(.vistas_navegacion, c("resumen", "notas", "oportunidades", .consultas_comerciales,
-                                             .consultas_historicas, "muestras", "cohortes", names(.gestion_vistas),
+                                             .consultas_historicas, "muestras", names(.gestion_vistas),
                                              names(.grupos[["Prospección"]]), names(.grupos[["Analítica comercial"]])))
   for (id in consultas) VistaServer(id, .vistas[[id]], publicaciones, operativo, filtros, abrir_accion, cargando)
 }

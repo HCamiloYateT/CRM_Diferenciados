@@ -320,7 +320,7 @@ OportunidadesServer <- function(id, publicaciones, operativo, capturar, abrir) {
                               check.names = FALSE)
       }
       accion <- function(id, etiqueta, icono) {
-        racafeForms::racafeButton(ns(id), etiqueta, icon = icono, variant = "secondary")
+        racafeForms::racafeButton(ns(id), etiqueta, icon = icono, variant = "ghost")
       }
       showModal(racafeForms::racafeModalDetail(title = "Detalle de la oportunidad", size = "subventana2",
         easy_close = TRUE, .traza_vancouver_completa(data.frame(Campo = names(ficha), Valor = unname(ficha))),

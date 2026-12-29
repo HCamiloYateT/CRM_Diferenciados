@@ -79,11 +79,11 @@
 }
 
 # Mapa de calor con el valor escrito en cada celda; las filas se leen de arriba hacia abajo.
-.rfm_mapa <- function(matriz, titulos, formato, medida) {
+.rfm_mapa <- function(matriz, titulos, formato, medida, alto = 320) {
   textos <- matrix(vapply(matriz, .presupuesto_formato, character(1), formato), nrow(matriz))
   textos[is.na(matriz) | matriz == 0] <- ""
   columnas <- colnames(matriz)
-  p <- plotly::plot_ly(x = columnas, y = rownames(matriz), z = unname(matriz), type = "heatmap", height = 320,
+  p <- plotly::plot_ly(x = columnas, y = rownames(matriz), z = unname(matriz), type = "heatmap", height = alto,
     text = textos, texttemplate = "%{text}", showscale = FALSE, xgap = 2, ygap = 2, zmin = 0,
     zmax = max(1, matriz, na.rm = TRUE), colorscale = list(list(0, "#F4F6F8"), list(1, "#5B9BD5")),
     textfont = list(color = "#212529"),

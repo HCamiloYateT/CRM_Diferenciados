@@ -76,6 +76,12 @@
 
 .prosp_dia <- function(x) as.Date(x, tz = "America/Bogota")
 
+# Días que puede pasar un cliente sin comprar, según su ciclo; sin ciclo, el máximo.
+.prosp_ventana_dias <- function(ciclo) {
+  dias <- pmin(pmax(ceiling(.prosp_ventana$ciclos * ciclo), .prosp_ventana$minimo), .prosp_ventana$maximo)
+  replace(dias, is.na(dias), .prosp_ventana$maximo)
+}
+
 # Resume los pedidos vigentes de cada cliente y calcula su etapa hasta la fecha de corte.
 .prosp_compras <- function(pedidos, corte) {
   validos <- which(pedidos$estado_original == "A" & !is.na(pedidos$PerCod) & pedidos$fecha_creacion <= corte)
@@ -84,8 +90,7 @@
     fechas <- sort(unique(x$fecha_creacion))
     ultimo <- max(fechas)
     ciclo <- if (length(fechas) > 2L) stats::median(as.numeric(diff(fechas))) else NA_real_
-    ventana <- if (is.na(ciclo)) .prosp_ventana$maximo else
-      min(max(ceiling(.prosp_ventana$ciclos * ciclo), .prosp_ventana$minimo), .prosp_ventana$maximo)
+    ventana <- .prosp_ventana_dias(ciclo)
     vencida <- as.numeric(corte - ultimo) > ventana
     recientes <- x$fecha_creacion > corte - 365
     data.frame(PerCod = x$PerCod[1L], primer = min(fechas), ultimo = ultimo, ciclo = ciclo, ventana = ventana,
@@ -293,9 +298,19 @@
 }
 
 .prosp_gestionar <- function(t, operacional, corte, id, etapa, campos, usuario) {
-  t <- .prosp_tomar(t, operacional, corte, id, etapa)$tablas
-  .prosp_evento(t, id, "GESTION", usuario, motivo = .gestion_dominio(campos$medio, .prosp_medios),
-                detalle = .gestion_campo(campos$detalle, "resultado de la gestión"))
+  tomada <- .prosp_tomar(t, operacional, corte, id, etapa)
+  t <- .prosp_evento(tomada$tablas, id, "GESTION", usuario, motivo = .gestion_dominio(campos$medio, .prosp_medios),
+                     detalle = .gestion_campo(campos$detalle, "resultado de la gestión"))
+  .prosp_vincular(t, tomada$fila, utils::tail(t$empresa_eventos$evento_id, 1L), campos$persona)
+}
+
+# Deja una gestión o un recordatorio a nombre de una persona de la entidad; sin persona, queda solo en la entidad.
+.prosp_vincular <- function(t, fila, registro, persona) {
+  persona <- .prosp_opcion(persona, .prosp_directorio(t, fila$empresa_id, fila$PerCod)$contacto_id)
+  if (is.na(persona)) return(t)
+  t$empresa_persona_gestion <- rbind(.gestion_filas(t, "empresa_persona_gestion"), data.frame(
+    registro_id = registro, empresa_id = fila$empresa_id, persona_id = persona))
+  t
 }
 
 # Recordatorios ----
@@ -319,7 +334,7 @@
   sumar("tarea_prioridad", tarea, prioridad = "MEDIA")
   sumar("empresa_recordatorios", tarea["tarea_id"], empresa_id = id, canal = canal,
         hora = format(fecha, "%H:%M", tz = "America/Bogota"))
-  t
+  .prosp_vincular(t, tomada$fila, tarea$tarea_id, campos$persona)
 }
 
 # Recordatorios de una entidad. Todo sale de su tarea, salvo el canal y la hora: lo que cambie en el tablero se ve aquí.
@@ -378,16 +393,47 @@
 
 .prosp_separar <- function(valor) if (is.na(valor)) character() else strsplit(valor, "|", fixed = TRUE)[[1L]]
 
+.prosp_perfil_campos <- c("idioma", "zona", "nivel", "nota")
+.prosp_niveles <- c("Decisor", "Influenciador", "Usuario")
+.prosp_idiomas <- c("Español", "Inglés", "Alemán", "Francés", "Italiano", "Portugués", "Japonés", "Coreano", "Chino",
+                    "Árabe")
+.prosp_zonas <- grep("^(Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific)/", OlsonNames(),
+                     value = TRUE)
+
+# Zona horaria de cada país con una sola hora oficial. Estados Unidos y otros con varias quedan por elegir.
+.prosp_zonas_pais <- local({
+  archivo <- "/usr/share/zoneinfo/zone.tab"
+  lineas <- if (file.exists(archivo)) grep("^#", readLines(archivo, encoding = "UTF-8"), value = TRUE, invert = TRUE)
+  partes <- strsplit(as.character(lineas), "\t", fixed = TRUE)
+  zonas <- vapply(partes, `[`, character(1), 3L)
+  hora <- function(zona) {
+    paste(format(as.POSIXct(c("2026-01-15", "2026-07-15"), tz = "UTC"), "%z", tz = zona), collapse = "")
+  }
+  zonas <- split(zonas, vapply(partes, `[`, character(1), 1L))
+  unlist(lapply(zonas, function(x) if (length(unique(vapply(x, hora, character(1)))) == 1L) x[1L]))
+})
+
+# Horario laboral supuesto: lunes a viernes de 8:00 a 17:00 en la hora local de la persona.
+.prosp_en_horario <- function(zona, ahora = Sys.time()) {
+  vapply(zona, function(x) {
+    if (is.na(x)) return(NA)
+    local <- as.POSIXlt(ahora, tz = x)
+    local$wday %in% 1:5 && local$hour %in% 8:16
+  }, logical(1), USE.NAMES = FALSE)
+}
+
 # Persona del directorio. La que tiene el código de la entidad es el contacto principal: su nombre y sus datos están en
 # el registro, y su cargo y sus redes, en la tabla de personas.
 .prosp_persona_leer <- function(tablas, id, codigo) {
   d <- .gestion_filas(tablas, "empresa_personas")
   d <- d[d$persona_id %in% codigo, , drop = FALSE]
-  if (codigo != id) return(as.list(d))
+  perfil <- .gestion_filas(tablas, "empresa_persona_perfil")
+  perfil <- as.list(perfil[match(codigo, perfil$persona_id), .prosp_perfil_campos])
+  if (codigo != id) return(c(as.list(d), perfil))
   empresas <- .gestion_filas(tablas, "empresas")
   e <- empresas[match(id, empresas$empresa_id), , drop = FALSE]
-  list(persona_id = id, empresa_id = id, nombre = e$contacto, cargo = d$cargo[1L], telefono = e$telefono,
-       correo = e$correo, red = d$red[1L])
+  c(list(persona_id = id, empresa_id = id, nombre = e$contacto, cargo = d$cargo[1L], telefono = e$telefono,
+         correo = e$correo, red = d$red[1L]), perfil)
 }
 
 # Personas de una entidad: el contacto principal, el directorio y los contactos creados en Consulta por cliente.
@@ -415,6 +461,37 @@
   d
 }
 
+# Directorio con el perfil de cada persona, su hora local y su última gestión. Sin zona propia se usa la del país.
+.prosp_personas <- function(tablas, id, cliente, iso2, ahora = Sys.time()) {
+  d <- .prosp_directorio(tablas, id, cliente)
+  perfil <- .gestion_filas(tablas, "empresa_persona_perfil")
+  d <- cbind(d, perfil[match(d$contacto_id, perfil$persona_id), .prosp_perfil_campos], row.names = NULL)
+  d$zona_pais <- is.na(d$zona)
+  d$zona[d$zona_pais] <- unname(.prosp_zonas_pais[iso2])
+  d$horario <- .prosp_en_horario(d$zona, ahora)
+  gestiones <- .prosp_persona_gestiones(tablas, d$contacto_id)
+  d$ultimo <- .prosp_dia(gestiones$fecha[match(d$contacto_id, gestiones$persona_id)])
+  d$dias <- as.integer(.prosp_dia(ahora) - d$ultimo)
+  d
+}
+
+# Gestiones hechas con esas personas, de la más reciente a la más antigua.
+.prosp_persona_gestiones <- function(tablas, personas) {
+  vinculo <- .gestion_filas(tablas, "empresa_persona_gestion")
+  d <- .gestion_filas(tablas, "empresa_eventos")
+  d$persona_id <- vinculo$persona_id[match(d$evento_id, vinculo$registro_id)]
+  d <- d[d$persona_id %in% personas, , drop = FALSE]
+  d[order(d$fecha, decreasing = TRUE), , drop = FALSE]
+}
+
+# Próximo recordatorio pendiente de una persona.
+.prosp_persona_proximo <- function(tablas, id, persona) {
+  vinculo <- .gestion_filas(tablas, "empresa_persona_gestion")
+  d <- .prosp_recordatorios(tablas, id)
+  d <- d[d$estado == "PENDIENTE" & d$tarea_id %in% vinculo$registro_id[vinculo$persona_id == persona], , drop = FALSE]
+  utils::head(d, 1L)
+}
+
 # Crea, edita o, si no recibe campos, elimina una persona del directorio.
 .prosp_persona <- function(t, operacional, corte, id, campos = NULL, esperada = NULL) {
   t <- .prosp_tomar(t, operacional, corte, id)$tablas
@@ -426,7 +503,11 @@
   principal <- identical(codigo, id)
   if (is.null(campos)) {
     if (principal) stop("El contacto principal no se elimina: cambie sus datos.", call. = FALSE)
-    t$empresa_personas <- personas[!personas$persona_id %in% codigo, , drop = FALSE]
+    # Sus gestiones y recordatorios siguen en la entidad.
+    for (tabla in c("empresa_personas", "empresa_persona_perfil", "empresa_persona_gestion")) {
+      d <- .gestion_filas(t, tabla)
+      t[[tabla]] <- d[!d$persona_id %in% codigo, , drop = FALSE]
+    }
     return(t)
   }
   nombre <- .gestion_campo(campos$nombre, "nombre")
@@ -439,6 +520,10 @@
                      correo = .prosp_correo(campos$correo),
                      red = .gestion_texto(paste(redes[!is.na(redes) & nzchar(redes)], collapse = "|")))
   t$empresa_personas <- .gestion_upsert(personas, fila, "persona_id")
+  perfil <- data.frame(fila[c("persona_id", "empresa_id")], idioma = .gestion_texto(campos$idioma),
+                       zona = .prosp_opcion(campos$zona, .prosp_zonas),
+                       nivel = .prosp_opcion(campos$nivel, .prosp_niveles), nota = .gestion_texto(campos$nota))
+  t$empresa_persona_perfil <- .gestion_upsert(.gestion_filas(t, "empresa_persona_perfil"), perfil, "persona_id")
   if (principal) {
     i <- match(id, t$empresas$empresa_id)
     t$empresas[i, c("contacto", "telefono", "correo")] <- fila[c("nombre", "telefono", "correo")]

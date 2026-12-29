@@ -92,6 +92,14 @@
     empresa_personas = contrato("persona_id",
       data.frame(persona_id = ch, empresa_id = ch, nombre = ch, cargo = ch, telefono = ch, correo = ch, red = ch),
       list(ref("empresas", "empresa_id")), requeridos = c("empresa_id", "nombre")),
+    # Va aparte de empresa_personas para no cambiar las columnas de una tabla ya publicada.
+    empresa_persona_perfil = contrato("persona_id",
+      data.frame(persona_id = ch, empresa_id = ch, idioma = ch, zona = ch, nivel = ch, nota = ch),
+      list(ref("empresas", "empresa_id"), ref("empresa_personas", "persona_id")), requeridos = "empresa_id"),
+    # Persona con la que se hizo una gestión (evento) o se programó un recordatorio (tarea).
+    empresa_persona_gestion = contrato("registro_id",
+      data.frame(registro_id = ch, empresa_id = ch, persona_id = ch),
+      list(ref("empresas", "empresa_id")), requeridos = c("empresa_id", "persona_id")),
     # La región solo se guarda cuando se corrige a mano: si está vacía, sale del país.
     empresa_segmento = contrato("empresa_id", data.frame(empresa_id = ch, foco = ch, region = ch),
                                 list(ref("empresas", "empresa_id")), requeridos = character()),

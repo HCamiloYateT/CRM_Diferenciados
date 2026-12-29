@@ -18,13 +18,9 @@
     clientes_recuperar = .vista("Por recuperar", "empresas"), descartados = .vista("Descartados", "empresas"),
     conversiones = .vista("Conversión", "empresas")
   ),
-  "Cohortes de clientes" = list(
-    cohortes = .vista("Clientes nuevos por período", "primer_pedido_cliente",
-      "Cada cliente cuenta en el período de su primer pedido observado. La cobertura histórica limita la cohorte.")
-  ),
   # En las vistas por construir, la nota describe el alcance propuesto.
   "Analítica comercial" = list(
-    analitica_rfm = .vista("Segmentación RFM", "margenes"),
+    cohortes = .vista("Cohortes de clientes", "pedidos"), analitica_rfm = .vista("Segmentación RFM", "margenes"),
     analitica_canasta = .vista("Canasta de productos", "lineas_pedido", c(
       "Pregunta" = "¿Qué productos compran juntos y qué se le puede ofrecer a cada cliente?",
       "Alcance propuesto" = paste("Market basket con soporte, confianza y lift, por pedido y por cliente, y productos",
@@ -91,7 +87,7 @@
 .consultas_comerciales <- names(.grupos[["Consultas individuales"]])
 .consultas_historicas <- names(.grupos[["Consultas históricas"]])
 .vistas_navegacion <- names(do.call(c, unname(.grupos[.grupos_navegacion])))
-.iconos <- c("clipboard-list", "briefcase", "filter", "chart-gantt", "magnifying-glass-chart", "flask", "chart-line",
+.iconos <- c("clipboard-list", "briefcase", "filter", "magnifying-glass-chart", "flask", "chart-line",
              "calculator", "magnifying-glass", "clock-rotate-left", "gear")
 
 .fuente <- function(dominio, clave, campos = clave, pendiente = "Pendiente de fuente") {
@@ -154,7 +150,7 @@
                    "Países" = "paises_syscafe"),
   muestras = c("Envíos" = "remisiones", "Evaluaciones" = "evaluaciones"),
   seguimiento = c("Historial de envío" = "remisiones", "Resultados" = "evaluaciones"),
-  cohortes = c("Parámetros de retención y reactivación" = "parametros"),
+  cohortes = c("Historial de etapas" = "empresa_eventos"),
   margen_cliente = c("Identidad comercial" = "clientes"),
   margen_pais = c("Homologación ISO" = "paises"),
   atributos = c("Homologación de productos" = "productos"),

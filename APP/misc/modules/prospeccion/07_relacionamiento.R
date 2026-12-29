@@ -50,7 +50,7 @@
 }
 
 # Ventana de relacionamiento: a la izquierda se registra y a la derecha queda la bitácora.
-.RelacionamientoUI <- function(ns, asesores, propio) {
+.RelacionamientoUI <- function(ns, asesores, propio, personas, persona = NULL) {
   requerido <- racafeCore::Obligatorio
   area <- function(...) racafeForms::racafeInputTextArea(..., rows = 4, ns = ns)
   boton <- function(id, etiqueta, icono) {
@@ -63,11 +63,15 @@
              racafeForms::racafeForm(size = "compact", variant = "plain", formulario)),
       column(12, class = "col-lg-6", .subtitulo(titulo_lista, tags$h3), uiOutput(ns(lista))))
   }
+  con_quien <- function(id) {
+    .prosp_selector(ns, id, "Persona", personas, selected = persona, empty_label = "Sin persona específica")
+  }
   manana <- as.POSIXct(paste(.HoyProductos() + 1L, "09:00"), tz = "America/Bogota")
   tagList(
     .titulo_seccion("Relacionamiento"),
     columnas("Nueva gestión", tagList(
-      .prosp_selector(ns, "medio", requerido("Tipo de gestión"), .prosp_medios, empty_label = "Seleccione…"),
+      racafeForms::racafeFormRow(responsive = "fixed", con_quien("persona"),
+        .prosp_selector(ns, "medio", requerido("Tipo de gestión"), .prosp_medios, empty_label = "Seleccione…")),
       area("detalle", requerido("Comentario"), placeholder = "Describa la gestión realizada"),
       boton("guardar", "Guardar gestión", "check")), "Bitácora", "bitacora"),
     .titulo_seccion("Recordatorios", descripcion = paste("Cada uno crea una tarea para el asesor en Notas y tareas;",
@@ -77,7 +81,9 @@
         racafeForms::racafeInputSelect("asesor", requerido("Asesor"), asesores, selected = intersect(propio, asesores),
                                        empty_label = "Seleccione…", uppercase = FALSE, ns = ns),
         .prosp_selector(ns, "canal", requerido("Canal"), .prosp_canales, empty_label = "Seleccione…")),
-      racafeForms::racafeInputDateTime("fecha", requerido("Fecha y hora"), value = manana, min = Sys.time(), ns = ns),
+      racafeForms::racafeFormRow(responsive = "fixed", con_quien("persona_recordatorio"),
+        racafeForms::racafeInputDateTime("fecha", requerido("Fecha y hora"), value = manana, min = Sys.time(),
+                                         ns = ns)),
       area("mensaje", requerido("Mensaje"), placeholder = "Qué se debe hacer y con quién"),
       boton("programar", "Programar", "calendar-plus")), "Recordatorios programados", "recordatorios"))
 }
@@ -113,7 +119,7 @@
     }
     observeEvent(input$guardar, {
       e <- req(entidad())
-      campos <- list(medio = input$medio, detalle = input$detalle)
+      campos <- list(medio = input$medio, detalle = input$detalle, persona = input$persona)
       guardado <- escribir(function(t, operacional, corte, usuario) {
         .prosp_gestionar(t, operacional, corte, e$empresa_id, e$etapa, campos, usuario)
       }, "Gestión registrada")
@@ -121,7 +127,8 @@
     })
     observeEvent(input$programar, {
       e <- req(entidad())
-      campos <- list(asesor = input$asesor, canal = input$canal, fecha = input$fecha, mensaje = input$mensaje)
+      campos <- list(asesor = input$asesor, canal = input$canal, fecha = input$fecha, mensaje = input$mensaje,
+                     persona = input$persona_recordatorio)
       tarea <- basename(tempfile("tarea-"))
       guardado <- escribir(function(t, operacional, corte, usuario) {
         .prosp_recordar(t, operacional, corte, e$empresa_id, campos, usuario, tarea)
@@ -140,14 +147,16 @@
       tarea <- input$cumplir
       escribir(function(t, operacional, corte, usuario) .prosp_cumplir(t, id, tarea), "Recordatorio cumplido")
     })
-    function(fila) {
+    function(fila, persona = NULL) {
       if (prosp$sin_permiso()) return(invisible(NULL))
       entidad(fila)
       activos <- .asesores_catalogo(publicaciones()$crm$tablas, solo_activos = TRUE)
+      personas <- .prosp_directorio(prosp$fuente()$tablas, fila$empresa_id, fila$PerCod)
       showModal(racafeForms::racafeModalDetail(
         title = paste(c(stats::na.omit(fila$PerCod), fila$empresa), collapse = " - "), size = "ventana",
         .prosp_etapa_vigente(fila), .RelacionamientoUI(ns, stats::setNames(activos$usuario, activos$nombre),
-                                                       .asesor_usuario(prosp$identidad$usuario %||% "")),
+                                                       .asesor_usuario(prosp$identidad$usuario %||% ""),
+                                                       stats::setNames(personas$contacto_id, personas$nombre), persona),
         footer = racafeForms::racafeModalFooter(modalButton("Cerrar"))))
     }
   })
