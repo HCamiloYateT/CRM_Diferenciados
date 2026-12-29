@@ -1,21 +1,25 @@
 # Prospección: etapas, reglas y operaciones ----
 
-.prosp_compradores <- c("Roaster", "Distributor", "Trading House")
-# Tipos de la lista anterior con un equivalente claro; los demás se leen como están hasta que se editen.
-.prosp_equivalencias <- c(Tostador = "Roaster", Distribuidor = "Distributor")
-.prosp_focos <- c("Strategic", "Liquidity", "Value added", "Low focus", "Potential")
+.prosp_compradores <- c("Importador", "Tostador", "Distribuidor", "Cadena", "Casa comercializadora")
+.prosp_focos <- c("Estratégico", "Liquidez", "Valor agregado", "Bajo foco", "Potencial")
+# Nombres en inglés con los que se guardaron tipos, focos y regiones: se leen con su equivalente en español.
+.prosp_equivalencias <- c(Roaster = "Tostador", Distributor = "Distribuidor",
+  `Trading House` = "Casa comercializadora", Strategic = "Estratégico", Liquidity = "Liquidez",
+  `Value added` = "Valor agregado", `Low focus` = "Bajo foco", Potential = "Potencial", NAM = "Norteamérica",
+  `Eur-UE` = "Unión Europea", `Eur-Non EU` = "Europa fuera de la UE",
+  `Middle East & Africa` = "Medio Oriente y África", `Asia & Oceania` = "Asia y Oceanía", Latam = "Latinoamérica")
 # Región de la ubicación del cliente, no del destino de la carga, según el código ISO de su país.
 .prosp_regiones <- lapply(c(
-  NAM = "US CA BM GL PM",
-  `Eur-UE` = "AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK AX",
-  `Eur-Non EU` = "AD AL BA BY CH FO GB GG GI IM IS JE LI MC MD ME MK NO RS RU SJ SM UA VA XK",
-  `Middle East & Africa` = paste("AE AM AO AZ BF BH BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GE GH GM GN GQ",
+  `Norteamérica` = "US CA BM GL PM",
+  `Unión Europea` = "AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK AX",
+  `Europa fuera de la UE` = "AD AL BA BY CH FO GB GG GI IM IS JE LI MC MD ME MK NO RS RU SJ SM UA VA XK",
+  `Medio Oriente y África` = paste("AE AM AO AZ BF BH BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GE GH GM GN GQ",
     "GW IL IO IQ IR JO KE KM KW LB LR LS LY MA MG ML MR MU MW MZ NA NE NG OM PS QA RE RW SA SC SD SH SL SN SO SS ST",
     "SY SZ TD TF TG TN TR TZ UG YE YT ZA ZM ZW"),
-  `Asia & Oceania` = paste("AF AS AU BD BN BT CC CK CN CX FJ FM GU HK HM ID IN JP KG KH KI KP KR KZ LA LK MH MM MN",
+  `Asia y Oceanía` = paste("AF AS AU BD BN BT CC CK CN CX FJ FM GU HK HM ID IN JP KG KH KI KP KR KZ LA LK MH MM MN",
     "MO MP MV MY NC NF NP NR NU NZ PF PG PH PK PN PW SB SG TH TJ TK TL TM TO TV TW UM UZ VN VU WF WS"),
-  Latam = paste("AG AI AR AW BB BL BO BQ BR BS BV BZ CL CO CR CU CW DM DO EC FK GD GF GP GS GT GY HN HT JM KN KY LC",
-    "MF MQ MS MX NI PA PE PR PY SR SV SX TC TT UY VC VE VG VI")), function(x) strsplit(x, " ")[[1L]])
+  `Latinoamérica` = paste("AG AI AR AW BB BL BO BQ BR BS BV BZ CL CO CR CU CW DM DO EC FK GD GF GP GS GT GY HN HT JM",
+    "KN KY LC MF MQ MS MX NI PA PE PR PY SR SV SX TC TT UY VC VE VG VI")), function(x) strsplit(x, " ")[[1L]])
 .prosp_origenes <- c("Feria", "Referencia", "Visita", "Correo", "Redes sociales", "Otro canal")
 # Origen de los clientes que ya compraban al iniciar el registro de prospección. No se puede elegir a mano.
 .prosp_carga <- list(origen = "Carga inicial", hasta = as.Date("2026-12-31"))
@@ -107,7 +111,7 @@
   do.call(rbind, c(list(vacia), unname(filas)))
 }
 
-.prosp_tipo <- function(x) unname(ifelse(x %in% names(.prosp_equivalencias), .prosp_equivalencias[x], x))
+.prosp_vigente <- function(x) unname(ifelse(x %in% names(.prosp_equivalencias), .prosp_equivalencias[x], x))
 
 # Una fila por entidad: los registros de prospección y los clientes con pedidos que nunca se registraron.
 .prosp_base <- function(tablas, operacional, corte, hoy = .HoyProductos()) {
@@ -135,11 +139,11 @@
   oficial <- .prod_texto(clientes, "iso2")[i]
   oficial[propio | !oficial %in% substr(.conversion_iso, 1L, 2L)] <- NA
   d$iso2 <- ifelse(is.na(oficial), d$iso2, oficial)
-  d$comprador <- .prosp_tipo(d$comprador)
+  d$comprador <- .prosp_vigente(d$comprador)
   segmento <- .gestion_filas(tablas, "empresa_segmento")
   segmento <- segmento[match(d$empresa_id, segmento$empresa_id), , drop = FALSE]
-  d$foco <- segmento$foco
-  d$region <- ifelse(is.na(segmento$region), .prosp_region(d$iso2), segmento$region)
+  d$foco <- .prosp_vigente(segmento$foco)
+  d$region <- ifelse(is.na(segmento$region), .prosp_region(d$iso2), .prosp_vigente(segmento$region))
   # Último cambio de etapa y última gestión de cada registro.
   eventos <- .gestion_filas(tablas, "empresa_eventos")
   eventos <- eventos[order(eventos$fecha), , drop = FALSE]

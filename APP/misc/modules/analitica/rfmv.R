@@ -21,6 +21,8 @@
                     "Recencia × volumen" = "RV", "Margen × frecuencia" = "MF", "Volumen × frecuencia" = "VF")
 .rfmv_ventanas <- c("3 meses" = "3", "6 meses" = "6", "12 meses" = "12", "24 meses" = "24", "36 meses" = "36",
                     "Personalizada" = "otra")
+.rfmv_poblaciones <- c("Todos" = "todos", "Sin inactivos" = "sin_inactivos", "Sin descartados" = "activos",
+                       "Sin inactivos ni descartados" = "vigentes", "Solo descartados" = "descartados")
 .rfmv_medidas <- c("Clientes" = "Clientes", "% de clientes" = "ParteClientes", "Sacos" = "Sacos",
                    "% de sacos" = "ParteSacos", "Margen (COP)" = "Margen", "% del margen" = "ParteMargen",
                    "Margen por saco (COP)" = "MargenSaco")
@@ -226,7 +228,7 @@
 
 # Vista ----
 
-# Interfaz: filtros, indicadores, tres pestañas de análisis y el detalle, que responde a lo que se elija arriba.
+# Interfaz: filtros, indicadores, tres pestañas de análisis y el detalle en un modal con lo que se elija.
 RfmvUI <- function(id) {
   ns <- NS(id)
   matriz <- function(n, inicial) {
@@ -243,7 +245,7 @@ RfmvUI <- function(id) {
   dimensiones <- tagList(
     fluidRow(.ana_elegir(ns, "celda", "Medida de las matrices", .rfmv_celdas, empty = FALSE)),
     fluidRow(matriz(1L, "RF"), matriz(2L, "VM")),
-    .nota_pie_crm(list("Haga clic en una celda para ver sus clientes en el detalle.",
+    .nota_pie_crm(list("Haga clic en una celda para ver sus clientes.",
                        paste("En volumen × margen: arriba a la derecha, estratégicos; arriba a la izquierda, rentables",
                              "con potencial; abajo a la derecha, intensivos en volumen."))),
     .titulo_seccion("Volumen y rentabilidad por saco", lectura = list(
@@ -251,7 +253,7 @@ RfmvUI <- function(id) {
                 "saco."),
       .concepto("Tamaño", "Valor absoluto del margen acumulado."),
       .concepto("Línea en cero", "Los clientes por debajo dejan pérdida en cada saco."))),
-    .prosp_grafica_ui(ns("dispersion"), 380))
+    .prosp_grafica_ui(ns("dispersion"), 780))
   dinamica <- tagList(
     .titulo_seccion("Migración de segmentos",
                     .ana_control(ns, "migracion", NULL, .rfmv_celdas, empty = FALSE),
@@ -277,29 +279,25 @@ RfmvUI <- function(id) {
                                                              ns = ns)),
                .ana_elegir(ns, "meses", "Comparar con hace", c("3 meses" = "3", "6 meses" = "6", "12 meses" = "12",
                                                                "24 meses" = "24"), selected = "6", empty = FALSE),
-               .ana_elegir(ns, "poblacion", "Población", c("Todos" = "todos", "Sin descartados" = "activos",
-                                                           "Solo descartados" = "descartados"), empty = FALSE)),
+               .ana_elegir(ns, "poblacion", "Población", .rfmv_poblaciones, empty = FALSE)),
       .ana_filtros_ui(ns),
       uiOutput(ns("estado")),
-      .titulo_seccion("Indicadores", metodologia = .rfmv_metodologia, glosario = .rfmv_glosario),
+      .titulo_seccion("Indicadores", .boton(ns("ver_todos"), "Ver clientes", "table-list"),
+                      metodologia = .rfmv_metodologia, glosario = .rfmv_glosario),
       uiOutput(ns("kpis")),
       racafeForms::racafeTabs(id = ns("seccion"), engine = "bs4dash", tabPanel("Segmentos", segmentos),
-                              tabPanel("Dimensiones", dimensiones), tabPanel("Dinámica", dinamica)),
-      .titulo_seccion("Detalle de clientes"), uiOutput(ns("seleccion")),
-      fluidRow(column(12, class = "col-lg-6", .prosp_selector(ns, "segmento", "Segmento", .rfmv_segmentos$Segmento,
-                                                             multiple = TRUE, empty_label = "Todos"))),
-      .prosp_tabla_ui(ns("detalle"), texto = "Haga clic en el código para abrir la ficha del cliente."))
+                              tabPanel("Dimensiones", dimensiones), tabPanel("Dinámica", dinamica)))
 }
 
 # Servidor: puntúa a todos los clientes y muestra los que dejan los filtros.
 Rfmv <- function(id, datos, consultar) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
-    elegido <- .ana_seleccion(input, output, session)
+    elegido <- .ana_modal(session)
     filtrados <- .ana_filtros(input, session, datos$clientes)
     clientes <- reactive({
       d <- filtrados()
-      switch(req(input$poblacion), activos = d[!d$descartado, , drop = FALSE],
+      switch(req(input$poblacion), activos = , vigentes = d[!d$descartado, , drop = FALSE],
              descartados = d[d$descartado, , drop = FALSE], d)
     })
     # Parámetros ----
@@ -318,6 +316,7 @@ Rfmv <- function(id, datos, consultar) {
     base <- reactive(.rfmv_base(datos$ventas(), corte(), restar(), .ana_ventana(as.integer(req(input$meses)))))
     d <- reactive({
       x <- base()[base()$PerCod %in% clientes()$PerCod, , drop = FALSE]
+      if (input$poblacion %in% c("sin_inactivos", "vigentes")) x <- x[x$Segmento != "Inactivos", , drop = FALSE]
       validate(need(nrow(x) > 0L, "Sin compras en el PyG para los filtros activos."))
       x <- cbind(x, clientes()[match(x$PerCod, clientes()$PerCod), setdiff(names(clientes()), "PerCod")])
       x[order(match(x$Segmento, .rfmv_segmentos$Segmento), -x$Margen), , drop = FALSE]
@@ -332,16 +331,14 @@ Rfmv <- function(id, datos, consultar) {
         racafeForms::racafeUpdateSelect(session, campo,
                                         selected = c(ventana = "12", meses = "6", poblacion = "todos")[[campo]])
       }
-      racafeForms::racafeUpdateSelect(session, "segmento", selected = character())
-      elegido$limpiar()
     })
     ver_segmentos <- function(segmentos, texto) {
-      racafeForms::racafeUpdateSelect(session, "segmento", selected = character())
       elegido$fijar(texto, d()$PerCod[d()$Segmento %in% segmentos])
     }
+    observeEvent(input$ver_todos, elegido$fijar("Clientes", d()$PerCod))
     # Indicadores ----
     .ana_cajas(output, ns, "kpis", .rfmv_cajas,
-               reactive(.rfmv_indicadores(d(), sum(!clientes()$PerCod %in% d()$PerCod))),
+               reactive(.rfmv_indicadores(d(), sum(!clientes()$PerCod %in% base()$PerCod))),
                c("Clientes estratégicos", "Clientes en riesgo", "Compra única", "Cambiaron de segmento"),
                function(caja) {
                  x <- d()
@@ -401,12 +398,15 @@ Rfmv <- function(id, datos, consultar) {
                       "<br><b>Margen por saco</b> ", f("MargenSaco", "moneda_entera"), "<br><b>Días sin compra</b> ",
                       x$Dias, "<br><b>Días con compra</b> ", x$Frecuencia, "<br><b>Segmento</b> ", x$Segmento)
       p <- .ana_dispersion(x, "Sacos", "MargenSaco", "Margen", "Familia", .rfmv_familias,
-        c("Sacos de la ventana", "Margen por saco (COP)"), texto, alto = 380,
+        c("Sacos de la ventana", "Margen por saco (COP)"), texto, alto = 780,
         formas = list(list(type = "line", x0 = 0, x1 = 1, xref = "paper", y0 = 0, y1 = 0,
                            line = list(color = "#6B7280", dash = "dot"))))
       .ana_clicable(p, ns("dispersion"))
     })
-    .ana_clic(session, "dispersion", function(punto) ficha(unlist(punto$customdata)[1L]))
+    .ana_clic(session, "dispersion", function(punto) {
+      elegido$limpiar()
+      ficha(unlist(punto$customdata)[1L])
+    })
     # Dinámica ----
     cortos <- function(x) ifelse(x == .rfmv_sin_compras, x, .rfmv_segmentos$Corto[match(x, .rfmv_segmentos$Segmento)])
     output$cambios <- plotly::renderPlotly({
@@ -470,7 +470,6 @@ Rfmv <- function(id, datos, consultar) {
     # Detalle ----
     detalle <- reactive({
       x <- elegido$aplicar(d())
-      if (length(input$segmento)) x <- x[x$Segmento %in% input$segmento, , drop = FALSE]
       x$Descartado <- ifelse(x$descartado, "Sí", "No")
       x
     })
@@ -507,7 +506,8 @@ Rfmv <- function(id, datos, consultar) {
         .titulo_seccion("Evolución de los puntajes", descripcion = "Últimos 12 cierres de mes, de 1 a 5."),
         .prosp_grafica_ui(ns("ficha_puntajes"), 220),
         .titulo_seccion("Sacos y margen de cada ventana"), .prosp_tabla_ui(ns("ficha_tabla"), searchable = FALSE),
-        .boton(ns("consultar"), "Consulta por cliente", "user")))
+        div(class = "d-flex flex-wrap", style = "gap:8px;", elegido$boton(),
+            .boton(ns("consultar"), "Consulta por cliente", "user"))))
     }
     propia <- reactive({
       x <- historia()[historia()$PerCod == req(abierto()), , drop = FALSE]

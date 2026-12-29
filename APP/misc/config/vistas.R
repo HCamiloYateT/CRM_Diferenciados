@@ -18,7 +18,6 @@
     clientes_recuperar = .vista("Por recuperar", "empresas"), descartados = .vista("Descartados", "empresas"),
     conversiones = .vista("Conversión", "empresas")
   ),
-  # En las vistas por construir, la nota describe el alcance propuesto.
   "Analítica comercial" = list(
     cohortes = .vista("Cohortes de clientes", "pedidos"),
     analitica_rfm = .vista("Segmentación RFMV de clientes", "margenes"),
@@ -26,14 +25,6 @@
     analitica_canales = .vista("Eficiencia por canal", "empresas"),
     analitica_recompra = .vista("Recompra y abandono", "pedidos"),
     analitica_valor = .vista("Valor del cliente", "margenes"),
-    analitica_concentracion = .vista("Concentración de ventas", "pedidos", c(
-      "Pregunta" = "¿Cuánto depende el negocio de pocos clientes, países o productos?",
-      "Alcance propuesto" = "Curva de Pareto, participación de los principales y evolución de la dependencia.",
-      "Datos" = "Disponibles.")),
-    analitica_precio = .vista("Precio, volumen y mezcla", "margenes", c(
-      "Pregunta" = "¿El margen cambió por precio, por volumen o por la mezcla de productos?",
-      "Alcance propuesto" = "Descomposición de la variación entre dos períodos por cliente, país y producto.",
-      "Datos" = "Márgenes disponibles por pedido. La mezcla necesita productos homologados.")),
     analitica_estacionalidad = .vista("Estacionalidad y pronóstico", "pedidos")
   ),
   "Muestras" = list(muestras = .vista("Muestras", "muestras")),

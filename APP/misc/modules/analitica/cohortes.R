@@ -1,40 +1,40 @@
 # Cohortes de clientes ----
 
-# Cohorte de cada cliente en el período; «Reactivado» ya había sido cliente, pero no estaba activo al inicio.
+# Cohorte de cada cliente en el período; «Reactivado» ya había sido cliente, pero estaba descartado al inicio.
 .coh_colores <- c(Inicial = "#48515A", Nuevo = "#D8A145", Reactivado = "#97702E")
 .coh_nombres <- c(Inicial = "Población inicial", Nuevo = "Clientes nuevos", Reactivado = "Reactivados")
-.coh_reglas <- c("Descartados y por recuperar" = "ventana", "Solo descartados" = "descarte")
 .coh_dimensiones <- c("Responsable" = "Responsable", "Región" = "region", "Tipo de comprador" = "comprador",
                       "Foco" = "foco")
-.coh_medidas <- c("Permanencia como cliente" = "permanencia", "Compra en el período" = "compra",
+.coh_medidas <- c("Activos" = "activos", "Permanencia como cliente" = "permanencia", "Compra en el período" = "compra",
                   "Sacos" = "sacos", "Margen (COP millones)" = "margen",
                   "Pedidos por cliente con compra" = "frecuencia")
 .coh_cajas <- c(`Población inicial` = "users", `Captación acumulada` = "user-plus", Reactivaciones = "rotate-left",
-                `Bajas acumuladas` = "user-minus", `Población final` = "people-group",
+                `Descartes acumulados` = "user-minus", `Población final` = "people-group",
                 `Crecimiento neto` = "arrow-trend-up", `Retención de población inicial` = "user-check",
                 `Retención de clientes nuevos` = "user-clock", `Participación de clientes nuevos` = "chart-pie",
-                `Bajas por mes` = "calendar-minus")
+                `Descartes por mes` = "calendar-minus")
 
 .coh_metodologia <- list(
-  .concepto("Población", "Población anterior + altas + reactivaciones − bajas. También es la suma de los activos de",
-            "cada cohorte."),
-  .concepto("Crecimiento neto", "Altas + reactivaciones − bajas. El relativo lo divide por la población inicial."),
-  .concepto("Retención", "Activos de la cohorte ÷ población inicial o altas acumuladas, según el caso."),
-  .concepto("Deserción", "1 − retención: los que no están activos al cierre."),
-  .concepto("Bajas por mes", "Bajas del período ÷ suma de los activos al empezar cada mes."),
-  .concepto("Permanencia estimada", "1 ÷ bajas por mes. Supone que el ritmo de bajas no cambia."),
+  .concepto("Población", "Población anterior + altas + reactivaciones − descartes. Solo un descarte la reduce: quien",
+            "deja de comprar pasa a «Por recuperar», pero sigue siendo cliente."),
+  .concepto("Crecimiento neto", "Altas + reactivaciones − descartes. El relativo lo divide por la población inicial."),
+  .concepto("Retención", "Clientes de la cohorte sin descartar ÷ población inicial o altas acumuladas, según el caso."),
+  .concepto("Deserción", "1 − retención: los descartados al cierre."),
+  .concepto("Descartes por mes", "Descartes del período ÷ suma de los clientes al empezar cada mes."),
+  .concepto("Permanencia estimada", "1 ÷ descartes por mes. Supone que ese ritmo no cambia."),
   .concepto("Meses incompletos", "El primero y el último solo cuentan los días dentro del período elegido."),
   .concepto("Filtros", "Limitan los clientes con sus datos de hoy; todas las cifras usan los mismos clientes."))
 .coh_glosario <- list(
-  .concepto("Población inicial", "Clientes activos el día anterior a la fecha inicial."),
+  .concepto("Población inicial", "Clientes del día anterior a la fecha inicial, activos o por recuperar. No incluye a",
+            "los descartados."),
   .concepto("Cliente nuevo", "Hizo su primer pedido vigente dentro del período. Sigue siendo nuevo hasta la fecha",
             "final."),
-  .concepto("Reactivado", "Había sido cliente, no estaba activo al inicio y volvió durante el período. No es un",
+  .concepto("Reactivado", "Había sido cliente, estaba descartado al inicio y volvió durante el período. No es un",
             "cliente nuevo."),
-  .concepto("Reactivación", "Movimiento de un cliente que vuelve después de una baja, sea cual sea su cohorte."),
-  .concepto("Baja por descarte", "Se descartó a mano en Prospección. Solo existen desde que se registran allí."),
-  .concepto("Baja por recuperar", "Pasó su ventana de compra sin un pedido nuevo. Se calcula con los pedidos que se",
-            "conocían en cada fecha, así que cubre toda la historia."))
+  .concepto("Reactivación", "Movimiento de un cliente que vuelve después de un descarte, sea cual sea su cohorte."),
+  .concepto("Descarte", "Se cerró a mano en Prospección. Solo existen desde que se registran allí."),
+  .concepto("Por recuperar", "Cliente inactivo: pasó su ventana de compra sin un pedido nuevo. No sale de la",
+            "población; su evolución está en Activos e inactivos."))
 
 # Historia de estados ----
 
@@ -157,24 +157,24 @@
   desercion <- function(retencion, bajas) paste0("Deserción: ", p(1 - retencion), " (", n(bajas), ")")
   list(c(n(t$inicial), n(t$altas), n(t$reactivaciones), n(t$bajas), n(t$final), n(t$neto), p(t$retencion_inicial),
          p(t$retencion_nuevos), p(t$participacion), p(t$bajas_mes)),
-       c("Activos el día anterior al período", "Clientes con su primer pedido", "Volvieron después de una baja",
+       c("Clientes el día anterior al período", "Clientes con su primer pedido", "Volvieron después de un descarte",
          paste("De la población inicial:", n(sum(x$BajasInicial))),
-         paste("Reactivados activos:", n(ultimo$Reactivado)),
+         paste("Reactivados:", n(ultimo$Reactivado)),
          paste("Crecimiento relativo:", p(t$relativo)), desercion(t$retencion_inicial, t$inicial - ultimo$Inicial),
          desercion(t$retencion_nuevos, t$altas - ultimo$Nuevo),
-         paste("Nuevos activos al cierre:", n(ultimo$Nuevo)),
+         paste("Nuevos al cierre:", n(ultimo$Nuevo)),
          paste("Permanencia estimada:", if (isTRUE(t$bajas_mes > 0)) paste(.prosp_decimal(1 / t$bajas_mes), "meses")
-               else "sin bajas para medirla")))
+               else "sin descartes para medirla")))
 }
 
 # Tabla de conciliación: un indicador por fila y un mes por columna.
 .coh_conciliacion <- function(x) {
   hay <- sum(x$Reactivaciones) > 0
-  filas <- c("Población inicial activa" = "Inicial", "Altas del mes" = "Altas",
+  filas <- c("Población inicial" = "Inicial", "Altas del mes" = "Altas",
              if (hay) c("Reactivaciones del mes" = "Reactivaciones"),
-             "Bajas de población inicial" = "BajasInicial", "Bajas de clientes nuevos" = "BajasNuevo",
-             if (hay) c("Bajas de reactivados" = "BajasReactivado"), "Nuevos acumulados activos" = "Nuevo",
-             if (hay) c("Reactivados activos" = "Reactivado"), "Población activa total" = "Poblacion")
+             "Descartes de población inicial" = "BajasInicial", "Descartes de clientes nuevos" = "BajasNuevo",
+             if (hay) c("Descartes de reactivados" = "BajasReactivado"), "Nuevos acumulados" = "Nuevo",
+             if (hay) c("Reactivados" = "Reactivado"), "Población total" = "Poblacion")
   valores <- t(as.matrix(x[unname(filas)]))
   colnames(valores) <- c("Inicio", .etiquetas_mes_crm(x$Mes[-1L]))
   cbind(data.frame(Grupo = names(filas)), as.data.frame(valores, check.names = FALSE), row.names = NULL)
@@ -208,7 +208,8 @@
 }
 
 # Matriz de cohortes por fecha de primer pedido y tiempo transcurrido. Compara clientes con la misma antigüedad y deja
-# vacío lo que aún no ha pasado. El margen sale de las operaciones del PyG y las demás medidas, de los pedidos.
+# vacío lo que aún no ha pasado. «Permanencia» y «Activos» leen el estado de `historia`. El margen
+# sale de las operaciones del PyG y las demás medidas, de los pedidos.
 .coh_antiguedad <- function(historia, pedidos, margenes, inicio, fin, medida) {
   alta <- historia[historia$tipo == "Alta" & historia$fecha >= inicio & historia$fecha <= fin, , drop = FALSE]
   if (!nrow(alta)) return(NULL)
@@ -228,13 +229,13 @@
     min(as.Date(sprintf("%d-%02d-01", siguiente %/% 12L, siguiente %% 12L + 1L)) - 1, fin)
   }
   estados <- lapply(stats::setNames(nm = indices[1L]:ultimo), function(i) {
-    if (medida == "permanencia") .coh_estado(historia, alta$PerCod, cierre(i)) %in% "Activo"
+    if (medida %in% c("permanencia", "activos")) .coh_estado(historia, alta$PerCod, cierre(i)) %in% "Activo"
   })
   medir <- function(grupos, edad) {
     grupos <- grupos[grupos + edad <= ultimo]
     if (!length(grupos)) return(NA_real_)
     base <- cohorte %in% grupos
-    if (medida == "permanencia") {
+    if (medida %in% c("permanencia", "activos")) {
       return(sum(vapply(grupos, function(g) sum(estados[[as.character(g + edad)]][cohorte == g]), 1)) / sum(base))
     }
     x <- p[p$periodo == cohorte[match(p$PerCod, alta$PerCod)] + edad & p$PerCod %in% alta$PerCod[base], , drop = FALSE]
@@ -280,8 +281,8 @@
 # Cascada de la población inicial a la final. La última barra es la suma de los pasos, no un valor aparte.
 .coh_grafica_cascada <- function(x) {
   bajas <- colSums(x[paste0("Bajas", names(.coh_colores))])
-  pasos <- c(Altas = sum(x$Altas), Reactivaciones = sum(x$Reactivaciones), "Bajas de iniciales" = -bajas[[1L]],
-             "Bajas de nuevos" = -bajas[[2L]], "Bajas de reactivados" = -bajas[[3L]])
+  pasos <- c(Altas = sum(x$Altas), Reactivaciones = sum(x$Reactivaciones), "Descartes de iniciales" = -bajas[[1L]],
+             "Descartes de nuevos" = -bajas[[2L]], "Descartes de reactivados" = -bajas[[3L]])
   # Sin reactivaciones, sus dos pasos sobran.
   if (!pasos[["Reactivaciones"]]) pasos <- pasos[!grepl("eactiva", names(pasos))]
   nombres <- c("Inicial", names(pasos), "Final")
@@ -293,8 +294,8 @@
     cliponaxis = FALSE, connector = list(line = list(color = "#CBD2D9", width = 1)),
     increasing = list(marker = list(color = "#D8A145")), decreasing = list(marker = list(color = "#DA291C")),
     totals = list(marker = list(color = "#48515A")),
-    hovertemplate = .plotly_hover_crm("%{x}", "Clientes", "%{text}"))
-  .presupuesto_plot(p, list(hovermode = "closest", showlegend = FALSE, margin = list(l = 20, r = 20, t = 24, b = 70),
+    hovertemplate = "<b>Clientes</b> %{text}<extra></extra>")
+  .presupuesto_plot(p, list(showlegend = FALSE, margin = list(l = 20, r = 20, t = 24, b = 70),
     xaxis = list(title = "", categoryorder = "array", categoryarray = etiquetas, tickangle = 0),
     yaxis = list(title = "", showticklabels = FALSE, rangemode = "tozero")))
 }
@@ -328,9 +329,9 @@ CohortesUI <- function(id) {
     .titulo_seccion("Indicadores", metodologia = .coh_metodologia, glosario = .coh_glosario),
     uiOutput(ns("kpis")),
     fluidRow(
-      mitad(.titulo_seccion("Evolución de la población", descripcion = "Clientes activos al cierre de cada mes.",
+      mitad(.titulo_seccion("Evolución de la población", descripcion = "Clientes sin descartar al cierre de cada mes.",
         lectura = list(
-          .concepto("Altura total", "Clientes activos en ese mes."),
+          .concepto("Altura total", "Clientes en ese mes, compren o no."),
           .concepto("Franjas", "Qué parte viene de la población inicial y cuál se incorporó después."),
           .concepto("Señal de alerta", "Si la franja inicial se adelgaza y la total no baja, el crecimiento depende de",
                     "reemplazar clientes."))), .prosp_grafica_ui(ns("areas"), 320)),
@@ -340,10 +341,10 @@ CohortesUI <- function(id) {
           .concepto("Dorado y rojo", "Lo que suma y lo que resta clientes. Los pasos llevan de una barra gris a",
                     "la otra."))), .prosp_grafica_ui(ns("cascada"), 320))),
     fluidRow(
-      mitad(.titulo_seccion("Retención por cohorte", descripcion = "Clientes de cada cohorte que siguen activos.",
+      mitad(.titulo_seccion("Retención por cohorte", descripcion = "Clientes de cada cohorte que no se han descartado.",
         lectura = list(
           .concepto("Población inicial", "Empieza en 100%: es el mismo grupo durante todo el período."),
-          .concepto("Clientes nuevos", "Su base crece cada mes. Los recién llegados han tenido poco tiempo para irse,",
+          .concepto("Clientes nuevos", "Su base crece cada mes. Los recién llegados llevan poco tiempo,",
                     "así que esta línea no se compara de igual a igual con la otra."),
           .concepto("Para comparar", "Use la pestaña Retención por antigüedad."))),
             .prosp_grafica_ui(ns("retencion"), 320)),
@@ -357,7 +358,8 @@ CohortesUI <- function(id) {
   antiguedad <- tagList(
     .titulo_seccion("Retención por antigüedad", descripcion = paste("Clientes que hicieron su primer pedido dentro del",
       "período, agrupados por esa fecha."), metodologia = list(
-        .concepto("Permanencia como cliente", "Activos al cerrar cada período ÷ clientes de la cohorte."),
+        .concepto("Activos", "Dentro de su ventana de compra al cerrar cada período ÷ clientes de la cohorte."),
+        .concepto("Permanencia como cliente", "Sin descartar al cerrar cada período ÷ clientes de la cohorte."),
         .concepto("Compra en el período", "Clientes con al menos un pedido vigente ÷ clientes de la cohorte."),
         .concepto("Sacos", "Suma de sacos de los pedidos vigentes de la cohorte."),
         .concepto("Margen", "Suma del MNFCC de las operaciones del PyG de la cohorte. Las que no han cerrado no",
@@ -374,8 +376,7 @@ CohortesUI <- function(id) {
     fluidRow(elegir("medida", "Medida", .coh_medidas, empty = FALSE)), uiOutput(ns("mapa_marco")))
   div(class = "crm-vista", .prosp_encabezado(ns, .vistas[[id]]$titulo),
       fluidRow(column(12, class = "col-md-6", racafeForms::racafeInputDateRange("periodo", "Período de observación",
-                 start = inicio, end = hoy, max = hoy, ns = ns)),
-               elegir("regla", "Qué cuenta como baja", .coh_reglas, empty = FALSE)),
+                 start = inicio, end = hoy, max = hoy, ns = ns))),
       fluidRow(lapply(names(.coh_dimensiones), function(nombre) {
         elegir(paste0("filtro_", .coh_dimensiones[[nombre]]), nombre, NULL, multiple = TRUE, empty_label = "Todos")
       })),
@@ -386,7 +387,7 @@ CohortesUI <- function(id) {
                               tabPanel("Retención por antigüedad", antiguedad)))
 }
 
-# Servidor: clasifica de nuevo a los clientes cada vez que cambian el período, la regla o los filtros.
+# Servidor: clasifica de nuevo a los clientes cada vez que cambian el período o los filtros.
 Cohortes <- function(id, prosp, acciones, publicaciones) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -409,7 +410,7 @@ Cohortes <- function(id, prosp, acciones, publicaciones) {
       }
       d
     })
-    # La historia depende de los datos y de la regla; los filtros y las fechas solo la recortan.
+    # La historia depende de los datos; los filtros y las fechas solo la recortan.
     cambios_etapa <- reactive({
       fuente <- prosp$fuente()
       eventos <- prosp$eventos()
@@ -421,9 +422,11 @@ Cohortes <- function(id, prosp, acciones, publicaciones) {
     historiar <- function(ventana) {
       .coh_historia(prosp$fuente()$operacional$pedidos, cambios_etapa(), prosp$fuente()$corte, ventana)
     }
-    con_ventana <- reactive(historiar(TRUE))
-    completa <- reactive(if (req(input$regla) == "ventana") con_ventana() else historiar(FALSE))
+    # Solo un descarte saca a un cliente de la población; la ventana de compra distingue activos de por recuperar.
+    completa <- reactive(historiar(FALSE))
     historia <- reactive(completa()[completa()$PerCod %in% elegidos()$PerCod, , drop = FALSE])
+    con_ventana <- reactive(historiar(TRUE))
+    actividad <- reactive(con_ventana()[con_ventana()$PerCod %in% elegidos()$PerCod, , drop = FALSE])
     fechas <- reactive({
       rango <- input$periodo
       validate(need(length(rango) == 2L && !anyNA(rango), "Elija la fecha inicial y la final."))
@@ -433,23 +436,26 @@ Cohortes <- function(id, prosp, acciones, publicaciones) {
     })
     periodo <- reactive({
       validate(need(nrow(historia()) > 0L, "Sin clientes con pedidos para los filtros activos."))
-      .coh_clientes(historia(), fechas()[1L], fechas()[2L])
+      x <- .coh_clientes(historia(), fechas()[1L], fechas()[2L])
+      x$clientes$EstadoInicial <- .coh_estado(actividad(), x$clientes$PerCod, fechas()[1L] - 1)
+      x$clientes$Estado <- .coh_estado(actividad(), x$clientes$PerCod, fechas()[2L])
+      x
     })
     evolucion <- reactive({
-      validate(need(nrow(periodo()$clientes) > 0L, "Sin clientes activos en el período."))
+      validate(need(nrow(periodo()$clientes) > 0L, "Sin clientes en el período."))
       .coh_evolucion(periodo(), fechas()[1L], fechas()[2L])
     })
     output$estado_datos <- renderUI({
       tagList(if (fechas()[2L] < input$periodo[2L]) {
                 .nota(paste("Se calcula hasta el", .formato_fecha_crm(fechas()[2L]), "por el corte de los pedidos."))
               },
-              if (input$regla == "descarte" && !any(completa()$estado == "Descartado")) {
-                .nota(paste("No hay clientes descartados en el registro, por lo que la retención es del 100%. Para ver",
-                            "también a quienes dejaron de comprar, elija «Descartados y por recuperar»."), "warning")
+              if (!any(completa()$estado == "Descartado")) {
+                .nota(paste("No hay clientes descartados en el registro, por lo que la retención es del 100%. Quienes",
+                            "dejaron de comprar están en Activos e inactivos."), "warning")
               })
     })
     # Activos e inactivos ----
-    .CohortesEstados("estados", reactive(con_ventana()[con_ventana()$PerCod %in% elegidos()$PerCod, , drop = FALSE]),
+    .CohortesEstados("estados", actividad,
       fechas, reactive({
         p <- prosp$fuente()$operacional$pedidos
         p <- p[which(p$estado_original == "A"), , drop = FALSE]
@@ -496,7 +502,7 @@ Cohortes <- function(id, prosp, acciones, publicaciones) {
       columnas = c("empresa", "PerCod", "Responsable", "comprador", "foco", "Cohorte", "Incorporacion", "Baja",
                    "Reactivacion", "Estado"),
       col_labels = c(empresa = "Cliente", PerCod = "Código", comprador = "Tipo de comprador", foco = "Foco",
-                     Incorporacion = "Incorporación", Reactivacion = "Reactivación",
+                     Incorporacion = "Incorporación", Baja = "Descarte", Reactivacion = "Reactivación",
                      Estado = "Estado al cierre"),
       col_specs = list(Incorporacion = fecha, Baja = fecha, Reactivacion = fecha))
     observeEvent(tabla$seleccion(), {
@@ -508,7 +514,8 @@ Cohortes <- function(id, prosp, acciones, publicaciones) {
     matriz <- reactive({
       margenes <- if (!prosp$simulado()) .tabla_fuente(publicaciones(), "margenes")
       validate(need(req(input$medida) != "margen" || !is.null(margenes), "El margen solo está en los datos reales."))
-      x <- .coh_antiguedad(historia(), prosp$fuente()$operacional$pedidos, margenes, fechas()[1L], fechas()[2L],
+      base <- if (input$medida == "activos") actividad() else historia()
+      x <- .coh_antiguedad(base, prosp$fuente()$operacional$pedidos, margenes, fechas()[1L], fechas()[2L],
                            input$medida)
       validate(need(!is.null(x), "Ningún cliente hizo su primer pedido en el período."))
       x
@@ -517,10 +524,11 @@ Cohortes <- function(id, prosp, acciones, publicaciones) {
     output$mapa <- plotly::renderPlotly({
       x <- matriz()
       medida <- names(.coh_medidas)[.coh_medidas == input$medida]
-      formato <- c(permanencia = "percent", compra = "percent", sacos = "entero", margen = "entero",
-                   frecuencia = "unit")[[input$medida]]
-      .ana_mapa(x, c(x = paste(attr(x, "unidad"), "desde el primer pedido"), y = "Primer pedido"), formato,
-                paste0(medida, ":"), alto = 110 + 26 * nrow(x))
+      formato <- c(activos = "percent", permanencia = "percent", compra = "percent", sacos = "entero",
+                   margen = "entero", frecuencia = "unit")[[input$medida]]
+      p <- .ana_mapa(x, c(x = paste(attr(x, "unidad"), "desde el primer pedido"), y = "Primer pedido"), formato,
+                     paste0(medida, ":"), alto = 110 + 26 * nrow(x))
+      plotly::layout(p, hovermode = "x unified")
     })
   })
 }

@@ -13,8 +13,7 @@
       if (id == "muestras") div(class = "crm-vista", h1("Muestras"), .nota("En construcción")) else
       if (id == "notas") TableroTareasUI(id) else
       if (id == "oportunidades") OportunidadesUI(id) else
-      if (id %in% names(analitica)) analitica[[id]](id) else
-      if (id %in% names(.grupos[["Analítica comercial"]])) .AnaliticaUI(vista) else
+      if (id %in% names(analitica)) .ana_ayudar(analitica[[id]](id), id) else
       if (id == "kanban") ProspeccionKanbanUI(id) else
       if (id == "conversiones") ConversionUI(id) else
       if (id %in% names(.prosp_vistas)) ProspeccionEtapaUI(id) else

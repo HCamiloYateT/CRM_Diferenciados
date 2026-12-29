@@ -124,7 +124,7 @@ ValorUI <- function(id) {
         .concepto("Abajo a la derecha", "Dejó mucho margen y se espera poco: conviene averiguar por qué."),
         .concepto("Arriba a la izquierda", "Ha dejado poco y se espera más."),
         .concepto("Tamaño", "Sacos de la ventana histórica."))),
-    .prosp_grafica_ui(ns("dispersion"), 380),
+    .prosp_grafica_ui(ns("dispersion"), 780),
     .titulo_seccion("Clientes con CLV negativo", descripcion = "Los 10 de mayor pérdida esperada."),
     .prosp_grafica_ui(ns("negativos"), 300))
   comparar <- tagList(
@@ -294,7 +294,7 @@ Valor <- function(id, datos, publicaciones, consultar) {
         vapply(x$Bajo, .ana_millones, character(1)), " a ", vapply(x$Alto, .ana_millones, character(1)), ")<br>Sacos: ",
         vapply(x$Sacos, .ana_texto, character(1), "entero"))
       .ana_clicable(.ana_dispersion(x, "x", "y", "Sacos", "Familia", .rfmv_familias,
-        c("Margen histórico (COP millones)", "CLV futuro (COP millones)"), texto, alto = 380), ns("dispersion"))
+        c("Margen histórico (COP millones)", "CLV futuro (COP millones)"), texto, alto = 780), ns("dispersion"))
     })
     .ana_clic(session, "dispersion", function(punto) ficha(unlist(punto$customdata)[1L]))
     output$negativos <- plotly::renderPlotly({

@@ -15,10 +15,11 @@
             "positivo."),
   .concepto("Fuerza estacional", "1 − varianza del residuo ÷ varianza de (estacionalidad + residuo), con",
             "descomposición STL. Necesita 36 meses."),
-  .concepto("Modelos", "Último mes, promedios, mismo mes del año anterior, demanda intermitente (TSB), ETS, STL y",
-            "ARIMA, según los meses de historia y los meses sin compras."),
+  .concepto("Modelos", "Último mes, promedios, mismo mes del año anterior, demanda intermitente (TSB), suavizado",
+            "exponencial (ETS), descomposición (STL) y autorregresivo (ARIMA), según los meses de historia y los",
+            "meses sin compras."),
   .concepto("Selección", "Se repite el pronóstico en hasta 8 fechas pasadas, solo con lo conocido entonces, y gana el",
-            "de menor error medio (MAE)."),
+            "de menor error medio."),
   .concepto("Banda del 80 %", "± 1,28 × error típico de esas pruebas en cada mes. La del cierre usa errores",
             "acumulados; no se suman los límites de cada mes."),
   .concepto("Clientes y países", "Cada cliente tiene su pronóstico, con modelos simples, y se ajusta en proporción",
@@ -26,13 +27,13 @@
   .concepto("Cierre anual", "Meses terminados + mes en curso y restantes. En el mes en curso se usa lo mayor entre lo",
             "ya registrado y el pronóstico."),
   .concepto("Brecha", "Cierre anual esperado − presupuesto oficial del año."),
-  .concepto("WAPE", "Suma de errores absolutos ÷ suma de sacos reales."),
-  .concepto("MASE", "MAE ÷ error de repetir el mismo mes del año anterior. Menor que 1, lo mejora."))
+  .concepto("Error ponderado", "Suma de errores absolutos ÷ suma de sacos reales."),
+  .concepto("Error relativo", "Error medio ÷ error de repetir el mismo mes del año anterior. Menor que 1, lo mejora."))
 .sea_glosario <- list(
   .concepto("Índice de 1", "El mes vende lo mismo que un mes promedio del año. 1,3 es 30 % más; 0,7, 30 % menos."),
   .concepto("Estacionalidad", "Patrón que se repite cada año. Crecer o comprar una sola vez no es estacionalidad."),
-  .concepto("Calidad del pronóstico", "Buena: WAPE menor de 30 %. Aceptable: menor de 60 %. Baja: desde 60 %. Sin",
-            "validar: no hay historia para probarlo."),
+  .concepto("Calidad del pronóstico", "Buena: error ponderado menor de 30 %. Aceptable: menor de 60 %. Baja: desde",
+            "60 %. Sin validar: no hay historia para probarlo."),
   .concepto("Clientes nuevos", "Con menos de 12 meses se usa un promedio reciente; no se les inventa un patrón."),
   .concepto("Presupuesto", "El oficial, por cliente y año. No se reparte por meses porque no viene así."))
 
@@ -190,7 +191,7 @@ Estacionalidad <- function(id, datos, publicaciones, consultar) {
                paste("Frente al año anterior:", n(cierre() - anterior)),
              if (is.na(fuerza)) "Se necesitan 36 meses" else
                c("Débil", "Media", "Fuerte: el patrón se repite")[findInterval(fuerza, c(0, 0.3, 0.6))],
-             paste0(.sea_calidad(calidad), " · WAPE en ", pronostico()$cortes, " pruebas")))
+             paste0(.sea_calidad(calidad), " · error ponderado en ", pronostico()$cortes, " pruebas")))
     }))
     # Estacionalidad ----
     grupo <- reactive({
@@ -329,7 +330,8 @@ Estacionalidad <- function(id, datos, publicaciones, consultar) {
       c(Pronostico = "entero", Minimo = "entero", Maximo = "entero", Anterior = "entero"), searchable = FALSE,
       nombre_archivo = "pronostico_mensual")
     .ana_tabla("modelos", reactive(pronostico()$comparacion),
-      c(Modelo = "Modelo", MAE = "Error medio (sacos)", WAPE = "WAPE", MASE = "MASE", Sesgo = "Sesgo"),
+      c(Modelo = "Modelo", MAE = "Error medio (sacos)", WAPE = "Error ponderado", MASE = "Error relativo",
+        Sesgo = "Sesgo"),
       c(MAE = "entero", WAPE = "percent", MASE = "unit", Sesgo = "percent"), id_col = "Modelo", searchable = FALSE,
       nombre_archivo = "pronostico_modelos")
     output$nota_modelos <- renderUI({

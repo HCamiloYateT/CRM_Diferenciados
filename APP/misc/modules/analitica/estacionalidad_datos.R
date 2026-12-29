@@ -55,7 +55,7 @@
   `Promedio de 3 meses` = function(y, h) rep(mean(utils::tail(y, 3L)), h),
   `Promedio de 12 meses` = function(y, h) rep(mean(utils::tail(y, 12L)), h),
   `Mismo mes del año anterior` = function(y, h) utils::tail(y, 12L)[(seq_len(h) - 1L) %% 12L + 1L],
-  `Demanda intermitente (TSB)` = function(y, h) {
+  `Demanda intermitente` = function(y, h) {
     probabilidad <- mean(y > 0)
     tamano <- mean(y[y > 0])
     for (v in y) {
@@ -64,12 +64,12 @@
     }
     rep(probabilidad * tamano, h)
   },
-  `Suavizado exponencial (ETS)` = function(y, h) {
+  `Suavizado exponencial` = function(y, h) {
     forecast::forecast(forecast::ets(.sea_serie(y), damped = FALSE), h = h)$mean
   },
-  `STL y suavizado` = function(y, h) forecast::stlf(.sea_serie(y), h = h)$mean,
+  `Descomposición y suavizado` = function(y, h) forecast::stlf(.sea_serie(y), h = h)$mean,
   # Búsqueda corta de órdenes: la completa tarda varias veces más y se repite en cada corte.
-  `ARIMA estacional` = function(y, h) {
+  `Autorregresivo estacional` = function(y, h) {
     modelo <- forecast::auto.arima(.sea_serie(y), approximation = TRUE, max.p = 2, max.q = 2, max.order = 3)
     forecast::forecast(modelo, h = h)$mean
   })
@@ -78,9 +78,9 @@
 .sea_elegibles <- function(y, completos) {
   n <- length(y)
   c("Último mes", "Promedio de 3 meses", if (n >= 12L) "Promedio de 12 meses",
-    if (n >= 24L) "Mismo mes del año anterior", if (mean(y <= 0) > 0.25 && any(y > 0)) "Demanda intermitente (TSB)",
-    if (completos && n >= 24L) "Suavizado exponencial (ETS)",
-    if (completos && n >= 36L) c("STL y suavizado", "ARIMA estacional"))
+    if (n >= 24L) "Mismo mes del año anterior", if (mean(y <= 0) > 0.25 && any(y > 0)) "Demanda intermitente",
+    if (completos && n >= 24L) "Suavizado exponencial",
+    if (completos && n >= 36L) c("Descomposición y suavizado", "Autorregresivo estacional"))
 }
 
 # Un modelo que no se puede ajustar queda por fuera de la comparación.

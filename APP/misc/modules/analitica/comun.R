@@ -72,7 +72,8 @@
 .ana_mitad <- function(...) column(12, class = "col-lg-6", ...)
 # Selector junto al título de una sección, con el alto de los íconos de ayuda para no correr las gráficas vecinas.
 .ana_control <- function(ns, ...) {
-  div(style = "width:230px;margin:-3px 0;", shiny::tagAppendAttributes(.prosp_selector(ns, ...), class = "mb-0"))
+  div(class = "d-flex align-items-center position-relative", style = "width:256px;margin:-3px 0;",
+      shiny::tagAppendAttributes(.prosp_selector(ns, ...), class = "mb-0"))
 }
 
 .ana_filtros_ui <- function(ns, dimensiones = .ana_dimensiones, ...) {
@@ -158,6 +159,26 @@
        aplicar = function(d) {
          if (is.null(actual())) d else d[d[[clave]] %in% actual()$codigos, , drop = FALSE]
        })
+}
+
+# Lo mismo en un modal: abre la tabla `detalle` del módulo con los clientes elegidos. `volver` la abre de nuevo.
+.ana_modal <- function(session, texto = "Haga clic en el código para abrir la ficha del cliente.") {
+  actual <- reactiveVal(NULL)
+  volver <- function() {
+    showModal(racafeForms::racafeModalDetail(
+      title = paste0(actual()$texto, " (", length(unique(actual()$codigos)), ")"), size = "subventana1",
+      easy_close = TRUE, .prosp_tabla_ui(session$ns("detalle"), texto = texto)))
+  }
+  observeEvent(session$input$volver, volver())
+  list(fijar = function(texto, codigos) {
+         actual(list(texto = texto, codigos = codigos))
+         volver()
+       },
+       limpiar = function() actual(NULL),
+       boton = function() {
+         if (!is.null(isolate(actual()))) .boton(session$ns("volver"), "Volver al listado", "arrow-left")
+       },
+       aplicar = function(d) d[d$PerCod %in% req(actual())$codigos, , drop = FALSE])
 }
 
 # Tablas ----
@@ -258,7 +279,8 @@
 }
 
 # Barras apiladas de una matriz de períodos por serie, en valores o como parte del total de cada período.
-.ana_apiladas <- function(matriz, colores, formato = "entero", relativo = FALSE, alto = 300) {
+.ana_apiladas <- function(matriz, colores, formato = "entero", relativo = FALSE, alto = 300,
+                          unificado = FALSE) {
   valores <- if (relativo) .presupuesto_razon(pmax(matriz, 0), rowSums(pmax(matriz, 0))) else matriz
   etiquetas <- rownames(matriz)
   p <- plotly::plot_ly(height = alto)
@@ -267,10 +289,11 @@
     if (relativo) texto <- paste0(vapply(valores[, serie], .ana_texto, character(1), "percent"), " (", texto, ")")
     p <- plotly::add_bars(p, x = I(etiquetas), y = valores[, serie], name = serie, text = texto, textposition = "none",
       marker = list(color = colores[[serie]], line = list(color = "#FFFFFF", width = 2)),
-      hovertemplate = .plotly_hover_crm("%{x}", serie, "%{text}"))
+      hovertemplate = if (unificado) paste0("<b>", serie, "</b> %{text}<extra></extra>") else
+        .plotly_hover_crm("%{x}", serie, "%{text}"))
   }
   .presupuesto_plot(p, list(barmode = if (any(matriz < 0, na.rm = TRUE) && !relativo) "relative" else "stack",
-    hovermode = "closest", showlegend = TRUE, bargap = 0.35, margin = list(b = 70),
+    hovermode = if (unificado) "x unified" else "closest", showlegend = TRUE, bargap = 0.35, margin = list(b = 70),
     legend = list(orientation = "h", y = -0.2, traceorder = "normal"),
     yaxis = if (relativo) list(title = "", range = c(0, 1.02), tickformat = ".0%") else
       c(list(title = "", rangemode = "tozero"),
@@ -294,8 +317,8 @@
   }
   eje <- function(titulo) list(title = list(text = titulo, standoff = 14L), automargin = TRUE)
   .presupuesto_plot(p, utils::modifyList(list(hovermode = "closest", showlegend = length(colores) > 1L, shapes = formas,
-    margin = list(l = 70, r = 20, t = 10, b = 90), legend = list(orientation = "h", y = -0.28, traceorder = "normal",
-                                                                 itemsizing = "constant"),
+    margin = list(l = 70, r = 20, t = 10, b = 90),
+    legend = list(orientation = "h", y = -95 / alto, traceorder = "normal", itemsizing = "constant"),
     xaxis = eje(titulos[[1L]]), yaxis = eje(titulos[[2L]])), ejes))
 }
 

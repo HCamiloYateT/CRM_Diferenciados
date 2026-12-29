@@ -66,6 +66,7 @@ for (.archivo in c("config/vistas.R", "compartido/componentes.R", "datos/publica
                    "modules/prospeccion/03_vistas.R", "modules/prospeccion/04_etapas.R",
                    "modules/prospeccion/05_edicion.R", "modules/prospeccion/06_conversion.R",
                    "modules/prospeccion/07_relacionamiento.R", "modules/analitica/comun.R",
+                   "modules/analitica/ayudas.R",
                    "modules/analitica/cohortes_estados.R",
                    "modules/analitica/cohortes.R", "modules/analitica/rfmv.R",
                    "modules/analitica/canasta_datos.R", "modules/analitica/canasta.R",

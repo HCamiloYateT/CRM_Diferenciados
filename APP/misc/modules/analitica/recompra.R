@@ -25,7 +25,7 @@
             "parte de los intervalos que duran más que ese tiempo. S reúne los intervalos de todos los clientes de la",
             "vista, medidos en ciclos de cada uno, y cuenta los que siguen abiertos (Kaplan-Meier)."),
   .concepto("Expuestos", "Sacos y margen de los últimos 12 meses de los clientes atrasados y críticos."),
-  .concepto("Brier", "Promedio de (probabilidad − resultado)². Entre más cerca de cero, mejor."))
+  .concepto("Error de la probabilidad", "Promedio de (probabilidad − resultado)². Entre más cerca de cero, mejor."))
 .rec_glosario <- list(
   .concepto("En ritmo", "Atraso relativo de 1 o menos."), .concepto("Vigilancia", "Mayor que 1 y hasta 1,5."),
   .concepto("Atrasado", "Mayor que 1,5 y hasta 2."), .concepto("Crítico", "Mayor que 2."),
@@ -131,8 +131,8 @@
   error <- abs(as.numeric(v$Siguiente - v$Proxima))
   p <- function(a) .presupuesto_formato(a, "percent")
   data.frame(
-    Prueba = c("Error de la probabilidad (Brier)", "Brier de la referencia simple", "Error de la fecha, mediana",
-               "Error de la fecha, promedio (MAE)", "Cobertura del rango esperado", "Precisión de las alertas",
+    Prueba = c("Error de la probabilidad", "Error de la referencia simple", "Error de la fecha, mediana",
+               "Error de la fecha, promedio", "Cobertura del rango esperado", "Precisión de las alertas",
                "Recobrado de las alertas"),
     Resultado = c(.presupuesto_formato(mean((x$Probabilidad - x$Compro)^2), "unit"),
                   .presupuesto_formato(mean((x$Referencia - x$Compro)^2), "unit"),

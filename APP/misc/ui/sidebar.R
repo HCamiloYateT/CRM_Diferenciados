@@ -10,7 +10,6 @@
     clientes_recuperar = "user-clock", descartados = "ban", conversiones = "right-left",
     cohortes = "people-arrows", analitica_rfm = "users-viewfinder", analitica_canasta = "basket-shopping",
     analitica_canales = "bullhorn", analitica_recompra = "rotate", analitica_valor = "gem",
-    analitica_concentracion = "chart-pie", analitica_precio = "scale-balanced",
     analitica_estacionalidad = "calendar-days", muestras = "vial", catalogos = "book",
     usuarios = "user-tie", tipologias = "tags", catalogo_paises = "earth-americas", productos = "mug-saucer",
     parametros = "sliders", tier_admin = "ranking-star", estado = "database", auditoria = "clock-rotate-left"

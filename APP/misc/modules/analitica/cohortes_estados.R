@@ -158,7 +158,7 @@
     fluidRow(.ana_mitad(grupo("Duración y dinámica", "duracion")),
              .ana_mitad(grupo("Largo plazo y valor en riesgo", "futuro"))),
     .titulo_seccion("Clientes por estado y mes", .interruptor_titulo(ns("parte"), "Ver al 100%", FALSE),
-                    "Al cierre de cada mes. Haga clic en una celda o en una barra para ver sus clientes."),
+                    "Al cierre de cada mes. Haga clic en una barra para ver los clientes del mes, o en una celda."),
     .prosp_grafica_ui(ns("grafica"), 320),
     div(style = "max-height:440px;overflow:auto;",
         racafeModulos::TablaVancouverUI(ns("meses"), searchable = FALSE, descargable = FALSE)))
@@ -225,14 +225,14 @@
       x <- por_mes()
       m <- as.matrix(x[names(.est_colores)])
       rownames(m) <- .etiquetas_mes_crm(x$Mes)
-      .ana_clicable(.ana_apiladas(m, .est_colores, "entero", isTRUE(input$parte), 320), ns("grafica"))
+      .ana_clicable(.ana_apiladas(m, .est_colores, "entero", isTRUE(input$parte), 320, unificado = TRUE), ns("grafica"))
     })
     .ana_clic(session, "grafica", function(punto) {
-      mes <- por_mes()$Mes[match(punto$x, .etiquetas_mes_crm(por_mes()$Mes))]
-      serie <- names(.est_colores)[punto$curveNumber + 1L]
-      elegidos(.est_celda(panel(), mes, serie))
-      showModal(racafeForms::racafeModalDetail(title = paste(serie, "·", punto$x), contenido(), size = "subventana1",
-                                               easy_close = TRUE))
+      mes <- por_mes()$Mes[match(punto$x[1L], .etiquetas_mes_crm(por_mes()$Mes))]
+      # Con el hover unificado el clic trae todas las series: abre el mes completo.
+      elegidos(.est_celda(panel(), mes, "Total"))
+      showModal(racafeForms::racafeModalDetail(title = paste("Clientes ·", punto$x[1L]), contenido(),
+                                               size = "subventana1", easy_close = TRUE))
     })
     tabla <- .tabla_completa("detalle", reactive({
       d <- ficha()[ficha()$PerCod %in% elegidos(), , drop = FALSE]
