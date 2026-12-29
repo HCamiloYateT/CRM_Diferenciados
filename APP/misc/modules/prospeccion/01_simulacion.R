@@ -65,7 +65,8 @@
   clientes <- data.frame(PerCod = c(convertidas$PerCod, antiguos),
                          PerRazSoc = c(convertidas$empresa, sprintf("Cliente simulado %02d", seq_along(antiguos))),
                          pais = c(convertidas$pais, sample(paises, length(antiguos), TRUE)))
-  operacional <- list(clientes = clientes, pedidos = pedidos)
+  operacional <- list(clientes = clientes, pedidos = pedidos, paises_syscafe = data.frame(
+    PaiNom = paises, iso2 = c("US", "DE", "JP", "CA", "KR", "BE", "GB")))
   # Algunos descartes de clientes y reactivaciones, con las mismas reglas de los registros reales.
   mover <- function(desde, cuantos, campos) {
     d <- .prosp_base(t, operacional, hoy, hoy)

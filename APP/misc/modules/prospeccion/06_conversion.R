@@ -1,0 +1,306 @@
+# Conversión: embudo, tasas, velocidad, pérdida, actividad reciente y ubicación ----
+
+# Registros mínimos para comparar la conversión de un origen con la de los demás.
+.conversion_minimo <- 5L
+# Rojo para el resultado, como lo real en Presupuesto; los otros dos tonos también salen de sus gráficas.
+.conversion_colores <- c(Cliente = "#DA291C", `En proceso` = "#D8A145", Descartada = "#48515A")
+.conversion_metodologia <- c(
+  paste("Base: entidades registradas en prospección, sin importar su etapa actual. No cuenta a los clientes que ya",
+        "compraban antes de registrarse."),
+  "Prospectos, leads y clientes: llegaron a esa etapa o a una posterior, aunque después se descartaran.",
+  paste("Prospecto → lead y lead → cliente se calculan sobre los que sí pasaron por la primera etapa; por eso pueden",
+        "no coincidir con dividir las columnas de la tabla."),
+  "Un registro reciente ha tenido menos tiempo para avanzar, así que las tasas de los últimos meses pueden subir.")
+# Código ISO de dos letras seguido del de tres, que es el que usa el mapa.
+.conversion_iso <- strsplit(paste(
+  "ADAND AEARE AFAFG AGATG AIAIA ALALB AMARM AOAGO AQATA ARARG ASASM ATAUT AUAUS AWABW AXALA AZAZE BABIH BBBRB",
+  "BDBGD BEBEL BFBFA BGBGR BHBHR BIBDI BJBEN BLBLM BMBMU BNBRN BOBOL BQBES BRBRA BSBHS BTBTN BVBVT BWBWA BYBLR",
+  "BZBLZ CACAN CCCCK CDCOD CFCAF CGCOG CHCHE CICIV CKCOK CLCHL CMCMR CNCHN COCOL CRCRI CUCUB CVCPV CWCUW CXCXR",
+  "CYCYP CZCZE DEDEU DJDJI DKDNK DMDMA DODOM DZDZA ECECU EEEST EGEGY EHESH ERERI ESESP ETETH FIFIN FJFJI FKFLK",
+  "FMFSM FOFRO FRFRA GAGAB GBGBR GDGRD GEGEO GFGUF GGGGY GHGHA GIGIB GLGRL GMGMB GNGIN GPGLP GQGNQ GRGRC GSSGS",
+  "GTGTM GUGUM GWGNB GYGUY HKHKG HMHMD HNHND HRHRV HTHTI HUHUN IDIDN IEIRL ILISR IMIMN ININD IOIOT IQIRQ IRIRN",
+  "ISISL ITITA JEJEY JMJAM JOJOR JPJPN KEKEN KGKGZ KHKHM KIKIR KMCOM KNKNA KPPRK KRKOR KWKWT KYCYM KZKAZ LALAO",
+  "LBLBN LCLCA LILIE LKLKA LRLBR LSLSO LTLTU LULUX LVLVA LYLBY MAMAR MCMCO MDMDA MEMNE MFMAF MGMDG MHMHL MKMKD",
+  "MLMLI MMMMR MNMNG MOMAC MPMNP MQMTQ MRMRT MSMSR MTMLT MUMUS MVMDV MWMWI MXMEX MYMYS MZMOZ NANAM NCNCL NENER",
+  "NFNFK NGNGA NINIC NLNLD NONOR NPNPL NRNRU NUNIU NZNZL OMOMN PAPAN PEPER PFPYF PGPNG PHPHL PKPAK PLPOL PMSPM",
+  "PNPCN PRPRI PSPSE PTPRT PWPLW PYPRY QAQAT REREU ROROU RSSRB RURUS RWRWA SASAU SBSLB SCSYC SDSDN SESWE SGSGP",
+  "SHSHN SISVN SJSJM SKSVK SLSLE SMSMR SNSEN SOSOM SRSUR SSSSD STSTP SVSLV SXSXM SYSYR SZSWZ TCTCA TDTCD TFATF",
+  "TGTGO THTHA TJTJK TKTKL TLTLS TMTKM TNTUN TOTON TRTUR TTTTO TVTUV TWTWN TZTZA UAUKR UGUGA UMUMI USUSA UYURY",
+  "UZUZB VAVAT VCVCT VEVEN VGVGB VIVIR VNVNM VUVUT WFWLF WSWSM XKXKK YEYEM YTMYT ZAZAF ZMZMB ZWZWE"), " ")[[1L]]
+
+# Cajas de cada sección: título, ícono y nota.
+.conversion_cajas <- list(
+  estado = list(
+    contactos = c("Contactos", "address-book", "Etapa actual: Contacto."),
+    prospectos = c("Prospectos", "handshake", "Etapa actual: Prospecto."),
+    leads = c("Leads", "user-plus", "Etapa actual: Lead."),
+    clientes = c("Clientes", "users", "Nuevos y activos; incluye la carga inicial."),
+    clientes_recuperar = c("Por recuperar", "user-clock", "Clientes que superaron su ventana de compra."),
+    descartados = c("Descartados", "ban", "Etapa actual: Descartado.")),
+  tasas = list(
+    tasa_contacto = c("Contacto → lead", "arrow-right", "Contactos que llegaron a lead o a cliente."),
+    tasa_prospecto = c("Prospecto → lead", "arrow-right", "Prospectos que llegaron a lead o a cliente."),
+    tasa_lead = c("Lead → cliente", "arrow-right", "Leads que hicieron su primer pedido."),
+    mejor_origen = c("Mejor origen", "trophy", paste("Mayor conversión de contacto a cliente, con",
+                                                     .conversion_minimo, "registros o más."))),
+  velocidad = list(
+    dias_lead = c("Días hasta lead", "hourglass-half", "Promedio desde el contacto."),
+    dias_cliente = c("Días de lead a cliente", "hourglass-half", "Promedio desde lead hasta el primer pedido."),
+    dias_ciclo = c("Días del ciclo completo", "stopwatch", "Promedio desde el contacto hasta el primer pedido.")),
+  perdida = list(
+    descarte_CONTACTO = c("Descarte en contacto", "circle-xmark", "Sobre todos los que pasaron por Contacto."),
+    descarte_PROSPECTO = c("Descarte en prospecto", "circle-xmark", "Sobre todos los que pasaron por Prospecto."),
+    descarte_LEAD = c("Descarte en lead", "circle-xmark", "Sobre todos los que pasaron por Lead."),
+    motivo = c("Motivo principal", "list-check", "El más frecuente entre los descartados antes de comprar.")),
+  recientes = list(
+    recientes_contactos = c("Contactos nuevos", "calendar-plus", "Registrados en los últimos 30 días."),
+    recientes_leads = c("Leads nuevos", "calendar-plus", "Pasaron a Lead en los últimos 30 días."),
+    recientes_clientes = c("Clientes nuevos", "calendar-plus", "Primer pedido en los últimos 30 días.")))
+
+# Datos ----
+
+# Paso entre dos etapas con las reglas de las vistas por etapa; las gestiones no hacen falta aquí.
+.conversion_paso <- function(d, desde, hacia) .prosp_paso(d, .gestion_filas(NULL, "empresa_eventos"), desde, hacia)
+
+.conversion_tasa <- function(d, desde, hacia) {
+  paso <- .conversion_paso(d, desde, hacia)
+  .presupuesto_razon(sum(paso$convertido), nrow(paso))
+}
+
+# Registros que llegaron a cada etapa o a una posterior.
+.conversion_alcance <- function(d) {
+  etapas <- c(.prosp_previas, "CLIENTE")
+  vapply(stats::setNames(seq_along(etapas), etapas), function(i) {
+    if (i == 1L) nrow(d) else sum(rowSums(!is.na(d[etapas[i:length(etapas)]])) > 0)
+  }, integer(1))
+}
+
+.conversion_medir <- function(d) {
+  alcance <- .conversion_alcance(d)
+  data.frame(Contactos = alcance[["CONTACTO"]], Prospectos = alcance[["PROSPECTO"]], Leads = alcance[["LEAD"]],
+             Clientes = alcance[["CLIENTE"]], Descartados = sum(d$resultado == "Descartada"),
+             Tasa = .conversion_tasa(d, "CONTACTO", "CLIENTE"), TasaContacto = .conversion_tasa(d, "CONTACTO", "LEAD"),
+             TasaLead = .conversion_tasa(d, "LEAD", "CLIENTE"))
+}
+
+# Orígenes con registros suficientes, del de mayor conversión al de menor.
+.conversion_origenes <- function(d) {
+  x <- .prosp_agrupar(d, d$origen, .conversion_medir)
+  x <- x[x$Grupo != "TOTAL" & x$Contactos >= .conversion_minimo, , drop = FALSE]
+  x[order(-x$Tasa, -x$Clientes), , drop = FALSE]
+}
+
+# Jerarquía de descartes: etapa, origen y motivo, con el color de la etapa aclarado en cada nivel.
+.conversion_descartes <- function(d) {
+  d <- d[d$resultado == "Descartada", , drop = FALSE]
+  niveles <- data.frame(etapa = d$previa, origen = d$origen, motivo = d$motivo)
+  niveles[is.na(niveles)] <- "Sin registrar"
+  do.call(rbind, lapply(seq_along(niveles), function(i) {
+    clave <- do.call(paste, c(unname(niveles[seq_len(i)]), sep = "|"))
+    primera <- !duplicated(clave)
+    x <- niveles[primera, , drop = FALSE]
+    base <- .colores_etapa_crm[x$etapa]
+    base[is.na(base)] <- .colores_etapa_crm[["CONTACTO"]]
+    claro <- c(0, 0.45, 0.72)[i]
+    rgb <- grDevices::col2rgb(base)
+    data.frame(id = clave[primera], etiqueta = if (i == 1L) .conversion_etapa(x$etapa) else x[[i]],
+               padre = if (i == 1L) rep("", nrow(x)) else do.call(paste, c(unname(x[seq_len(i - 1L)]), sep = "|")),
+               valor = as.integer(table(clave)[clave[primera]]),
+               color = grDevices::rgb(t(rgb + (255 - rgb) * claro), maxColorValue = 255))
+  }))
+}
+
+.conversion_etapa <- function(etapa) ifelse(etapa %in% names(.etapas_crm), .etapas_crm[etapa], etapa)
+
+# Entidades de hoy por país: en prospección, clientes y descartadas.
+.conversion_paises <- function(base) {
+  x <- .prosp_agrupar(base, base$pais, function(d) {
+    data.frame(Total = nrow(d), Prospeccion = sum(d$etapa %in% .prosp_previas),
+               Clientes = sum(d$etapa %in% .prosp_clientes), Descartados = sum(d$etapa == "DESCARTADO"))
+  })
+  x[order(x$Grupo == "TOTAL", -x$Total, x$Grupo), , drop = FALSE]
+}
+
+# Código ISO de tres letras de cada país según el catálogo del sistema central; NA si no está homologado.
+.conversion_iso3 <- function(paises, catalogo) {
+  i <- match(toupper(paises), toupper(catalogo$PaiNom))
+  substr(.conversion_iso, 3L, 5L)[match(c(catalogo$iso2, NA)[i], substr(.conversion_iso, 1L, 2L))]
+}
+
+# Gráficas ----
+
+.conversion_embudo <- function(alcance) {
+  etapas <- c("Contacto", "Prospecto", "Lead", "Cliente")
+  colores <- unname(.colores_etapa_crm[c(.prosp_previas, "CLIENTE_ACTIVO")])
+  # El porcentaje es sobre todos los registros; el blanco no contrasta con el tono de Prospecto.
+  p <- plotly::plot_ly(type = "funnel", y = etapas, x = unname(alcance), height = 330, marker = list(color = colores),
+    textinfo = "value+percent initial", textposition = "auto", connector = list(fillcolor = "#E9ECEF"),
+    insidetextfont = list(color = c("#FFFFFF", "#212529", "#FFFFFF", "#FFFFFF")),
+    hovertemplate = .plotly_hover_crm("%{y}", "Registros", "%{x}"))
+  .presupuesto_plot(p, list(hovermode = "closest", showlegend = FALSE, margin = list(l = 80, r = 20, b = 10),
+    xaxis = list(visible = FALSE), yaxis = list(title = "", categoryorder = "array", categoryarray = etapas)))
+}
+
+.conversion_treemap <- function(x) {
+  # Compartido muestra las gráficas en mayúsculas: se escriben así para que plotly mida bien el espacio.
+  etiquetas <- vapply(strwrap(toupper(x$etiqueta), 16L, simplify = FALSE), function(lineas) {
+    paste(htmltools::htmlEscape(lineas), collapse = "<br>")
+  }, character(1))
+  p <- plotly::plot_ly(type = "treemap", ids = x$id, labels = etiquetas, parents = x$padre,
+    values = x$valor, branchvalues = "total", textinfo = "label+value", marker = list(colors = x$color), height = 380,
+    hovertemplate = .plotly_hover_crm("%{label}", "Descartados", "%{value}"))
+  .presupuesto_plot(p, list(hovermode = "closest", margin = list(l = 0, r = 0, t = 0, b = 0),
+                            uniformtext = list(minsize = 9, mode = "hide"),
+                            xaxis = list(visible = FALSE), yaxis = list(visible = FALSE)))
+}
+
+.conversion_mapa <- function(x) {
+  p <- plotly::plot_ly(type = "choropleth", locations = as.list(x$iso3), z = as.list(x$Total),
+    text = as.list(htmltools::htmlEscape(x$Grupo)), colorscale = list(c(0, "#F6C9C5"), c(1, "#DA291C")), zmin = 0,
+    zmax = max(x$Total), showscale = FALSE, marker = list(line = list(color = "#FFFFFF", width = 0.5)), height = 380,
+    hovertemplate = .plotly_hover_crm("%{text}", "Entidades", "%{z}"))
+  .presupuesto_plot(p, list(hovermode = "closest", margin = list(l = 0, r = 0, t = 0, b = 0),
+    xaxis = list(visible = FALSE), yaxis = list(visible = FALSE),
+    geo = list(projection = list(type = "natural earth"), showframe = FALSE, showcoastlines = FALSE, showland = TRUE,
+               landcolor = "#E9ECEF", showcountries = TRUE, countrycolor = "#FFFFFF", bgcolor = "rgba(0,0,0,0)",
+               lataxis = list(range = c(-56, 80)))))
+}
+
+# Registros de los últimos 12 meses según su resultado de hoy.
+.conversion_meses <- function(d, hoy = .HoyProductos()) {
+  meses <- rev(format(seq(as.Date(format(hoy, "%Y-%m-01")), by = "-1 month", length.out = 12L), "%Y-%m"))
+  conteo <- table(factor(format(d$ingreso_registro, "%Y-%m"), meses), factor(d$resultado, names(.conversion_colores)))
+  etiquetas <- .etiquetas_mes_crm(meses)
+  p <- plotly::plot_ly(height = 300)
+  for (resultado in names(.conversion_colores)) {
+    p <- plotly::add_bars(p, x = I(etiquetas), y = as.integer(conteo[, resultado]), name = resultado,
+      marker = list(color = .conversion_colores[[resultado]], line = list(color = "#FFFFFF", width = 2)),
+      hovertemplate = .plotly_hover_crm("%{x}", resultado, "%{y}"))
+  }
+  .presupuesto_plot(p, list(barmode = "stack", hovermode = "closest", showlegend = TRUE, bargap = 0.35,
+    margin = list(b = 70), legend = list(orientation = "h", y = -0.2, traceorder = "normal"),
+    yaxis = list(title = "", rangemode = "tozero", tickformat = "d"),
+    xaxis = list(title = "", categoryorder = "array", categoryarray = etiquetas)))
+}
+
+# Vista ----
+
+# Interfaz de conversión, con las secciones de CRM Nacional.
+ConversionUI <- function(id) {
+  ns <- NS(id)
+  cajas <- function(seccion, ancho) {
+    fluidRow(lapply(names(.conversion_cajas[[seccion]]), function(clave) {
+      x <- .conversion_cajas[[seccion]][[clave]]
+      div(class = ancho, .prosp_caja(ns, clave, x[1L], x[2L], x[3L],
+                                     if (clave == "mejor_origen") "Comparar los orígenes"))
+    }))
+  }
+  dimensiones <- .prosp_dimensiones[c("Responsable", "Origen", "País", "Tipo de comprador")]
+  div(class = "crm-vista", .prosp_encabezado(ns, "Conversión"),
+      fluidRow(
+        column(7, .titulo_seccion("Embudo de conversión",
+                                  descripcion = "Registros que llegaron a cada etapa o a una posterior."),
+               .prosp_grafica_ui(ns("embudo"), 330)),
+        column(5, .titulo_seccion("Estado actual", descripcion = "Todas las entidades, según su etapa de hoy."),
+               cajas("estado", "col-6"))),
+      .titulo_seccion("Conversión histórica", metodologia = .conversion_metodologia),
+      cajas("tasas", "col-12 col-sm-6 col-lg-3"),
+      do.call(racafeForms::racafeTabs, c(lapply(names(dimensiones), function(nombre) {
+        tabPanel(nombre, div(class = "pt-2", .prosp_tabla_ui(ns(paste0("tabla_", dimensiones[[nombre]])))))
+      }), list(id = ns("dimension"), engine = "bs4dash"))),
+      .titulo_seccion("Velocidad del ciclo"), cajas("velocidad", "col-12 col-md-4"),
+      .titulo_seccion("Pérdida y calidad", descripcion = paste("Descartados por etapa, origen y motivo. Pase el cursor",
+                                                              "para ver el detalle o haga clic para ampliar.")),
+      cajas("perdida", "col-12 col-sm-6 col-lg-3"), .prosp_grafica_ui(ns("descartes"), 380),
+      .titulo_seccion("Actividad reciente"), cajas("recientes", "col-12 col-md-4"),
+      .titulo_seccion("Resultado por mes de registro", descripcion = "Últimos 12 meses."),
+      .prosp_grafica_ui(ns("meses")),
+      .titulo_seccion("Ubicación por país", descripcion = paste("Todas las entidades. En el mapa, un rojo más intenso",
+                                                              "indica más entidades.")),
+      fluidRow(column(12, class = "col-lg-6", .prosp_tabla_ui(ns("paises"))),
+               column(12, class = "col-lg-6", .prosp_grafica_ui(ns("mapa"), 380), uiOutput(ns("nota_mapa")))))
+}
+
+# Servidor de conversión: las tasas usan los registros de prospección; el estado y los países, todas las entidades.
+Conversion <- function(id, prosp) {
+  moduleServer(id, function(input, output, session) {
+    ns <- session$ns
+    .prosp_fuente_server(input, output, session, prosp)
+    recorrido <- reactive(.prosp_recorrido(prosp$base(), prosp$eventos()))
+    origenes <- reactive(.conversion_origenes(recorrido()))
+    # Indicadores ----
+    valores <- reactive({
+      d <- recorrido()
+      n <- function(x) .presupuesto_formato(x, "entero")
+      tasa <- function(...) .presupuesto_formato(.conversion_tasa(d, ...), "percent")
+      dias <- function(...) .prosp_decimal(mean(.conversion_paso(d, ...)$dias, na.rm = TRUE))
+      recientes <- function(fecha) n(sum(d[[fecha]] > .HoyProductos() - 30, na.rm = TRUE))
+      perdidos <- d[d$resultado == "Descartada", , drop = FALSE]
+      descarte <- vapply(.prosp_previas, function(etapa) {
+        .presupuesto_formato(.presupuesto_razon(sum(perdidos$previa %in% etapa), sum(!is.na(d[[etapa]]))), "percent")
+      }, character(1))
+      motivos <- sort(table(perdidos$motivo), decreasing = TRUE)
+      c(vapply(.prosp_vistas, function(etapas) n(sum(prosp$base()$etapa %in% etapas)), character(1)),
+        tasa_contacto = tasa("CONTACTO", "LEAD"), tasa_prospecto = tasa("PROSPECTO", "LEAD"),
+        tasa_lead = tasa("LEAD", "CLIENTE"), mejor_origen = c(origenes()$Grupo, "—")[1L],
+        dias_lead = dias("CONTACTO", "LEAD"), dias_cliente = dias("LEAD", "CLIENTE"),
+        dias_ciclo = dias("CONTACTO", "CLIENTE"), stats::setNames(descarte, paste0("descarte_", .prosp_previas)),
+        motivo = c(names(motivos), "—")[1L], recientes_contactos = recientes("ingreso_registro"),
+        recientes_leads = recientes("LEAD"), recientes_clientes = recientes("CLIENTE"))
+    })
+    for (nombre in unlist(lapply(unname(.conversion_cajas), names))) local({
+      clave <- nombre
+      tarjeta <- racafeModulos::cajaValor_server(clave, reactive(valores()[[clave]]), formato = NULL,
+                                                 formatear = function(valor) tags$span(valor))
+      if (clave != "mejor_origen") return(NULL)
+      observeEvent(tarjeta$click_detalle(), {
+        showModal(racafeForms::racafeModalDetail(title = "Conversión de contacto a cliente por origen",
+                                                 size = "subventana1", easy_close = TRUE,
+                                                 .prosp_grafica_ui(ns("origenes"))))
+      }, ignoreInit = TRUE)
+    })
+    # Tablas ----
+    for (nombre in names(.prosp_dimensiones)) local({
+      etiqueta <- nombre
+      dimension <- .prosp_dimensiones[[nombre]]
+      .prosp_tabla(paste0("tabla_", dimension),
+                   reactive(.prosp_agrupar(recorrido(), recorrido()[[dimension]], .conversion_medir)),
+                   reactive(c(Grupo = etiqueta, Contactos = "Contactos", Prospectos = "Prospectos", Leads = "Leads",
+                              Clientes = "Clientes", Descartados = "Descartados", Tasa = "Contacto → cliente",
+                              TasaContacto = "Contacto → lead", TasaLead = "Lead → cliente")))
+    })
+    paises <- reactive(.conversion_paises(prosp$base()))
+    .prosp_tabla("paises", paises, reactive(c(Grupo = "País", Total = "Total", Prospeccion = "En prospección",
+                                              Clientes = "Clientes", Descartados = "Descartados")))
+    # Gráficas ----
+    con_registros <- reactive({
+      validate(need(nrow(recorrido()) > 0, "Sin registros para graficar."))
+      recorrido()
+    })
+    output$embudo <- plotly::renderPlotly(.conversion_embudo(.conversion_alcance(con_registros())))
+    output$meses <- plotly::renderPlotly(.conversion_meses(con_registros()))
+    output$origenes <- plotly::renderPlotly({
+      .prosp_barras(stats::setNames(origenes()$Tasa, origenes()$Grupo), "Conversión", "percent")
+    })
+    output$descartes <- plotly::renderPlotly({
+      validate(need(any(recorrido()$resultado == "Descartada"), "Sin descartados para graficar."))
+      .conversion_treemap(.conversion_descartes(recorrido()))
+    })
+    ubicados <- reactive({
+      x <- paises()[paises()$Grupo != "TOTAL", , drop = FALSE]
+      x$iso3 <- .conversion_iso3(x$Grupo, prosp$fuente()$operacional$paises_syscafe)
+      x
+    })
+    output$mapa <- plotly::renderPlotly({
+      x <- ubicados()
+      x <- x[!is.na(x$iso3), , drop = FALSE]
+      validate(need(nrow(x) > 0, "Ningún país está homologado para el mapa."))
+      .conversion_mapa(x)
+    })
+    output$nota_mapa <- renderUI({
+      x <- ubicados()
+      tags$small(class = "text-muted", sum(x$Total[!is.na(x$iso3)]), "de", sum(x$Total),
+                 "entidades aparecen en el mapa; las demás no tienen país o su país no tiene código ISO.")
+    })
+  })
+}

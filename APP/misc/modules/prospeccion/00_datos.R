@@ -134,25 +134,6 @@
   d
 }
 
-# Entradas, salidas y tiempo de cada etapa previa a cliente.
-.prosp_tasas <- function(recorrido) {
-  etapas <- c(.prosp_previas, "CLIENTE")
-  filas <- lapply(seq_along(.prosp_previas), function(i) {
-    d <- recorrido[!is.na(recorrido[[etapas[i]]]), , drop = FALSE]
-    siguientes <- lapply(d[etapas[(i + 1L):length(etapas)]], as.numeric)
-    avance <- do.call(pmin, c(siguientes, na.rm = TRUE)) - as.numeric(d[[etapas[i]]])
-    avance <- replace(avance, which(avance < 0), NA)
-    descartadas <- sum(d$resultado == "Descartada" & d$previa %in% etapas[i])
-    avanzaron <- sum(!is.na(avance))
-    data.frame(etapa = etapas[i], Etapa = .etapas_crm[[etapas[i]]], Ingresaron = nrow(d), Avanzaron = avanzaron,
-               Descartadas = descartadas, Siguen = sum(d$etapa == etapas[i]),
-               Avance = .presupuesto_razon(avanzaron, nrow(d)),
-               Conversion = .presupuesto_razon(sum(d$resultado == "Cliente"), nrow(d)),
-               Dias = if (avanzaron) stats::median(avance, na.rm = TRUE) else NA_real_)
-  })
-  do.call(rbind, filas)
-}
-
 # Operaciones sobre las tablas ----
 # Reciben y devuelven las tablas, para que la simulación use las mismas reglas que los datos reales.
 

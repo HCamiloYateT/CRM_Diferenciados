@@ -24,7 +24,7 @@
   inicial <- reactive(.prosp_simular())
   reales <- reactive({
     pub <- publicaciones()
-    list(tablas = pub$crm$tablas, operacional = pub$operacional$tablas[c("clientes", "pedidos")],
+    list(tablas = pub$crm$tablas, operacional = pub$operacional$tablas[c("clientes", "pedidos", "paises_syscafe")],
          corte = .presupuesto_corte(pub))
   })
   # Mientras no haya registros se abre con la simulación, para que las vistas no salgan vacías.

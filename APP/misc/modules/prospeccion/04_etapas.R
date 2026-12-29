@@ -101,7 +101,8 @@
 
 # Tabla con la primera columna de grupos y la fila TOTAL resaltada; etiquetas define columnas y orden.
 .prosp_tabla <- function(id, datos, etiquetas, ..., estilo = NULL) {
-  formatos <- c(Parte = "percent", Tasa = "percent", TasaLead = "percent", Dias = "decimal", DiasLead = "decimal",
+  formatos <- c(Parte = "percent", Tasa = "percent", TasaLead = "percent", TasaContacto = "percent",
+                Dias = "decimal", DiasLead = "decimal",
                 Ultimo = "decimal", Antes = "decimal", Despues = "decimal")
   especificar <- reactive({
     d <- datos()
