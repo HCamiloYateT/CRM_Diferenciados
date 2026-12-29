@@ -7,11 +7,13 @@ server <- function(input, output, session) {
   refrescar <- function() {
     if (isolate(cargando())) return(invisible(NULL))
     cargando(TRUE)
-    session$sendCustomMessage("crm-carga", TRUE)
+    espera <- .preloader_manual(session, "actualizar")
+    espera$show()
     session$onFlushed(function() {
+      # La tarjeta se cierra en el ciclo siguiente, cuando la pantalla ya muestra los datos nuevos.
       on.exit({
         cargando(FALSE)
-        session$sendCustomMessage("crm-carga", FALSE)
+        session$onFlushed(espera$hide, once = TRUE)
       })
       publicaciones(.leer_dominios(.raiz_crm))
     }, once = TRUE)
@@ -38,8 +40,9 @@ server <- function(input, output, session) {
     capturar(tipo, cliente = cliente)
   }
 
-  # Carga diferida ----
-  session$onFlushed(refrescar, once = TRUE)
+  # Carga inicial ----
+  # Va antes que las demás salidas: el preloader de inicio se cierra cuando la app ya tiene sus datos.
+  observeEvent(TRUE, publicaciones(.leer_dominios(.raiz_crm)), once = TRUE, priority = 1000)
 
   # Outputs ----
   ## Controlbar ----
@@ -77,6 +80,16 @@ server <- function(input, output, session) {
 
   ## Body ----
   navegar <- function(tab) updatebs4TabItems(session, "navegacion", selected = tab)
+  # Solo la primera visita prepara la vista. Shiny la dibuja en un ciclo posterior a la navegación: el cierre
+  # se programa y espera a que R termine ese ciclo. La comparación de indicadores tiene su propia tarjeta.
+  visitadas <- c("inicio", "comparacion_indicadores")
+  observeEvent(input$navegacion, {
+    if (input$navegacion %in% visitadas) return()
+    visitadas <<- c(visitadas, input$navegacion)
+    espera <- .preloader_manual(session, "modulo")
+    espera$show()
+    later::later(espera$hide, 0.3)
+  })
 
   ### Generalidades ----
   ComparacionIndicadores("comparacion_indicadores",

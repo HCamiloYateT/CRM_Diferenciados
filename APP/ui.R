@@ -5,7 +5,7 @@ body <- .body_crm()
 
 ui <- bs4DashPage(
   title = .titulo, dark = NULL, scrollToTop = TRUE, help = NULL,
-  preloader = preloader_inicio,
+  preloader = .preloaders$inicio,
   header = header,
   sidebar = sidebar,
   body = body,

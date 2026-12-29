@@ -24,32 +24,36 @@ TablaIndicadores <- function(id, abierto, vigentes) {
   shiny::moduleServer(id, function(input, output, session) {
     resultado <- shiny::reactiveVal(NULL)
     cargando <- shiny::reactiveVal(FALSE)
-    .EstadoCargaIndicadores(session, output, cargando)
+    .EstadoCargaIndicadores(session, cargando)
     consultar <- function(forzar = FALSE) {
+      resultado(tryCatch({
+        actuales <- vigentes(refrescar = forzar)
+        if (!any(is.finite(actuales$Valor))) stop("Sin indicadores vigentes disponibles.", call. = FALSE)
+        anterior <- tryCatch(.CargarAnteriorIndicadores(), error = function(e) {
+          message("Histórico de indicadores: ", conditionMessage(e))
+          NULL
+        })
+        list(datos = .PrepararTendenciaIndicadores(actuales, anterior), hora = Sys.time(),
+             sin_historico = is.null(anterior) || !nrow(anterior))
+      }, error = function(e) {
+        message("Indicadores vigentes: ", conditionMessage(e))
+        e
+      }))
+    }
+    consultar_con_espera <- function(forzar = FALSE) {
       if (shiny::isolate(cargando())) return(invisible(NULL))
       cargando(TRUE)
       session$onFlushed(function() {
         on.exit(cargando(FALSE))
-        resultado(tryCatch({
-          actuales <- vigentes(refrescar = forzar)
-          if (!any(is.finite(actuales$Valor))) stop("Sin indicadores vigentes disponibles.", call. = FALSE)
-          anterior <- tryCatch(.CargarAnteriorIndicadores(), error = function(e) {
-            message("Histórico de indicadores: ", conditionMessage(e))
-            NULL
-          })
-          list(datos = .PrepararTendenciaIndicadores(actuales, anterior), hora = Sys.time(),
-               sin_historico = is.null(anterior) || !nrow(anterior))
-        }, error = function(e) {
-          message("Indicadores vigentes: ", conditionMessage(e))
-          e
-        }))
+        consultar(forzar)
       }, once = TRUE)
     }
+    # La primera consulta hace parte del arranque y la cubre el preloader de inicio.
     shiny::observeEvent(TRUE, consultar(), once = TRUE)
     shiny::observeEvent(abierto(), {
-      if (is.null(resultado())) consultar()
+      if (is.null(resultado())) consultar_con_espera()
     })
-    shiny::observeEvent(input$actualizar, consultar(forzar = TRUE))
+    shiny::observeEvent(input$actualizar, consultar_con_espera(forzar = TRUE))
     output$estado <- shiny::renderUI({
       valor <- resultado()
       if (inherits(valor, "error")) return(.nota("No fue posible consultar los indicadores vigentes.", "error"))

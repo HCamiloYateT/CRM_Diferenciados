@@ -109,9 +109,6 @@ CrearNotasUI <- function(id, en_modal = FALSE) {
       })))
     }
   )
-  if (.disponible_api("racafeShiny", "racafeOverlayLoader")) {
-    contenido <- racafeShiny::racafeOverlayLoader("guardar", contenido, triggers = "confirmar", ns = ns)
-  }
   racafeForms::racafeModalDetail(
     title = if (tarea) "Confirmar tarea" else "Confirmar nota", size = "subventana3", contenido,
     footer = racafeForms::racafeModalFooter(
@@ -310,12 +307,7 @@ CrearNotas <- function(id, publicaciones, raiz, al_guardar, usuario = NULL, abri
       campos <- pendiente()
       pendiente(NULL)
       req(!is.null(campos), !en_modal || isTRUE(input$confirmar_modal))
-      on.exit({
-        if (.disponible_api("racafeShiny", "racafeUpdateOverlayLoader")) {
-          racafeShiny::racafeUpdateOverlayLoader(session, "guardar", FALSE)
-        }
-        if (!en_modal) removeModal()
-      }, add = TRUE)
+      on.exit(if (!en_modal) removeModal(), add = TRUE)
       guardado <- tryCatch({
         .gestion_guardar(raiz, "tarea", campos, origen = NULL, usuario = identidad$usuario,
                          clientes = NULL, pedidos = NULL, grupos = identidad$grupos, sesion_local = identidad$local)
