@@ -12,16 +12,24 @@
 .oportunidad_dimensiones <- c("Estado", "Tipo", "Cliente", "Marca o nombre comercial" = "Elemento", "Responsable")
 .oportunidad_cajas <- c(Activas = "bullseye", Cumplidas = "handshake", `No cumplidas` = "calendar-xmark",
                         `Sacos esperados` = "boxes-stacked", `MNFCC esperado (US$)` = "coins")
-.oportunidad_metodologia <- c(
-  paste("Medición: suma los pedidos vigentes del cliente para esa marca o nombre comercial, creados entre el registro",
-        "de la oportunidad y su fecha límite."),
-  "Estado: abierta sin pedidos, en curso con pedidos por debajo de la meta y cumplida al alcanzarla.",
-  "No cumplida: pasó la fecha límite y los pedidos no alcanzaron la meta. Descartada: se cerró a mano, con una razón.",
-  paste("Tipo, según los pedidos anteriores al registro: adquisición (ninguno), recuperación (el último hace más de",
-        .oportunidad_meses_activo, "meses), venta superior (ya compraba ese café) o venta cruzada (compraba otros)."),
-  "Margen logrado (US¢/lb): el de los pedidos medidos que ya tienen cierre en el PyG, con la fórmula de Presupuesto.",
-  "MNFCC esperado (US$): sacos de 70 kg × 1,54322 × margen esperado.",
-  "Dos oportunidades del mismo cliente y café con fechas cruzadas cuentan los mismos pedidos.")
+.oportunidad_metodologia <- list(
+  .concepto("Sacos pedidos", "Suma de los pedidos vigentes del cliente para esa marca o nombre comercial, creados",
+            "entre el registro de la oportunidad y su fecha límite."),
+  .concepto("Cumplimiento", "Sacos pedidos ÷ sacos meta."),
+  .concepto("Margen logrado (US¢/lb)", "El de los pedidos medidos que ya tienen cierre en el PyG, con la fórmula de",
+            "Presupuesto."),
+  .concepto("MNFCC esperado (US$)", "Sacos de 70 kg × 1,54322 × margen esperado."),
+  .concepto("Fechas cruzadas", "Dos oportunidades del mismo cliente y café cuentan los mismos pedidos."))
+.oportunidad_glosario <- list(
+  .concepto("Abierta", "Aún no tiene pedidos."),
+  .concepto("En curso", "Tiene pedidos por debajo de la meta."),
+  .concepto("Cumplida", "Los pedidos alcanzaron la meta."),
+  .concepto("No cumplida", "Pasó la fecha límite y los pedidos no alcanzaron la meta."),
+  .concepto("Descartada", "Se cerró a mano, con una razón."),
+  .concepto("Adquisición", "El cliente no tenía pedidos antes del registro."),
+  .concepto("Recuperación", paste("Su último pedido fue hace más de", .oportunidad_meses_activo, "meses.")),
+  .concepto("Venta superior", "Ya compraba ese café."),
+  .concepto("Venta cruzada", "Compraba otros cafés."))
 
 # Nombre de la marca o nombre comercial; las ventas cruzadas aceptadas solo guardan el código.
 .oportunidad_elemento <- function(d, tablas) {
@@ -136,7 +144,7 @@ OportunidadesUI <- function(id) {
       div(class = "d-flex flex-wrap align-items-center justify-content-between",
           h1(class = "mb-0", "Oportunidades"), .boton(ns("nuevo"), "Nueva oportunidad", "plus")),
       uiOutput(ns("estado")),
-      .titulo_seccion("Indicadores", metodologia = .oportunidad_metodologia),
+      .titulo_seccion("Indicadores", metodologia = .oportunidad_metodologia, glosario = .oportunidad_glosario),
       uiOutput(ns("kpis")),
       # Sin oportunidades no hay nada que analizar: solo quedan el aviso y los indicadores.
       conditionalPanel("output.hay_datos", ns = ns,
@@ -271,8 +279,7 @@ OportunidadesServer <- function(id, publicaciones, operativo, capturar, abrir) {
     cumplimiento <- c(formato("percent"), list(style = function(valor) {
       if (is.finite(valor)) list(color = .presupuesto_color_cumplimiento(valor), fontWeight = "bold")
     }))
-    tabla <- racafeModulos::TablaVancouverServer("detalle", visibles, id_col = "oportunidad_id",
-      modo_seleccion = "fila", descargable = requireNamespace("writexl", quietly = TRUE),
+    tabla <- .tabla_completa("detalle", visibles, id_col = "oportunidad_id", modo_seleccion = "fila",
       nombre_archivo = "oportunidades",
       columnas = c("Cliente", "Elemento", "Estado", "Limite", "Sacos", "SacosPedidos", "CumplSacos",
                    "Margen", "MargenLogrado", "FechaAccion"),

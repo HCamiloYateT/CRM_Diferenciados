@@ -34,9 +34,9 @@
       for (campo in campos) updateTextInput(session, campo, value = .prosp_valor(persona[[campo]]))
     }
     personas <- reactive(.prosp_directorio(prosp$fuente()$tablas, req(entidad())$empresa_id, entidad()$PerCod))
-    tabla <- racafeModulos::TablaVancouverServer("personas", personas, id_col = "contacto_id", columnas = campos,
-      modo_seleccion = "fila", searchable = FALSE, col_labels = .prosp_directorio_etiquetas, page_size = 10,
-      descargable = requireNamespace("writexl", quietly = TRUE), nombre_archivo = "directorio")
+    tabla <- .tabla_completa("personas", personas, id_col = "contacto_id", columnas = campos, modo_seleccion = "fila",
+                             searchable = FALSE, col_labels = .prosp_directorio_etiquetas,
+                             nombre_archivo = "directorio")
     observeEvent(tabla$seleccion(), {
       codigo <- tabla$seleccion()$fila$contacto_id
       tabla$limpiar()

@@ -4,13 +4,18 @@
 .conversion_minimo <- 5L
 # Rojo para el resultado, como lo real en Presupuesto; los otros dos tonos también salen de sus gráficas.
 .conversion_colores <- c(Cliente = "#DA291C", `En proceso` = "#D8A145", Descartada = "#48515A")
-.conversion_metodologia <- c(
-  paste("Base: entidades registradas en prospección, sin importar su etapa actual. No cuenta a los clientes que ya",
-        "compraban antes de registrarse."),
-  "Prospectos, leads y clientes: llegaron a esa etapa o a una posterior, aunque después se descartaran.",
-  paste("Prospecto → lead y lead → cliente se calculan sobre los que sí pasaron por la primera etapa; por eso pueden",
-        "no coincidir con dividir las columnas de la tabla."),
-  "Un registro reciente ha tenido menos tiempo para avanzar, así que las tasas de los últimos meses pueden subir.")
+.conversion_metodologia <- list(
+  .concepto("Registros", "Entidades registradas en prospección, sin importar su etapa actual. No cuenta a los clientes",
+            "que ya compraban antes de registrarse."),
+  .concepto("Prospectos, leads y clientes", "Registros que llegaron a esa etapa o a una posterior, aunque después se",
+            "descartaran."),
+  .concepto("Contacto → lead", "Contactos que llegaron a lead o a cliente ÷ registros que pasaron por Contacto."),
+  .concepto("Prospecto → lead", "Prospectos que llegaron a lead o a cliente ÷ registros que pasaron por Prospecto."),
+  .concepto("Lead → cliente", "Leads con primer pedido ÷ registros que pasaron por Lead. Puede no coincidir con",
+            "dividir las columnas, porque algunos llegan a cliente sin pasar por Lead."),
+  .concepto("Mejor origen", paste("El de mayor contacto → cliente entre los que tienen", .conversion_minimo,
+                                  "registros o más.")),
+  .concepto("Descarte", "Descartados desde la etapa ÷ registros que pasaron por ella."))
 # Código ISO de dos letras seguido del de tres, que es el que usa el mapa.
 .conversion_iso <- strsplit(paste(
   "ADAND AEARE AFAFG AGATG AIAIA ALALB AMARM AOAGO AQATA ARARG ASASM ATAUT AUAUS AWABW AXALA AZAZE BABIH BBBRB",
@@ -203,7 +208,8 @@ ConversionUI <- function(id) {
                .prosp_grafica_ui(ns("embudo"), 330)),
         column(5, .titulo_seccion("Estado actual", descripcion = "Todas las entidades, según su etapa de hoy."),
                cajas("estado", "col-6"))),
-      .titulo_seccion("Conversión histórica", metodologia = .conversion_metodologia),
+      .titulo_seccion("Conversión histórica", metodologia = .conversion_metodologia,
+                      glosario = .prosp_glosario),
       cajas("tasas", "col-12 col-sm-6 col-lg-3"),
       do.call(racafeForms::racafeTabs, c(lapply(names(dimensiones), function(nombre) {
         tabPanel(nombre, div(class = "pt-2", .prosp_tabla_ui(ns(paste0("tabla_", dimensiones[[nombre]])))))
@@ -213,7 +219,8 @@ ConversionUI <- function(id) {
                                                               "para ver el detalle o haga clic para ampliar.")),
       cajas("perdida", "col-12 col-sm-6 col-lg-3"), .prosp_grafica_ui(ns("descartes"), 380),
       .titulo_seccion("Actividad reciente"), cajas("recientes", "col-12 col-md-4"),
-      .titulo_seccion("Resultado por mes de registro", descripcion = "Últimos 12 meses."),
+      .titulo_seccion("Resultado por mes de registro", descripcion = paste("Últimos 12 meses. Los más recientes han",
+                                                                         "tenido menos tiempo para avanzar.")),
       .prosp_grafica_ui(ns("meses")),
       .titulo_seccion("Ubicación por país", descripcion = paste("Todas las entidades. En el mapa, un rojo más intenso",
                                                               "indica más entidades.")),

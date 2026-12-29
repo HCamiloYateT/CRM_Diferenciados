@@ -15,6 +15,29 @@
   c("ver", "editar", acciones, if (!simulado && !is.na(fila$PerCod)) c("oportunidad", "consultar"))
 }
 
+# Menú de acciones de una tarjeta o de una fila.
+.prosp_menu <- function(id, acciones, ns) {
+  racafeModulos::MenuAccionesUI(id, stats::setNames(vapply(.prosp_acciones[acciones], `[[`, character(1), "titulo"),
+                                                    acciones), ns = ns,
+    config = lapply(.prosp_acciones, function(x) list(icono = x$icono, color = "#495057")))
+}
+
+# Menú de cada fila. Construirlo es lento: se arma uno por conjunto de acciones y se cambia el código.
+.prosp_menus <- function(d, simulado, ns) {
+  disponibles <- lapply(seq_len(nrow(d)), function(i) .prosp_disponibles(as.list(d[i, , drop = FALSE]), simulado))
+  clave <- vapply(disponibles, paste, character(1), collapse = "|")
+  modelos <- lapply(disponibles[!duplicated(clave)], function(x) {
+    menu <- .prosp_menu("CODIGOFILA", x, ns)
+    menu$children[[1L]] <- tagAppendAttributes(menu$children[[1L]], class = "pr-action-trigger")
+    menu$children[[2L]] <- tagAppendAttributes(menu$children[[2L]], class = "pr-action-panel")
+    as.character(menu)
+  })
+  names(modelos) <- unique(clave)
+  codigos <- htmltools::htmlEscape(d$empresa_id, attribute = TRUE)
+  mapply(function(modelo, codigo) gsub("CODIGOFILA", codigo, modelo, fixed = TRUE), modelos[clave], codigos,
+         USE.NAMES = FALSE)
+}
+
 # Datos compartidos por las vistas: reales o simulados, con una sola función para escribir en cualquiera de los dos.
 .ProspeccionDatos <- function(publicaciones, operativo, raiz, refrescar) {
   session <- shiny::getDefaultReactiveDomain()

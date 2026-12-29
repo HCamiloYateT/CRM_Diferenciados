@@ -52,7 +52,7 @@
 
 # Metodología de cada sección, visible desde el icono que acompaña al título.
 .presupuesto_metodologia <- function(seccion) {
-  item <- function(nombre, ...) tags$span(tags$strong(paste0(nombre, ". ")), ...)
+  item <- .concepto
   margen <- item("Margen US¢/lb", "MNFCC en $COP ÷ (sacos × tasa ponderada × 1,54322).",
                  "El factor 1,54322 son las libras de un saco de 70 kg divididas entre 100.")
   tasa <- item("Tasa ponderada ($COP/USD)", "Σ(sacos de cada cierre × tasa de su factura) ÷ Σ(sacos).",
