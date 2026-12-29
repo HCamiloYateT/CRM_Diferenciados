@@ -32,8 +32,8 @@
       "Sacos" = "Cantidad de la operación expresada en sacos según la unidad de origen homologada."
     ),
     "Indicadores y análisis" = c(
-      "Cohorte" = "Grupo de clientes cuyo primer pedido observado cae en el mismo período.",
-      "Retención" = "Proporción de clientes de una cohorte con pedidos en un mes posterior.",
+      "Cohorte" = "Grupo de clientes según su situación al iniciar un período o la fecha de su primer pedido.",
+      "Retención" = "Proporción de clientes de una cohorte que siguen activos.",
       "MNFCC" = "Margen financiero en pesos colombianos procedente del PyG por lote vinculado al pedido.",
       "Presupuesto" = "Meta comercial del período. En Diferenciados el valor provisional por cliente es cero.",
       "TRM" = "Tasa representativa del mercado expresada en pesos colombianos por dólar estadounidense.",

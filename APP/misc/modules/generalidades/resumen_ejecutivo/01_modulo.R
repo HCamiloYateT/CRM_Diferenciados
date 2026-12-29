@@ -26,7 +26,7 @@
                              "clientes"),
     descartados = .resumen_caja("Descartados", "ban", "Registros descartados en prospección.", "descartados")
   )),
-  "Cohortes de clientes" = list(icono = "chart-gantt", cajas = list(
+  "Analítica comercial" = list(icono = "magnifying-glass-chart", cajas = list(
     nuevos = .resumen_caja("Clientes nuevos en el período", "people-arrows",
                            "Clientes cuyo primer pedido observado se creó en el período.", "cohortes")
   ))

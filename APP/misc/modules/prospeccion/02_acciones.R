@@ -262,6 +262,18 @@ CapturaContacto <- function(id, prosp, publicaciones, en_modal = FALSE) {
                    `Ciclo de compra (días)` = numero("ciclo"), `Ventana de actividad (días)` = numero("ventana")))
 }
 
+# Ficha de la entidad: identidad arriba y sus datos en columnas. Los cambia el botón Editar.
+.prosp_ficha_ui <- function(fila, ficha) {
+  ficha <- ficha[!names(ficha) %in% c("Etapa", "Foco", "País", "Región", "Persona de contacto", "Correo", "Teléfono")]
+  tagList(
+    .prosp_cabecera(fila$empresa, paste(stats::na.omit(c(fila$pais, fila$region)), collapse = " · "),
+                    racafeForms::racafeStatusBadge(.etapas_crm[[fila$etapa]]),
+                    if (!is.na(fila$foco)) racafeForms::racafeStatusBadge(fila$foco, "info"),
+                    if (is.na(fila$iso2)) racafeForms::racafeStatusBadge("Falta el código ISO del país", "warning")),
+    do.call(racafeForms::racafeInfoGrid, c(unname(Map(racafeForms::racafeInfoItem, names(ficha), ficha)),
+                                           list(columns = 3L))))
+}
+
 # Historial del registro, del evento más reciente al más antiguo.
 .prosp_historia <- function(eventos, id, catalogo) {
   d <- eventos[eventos$empresa_id == id, , drop = FALSE]
@@ -284,7 +296,10 @@ ProspeccionAcciones <- function(id, prosp, publicaciones, oportunidad, consultar
     ns <- session$ns
     contexto <- reactiveVal(NULL)
     capturar <- CapturaContacto("captura", prosp, publicaciones, en_modal = TRUE)
-    directorio <- .Directorio("directorio", prosp)
+    directorio <- .Directorio("directorio", prosp, publicaciones, function(fila, persona) {
+      removeModal()
+      relacionar(fila, persona)
+    })
     segmentacion <- .EdicionEntidad("segmentacion", prosp, "Segmentación", .SegmentacionUI, .prosp_segmento,
                                     .prosp_segmentar)
     potencial <- .EdicionEntidad("potencial", prosp, "Potencial", .PotencialUI, .prosp_potencial,
@@ -308,27 +323,26 @@ ProspeccionAcciones <- function(id, prosp, publicaciones, oportunidad, consultar
     ver <- function(fila) {
       contexto(fila)
       ficha <- .prosp_ficha(fila, prosp$fuente()$operacional$clientes)
-      tablas <- prosp$fuente()$tablas
       ficha <- ficha[!is.na(ficha) & ficha != "—"]
-      personas <- .prosp_directorio(tablas, fila$empresa_id, fila$PerCod)[names(.prosp_directorio_etiquetas)]
       historia <- .prosp_historia(prosp$eventos(), fila$empresa_id, .asesores_catalogo(publicaciones()$crm$tablas))
       acciones <- setdiff(.prosp_disponibles(fila, prosp$simulado()), "ver")
-      showModal(racafeForms::racafeModalDetail(title = fila$empresa, size = "subventana2", easy_close = TRUE,
-        .traza_vancouver_completa(data.frame(Campo = names(ficha), Valor = unname(ficha))), .subtitulo("Directorio"),
-        if (nrow(personas)) .traza_vancouver_completa(personas) else .nota("Sin personas registradas.", "muted"),
-        .subtitulo("Historial"),
-        if (nrow(historia)) .traza_vancouver_completa(historia) else
-          .nota("Cliente con pedidos, sin historia de prospección registrada.", "muted"),
-        footer = racafeForms::racafeModalFooter(lapply(acciones, function(x) {
-          boton(paste0("ir_", x), .prosp_acciones[[x]]$titulo, .prosp_acciones[[x]]$icono, variant = "ghost")
-        }), modalButton("Cerrar"))))
+      # La tarjeta de una persona reemplaza a la ficha de la entidad.
+      en_lista <- function(...) conditionalPanel("output.vista === 'lista'", ns = NS(ns("directorio")), ...)
+      showModal(racafeForms::racafeModalDetail(title = "Detalle de la entidad", size = "subventana1", easy_close = TRUE,
+        en_lista(.prosp_ficha_ui(fila, ficha)), directorio(fila), en_lista(.titulo_seccion("Historial"),
+          if (nrow(historia)) .traza_vancouver_completa(historia) else
+            .nota("Cliente con pedidos, sin historia de prospección registrada.", "muted")),
+        footer = racafeForms::racafeModalFooter(
+          en_lista(div(class = "d-flex flex-wrap", style = "gap:6px;", lapply(acciones, function(x) {
+            boton(paste0("ir_", x), .prosp_acciones[[x]]$titulo, .prosp_acciones[[x]]$icono, variant = "ghost")
+          }))), modalButton("Cerrar"))))
     }
 
     # Edición por pestañas. La identidad de un cliente viene del sistema central y la de un descartado no se corrige.
     editar <- function(fila) {
       if (prosp$sin_permiso()) return(invisible(NULL))
       identificable <- fila$etapa %in% .prosp_previas
-      showModal(racafeForms::racafeModalDetail(title = paste("Editar ·", fila$empresa), size = "subventana2",
+      showModal(racafeForms::racafeModalDetail(title = paste("Editar ·", fila$empresa), size = "subventana1",
         .prosp_etapa_vigente(fila),
         racafeForms::racafeTabs(engine = "bs4dash",
           if (identificable) tabPanel("Identificación", capturar$editar(fila$empresa_id)),

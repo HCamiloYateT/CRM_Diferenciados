@@ -83,12 +83,19 @@
     for (i in seq_len(elegir(1:3))) {
       t <- .prosp_persona(t, operacional, hoy, id, list(nombre = paste("Persona simulada", i),
         cargo = elegir(c("Compras", "Calidad", "Gerencia")), telefono = NULL, correo = NULL,
-        red = if (i == 1L) c("LinkedIn: persona.simulada", "Instagram: @simulada")))
+        red = if (i == 1L) c("https://www.linkedin.com/in/persona-simulada", "Instagram: @simulada"),
+        idioma = elegir(.prosp_idiomas[1:4]), nivel = elegir(.prosp_niveles),
+        nota = if (i == 1L) "Prefiere que le escriban por la mañana"))
     }
+    # Las gestiones de la entidad se reparten entre sus personas.
+    personas <- .prosp_directorio(t, id)$contacto_id
+    gestiones <- t$empresa_eventos$evento_id[t$empresa_eventos$empresa_id == id & t$empresa_eventos$tipo == "GESTION"]
+    for (gestion in gestiones) t <- .prosp_vincular(t, list(empresa_id = id, PerCod = NA), gestion, elegir(personas))
     actual <- .prosp_segmento(t, id)
     t <- .prosp_segmentar(t, operacional, hoy, id, utils::modifyList(actual, list(foco = elegir(.prosp_focos))), actual)
     t <- .prosp_recordar(t, operacional, hoy, id, list(asesor = "LMGRANADOS", canal = elegir(.prosp_canales),
-      fecha = Sys.time() + 86400 * elegir(1:20), mensaje = "Recordatorio simulado"), "SIMULACIÓN")
+      fecha = Sys.time() + 86400 * elegir(1:20), mensaje = "Recordatorio simulado",
+      persona = elegir(personas)), "SIMULACIÓN")
   }
   list(tablas = t, operacional = operacional)
 }, seed = 7L)()
