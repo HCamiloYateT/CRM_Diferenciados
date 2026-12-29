@@ -2,6 +2,8 @@
 
 .prosp_compradores <- c("Importador", "Tostador", "Distribuidor", "Cadena")
 .prosp_origenes <- c("Feria", "Referencia", "Visita", "Correo", "Redes sociales", "Otro canal")
+# Origen de los clientes que ya compraban al iniciar el registro de prospección. No se puede elegir a mano.
+.prosp_carga <- list(origen = "Carga inicial", hasta = as.Date("2026-12-31"))
 .prosp_medios <- c("Llamada", "Correo", "Reunión", "Visita", "Feria", "Otro")
 .prosp_motivos <- c("No cumple el volumen mínimo", "Margen no viable", "Sin interés comercial", "Sin respuesta",
   "Compra a otro proveedor", "Precio no competitivo", "Calidad o certificación no disponible",
@@ -22,6 +24,10 @@
          " veces el ciclo del cliente, que es la mediana de días entre sus pedidos. La ventana va de ",
          .prosp_ventana$minimo, " a ", .prosp_ventana$maximo, " días; con menos de tres fechas de pedido se usa ",
          .prosp_ventana$maximo, "."),
+  paste0("Origen «", .prosp_carga$origen, "»: clientes que ya compraban al ", format(.prosp_carga$hasta, "%d/%m/%Y"),
+         ". No se sabe cuándo pasaron por las etapas anteriores, así que no cuentan en Conversión."),
+  paste("Un cliente posterior a esa fecha sin contacto previo queda con origen sin registrar hasta crear su contacto y",
+        "vincularle el código de cliente."),
   "Un pedido posterior devuelve al cliente a activo, aunque esté descartado, y conserva su antigüedad.",
   paste("Sin gestión: días desde el último registro o cambio de etapa. Alerta desde", .prosp_alertas[1L],
         "días y crítica desde", .prosp_alertas[2L], "."),
@@ -103,6 +109,9 @@
   d$dias <- as.integer(hoy - pmax(gestion, d$ingreso, na.rm = TRUE))
   d$dias_etapa <- as.integer(hoy - d$ingreso)
   d$ingreso_registro <- .prosp_dia(d$creada)
+  # Quien se registró después de comprar tampoco tiene un origen conocido.
+  d$origen[which(c$primer <= .prosp_carga$hasta & (is.na(d$origen) | c$primer < d$ingreso_registro))] <-
+    .prosp_carga$origen
   cbind(d, c[setdiff(names(c), c("PerCod", "etapa_cliente", "ingreso"))])
 }
 

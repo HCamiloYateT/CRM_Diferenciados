@@ -18,6 +18,7 @@
 
 # Tablero ----
 
+# Interfaz del tablero: filtros y una columna por etapa.
 ProspeccionKanbanUI <- function(id) {
   ns <- NS(id)
   columnas <- lapply(names(.etapas_crm), function(etapa) {
@@ -39,7 +40,8 @@ ProspeccionKanbanUI <- function(id) {
         uiOutput(ns("filtro_responsable")),
         .prosp_selector(ns, "comprador", "Tipo de comprador", .prosp_compradores, multiple = TRUE,
                         empty_label = "Todos"),
-        .prosp_selector(ns, "origen", "Origen", .prosp_origenes, multiple = TRUE, empty_label = "Todos"))),
+        .prosp_selector(ns, "origen", "Origen", c(.prosp_origenes, .prosp_carga$origen), multiple = TRUE,
+                        empty_label = "Todos"))),
       .titulo_seccion("Etapas", metodologia = .prosp_metodologia,
                       descripcion = "Arrastre una tarjeta o use su menú para cambiarla de etapa."),
       tablero)
@@ -77,6 +79,7 @@ ProspeccionKanbanUI <- function(id) {
 
 .prosp_con_alerta <- function(etapa) etapa %in% c(.prosp_previas, "A_RECUPERAR")
 
+# Servidor del tablero: tarjetas, conteos, alertas y cambio de etapa.
 ProspeccionKanban <- function(id, prosp, acciones) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -199,6 +202,7 @@ ProspeccionKanban <- function(id, prosp, acciones) {
          paste(tasas$Avanzaron, "de", tasas$Ingresaron, "que ingresaron")))
 }
 
+# Barras horizontales con las diez categorías principales.
 .prosp_barras <- function(valores, color, etiqueta, formato = "entero") {
   validate(need(length(valores) > 0, "Sin registros para graficar."))
   valores <- utils::head(valores, 10L)
@@ -224,6 +228,7 @@ ProspeccionKanban <- function(id, prosp, acciones) {
   rev(format(seq(as.Date(format(hoy, "%Y-%m-01")), by = "-1 month", length.out = 12L), "%Y-%m"))
 }
 
+# Interfaz de una etapa: indicadores, distribución, evolución y detalle.
 ProspeccionEtapaUI <- function(id) {
   ns <- NS(id)
   etapa <- .prosp_vistas[[id]]
@@ -246,10 +251,12 @@ ProspeccionEtapaUI <- function(id) {
         column(6, .titulo_seccion(meses, descripcion = paste("Últimos 12 meses,", if (etapa %in% .prosp_previas)
                  "con los que ya pasaron a otra etapa." else "según quienes están hoy en la etapa.")),
                grafica("meses"))),
-      .titulo_seccion("Detalle", descripcion = "Haga clic en un registro para ver su historial y sus acciones."),
+      .titulo_seccion("Detalle", descripcion = paste("Haga clic en", if (cliente) "el código" else "la empresa",
+                                                     "para ver su historial y sus acciones.")),
       racafeModulos::TablaVancouverUI(ns("detalle"), descargable = requireNamespace("writexl", quietly = TRUE)))
 }
 
+# Servidor de una etapa; los clientes y los registros previos muestran medidas distintas.
 ProspeccionEtapa <- function(id, prosp, acciones) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -305,7 +312,8 @@ ProspeccionEtapa <- function(id, prosp, acciones) {
     formato <- function(tipo) list(cell = function(valor) .presupuesto_formato(valor, tipo))
     fecha <- list(cell = function(valor) if (is.na(valor)) "—" else .formato_fecha_crm(valor))
     columnas <- if (cliente) {
-      c("PerCod", "empresa", "pais", "primer", "ultimo", "pedidos", "sacos_anio", "ciclo", "ventana", "Responsable")
+      c("PerCod", "empresa", "pais", "origen", "primer", "ultimo", "pedidos", "sacos_anio", "ciclo", "ventana",
+        "Responsable")
     } else {
       c("empresa", "pais", "comprador", "origen", if (etapa == "DESCARTADO") c("previa", "motivo"),
         "sacos", if (etapa != "DESCARTADO") "margen", "ingreso", if (etapa != "DESCARTADO") "dias", "Responsable")
@@ -349,6 +357,7 @@ ProspeccionEtapa <- function(id, prosp, acciones) {
   "Avanzaron: pasaron a una etapa posterior, aunque después se descartaran. Se puede pasar de contacto a lead.",
   "Un registro reciente ha tenido menos tiempo para avanzar: compare sobre todo los meses más antiguos.")
 
+# Interfaz de conversión: avance por etapa y comparación por dimensión.
 ConversionUI <- function(id) {
   ns <- NS(id)
   grafica <- function(salida) div(class = "crm-plot-frame-compact",
@@ -369,6 +378,7 @@ ConversionUI <- function(id) {
       tabla("comparacion"))
 }
 
+# Resultado de los registros por la dimensión elegida.
 .conversion_resumen <- function(d, dimension) {
   valor <- d[[dimension]]
   valor[is.na(valor)] <- "Sin registrar"
@@ -381,6 +391,7 @@ ConversionUI <- function(id) {
   salida[order(-salida$Conversion, -salida$Registros), , drop = FALSE]
 }
 
+# Servidor de conversión, solo con las entidades registradas en prospección.
 Conversion <- function(id, prosp) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns

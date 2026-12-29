@@ -117,6 +117,6 @@ server <- function(input, output, session) {
   CohortesServer("cohortes", publicaciones, operativo, filtros)
   consultas <- setdiff(.vistas_navegacion, c("resumen", "notas", "oportunidades", .consultas_comerciales,
                                              .consultas_historicas, "muestras", "cohortes", names(.gestion_vistas),
-                                             names(.grupos[["Prospección"]])))
+                                             names(.grupos[["Prospección"]]), names(.grupos[["Analítica comercial"]])))
   for (id in consultas) VistaServer(id, .vistas[[id]], publicaciones, operativo, filtros, abrir_accion, cargando)
 }
