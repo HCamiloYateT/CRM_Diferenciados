@@ -108,5 +108,7 @@
   compras <- pedidos[pedidos$fecha_creacion <= hoy - 15, , drop = FALSE]
   operacional$ventas <- data.frame(PerCod = compras$PerCod, fecha = compras$fecha_creacion + 15,
     sacos = compras$sacos, margen = compras$sacos * sample(seq(-15000, 95000, 5000), nrow(compras), TRUE))
+  operacional$ventas$cop <- operacional$ventas$margen
+  operacional$ventas$base <- .presupuesto_factor * compras$sacos * 4000
   list(tablas = t, operacional = operacional)
 }, seed = 7L)()

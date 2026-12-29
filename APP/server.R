@@ -18,7 +18,8 @@ server <- function(input, output, session) {
       publicaciones(.leer_dominios(.raiz_crm))
     }, once = TRUE)
   }
-  filtros <- Filtros("Filtros", publicaciones)
+  # Los perfiles no dependen de los filtros; se piden dentro de un reactivo porque la prospección se crea después.
+  filtros <- Filtros("Filtros", publicaciones, reactive(prospeccion$perfiles()))
   operativo <- reactive(.filtrar_operacional(publicaciones(), filtros()))
 
   identidad <- .crm_identidad_notas(session)
@@ -47,7 +48,7 @@ server <- function(input, output, session) {
   # Outputs ----
   ## Controlbar ----
   editar_nota <- CrearNotas("CrearNota", publicaciones, .raiz_crm, refrescar_gestion, usuario = usuario)
-  prospeccion <- .ProspeccionDatos(publicaciones, operativo, .raiz_crm, refrescar_gestion)
+  prospeccion <- .ProspeccionDatos(publicaciones, operativo, filtros, .raiz_crm, refrescar_gestion)
   CapturaContacto("CapturaContacto", prospeccion, publicaciones)
   observeEvent(input$control_muestra, abrir_accion("muestra"))
 

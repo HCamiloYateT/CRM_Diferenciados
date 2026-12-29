@@ -39,7 +39,7 @@
 }
 
 # Datos compartidos por las vistas: reales o simulados, con una sola función para escribir en cualquiera de los dos.
-.ProspeccionDatos <- function(publicaciones, operativo, raiz, refrescar) {
+.ProspeccionDatos <- function(publicaciones, operativo, filtros, raiz, refrescar) {
   session <- shiny::getDefaultReactiveDomain()
   identidad <- .crm_identidad_notas(session)
   eleccion <- reactiveVal(NULL)
@@ -57,17 +57,23 @@
     if (!simulado()) return(reales())
     c(simulacion() %||% inicial(), list(corte = .HoyProductos()))
   })
-  preparar <- function(d, clientes = NULL) {
-    base <- .prosp_base(d$tablas, d$operacional, d$corte)
+  # Todos los clientes y registros reales, sin filtros: los filtros globales salen de aquí.
+  perfiles <- reactive(.prosp_base(reales()$tablas, reales()$operacional, reales()$corte))
+  preparar <- function(base, clientes = NULL) {
     if (!is.null(clientes)) base <- base[is.na(base$PerCod) | base$PerCod %in% clientes$PerCod, , drop = FALSE]
+    base <- .prosp_filtrar(base, filtros())
     base$Responsable <- .asesor_nombre(base$responsable, .asesores_catalogo(publicaciones()$crm$tablas))
     base
   }
-  base_real <- reactive(preparar(reales(), operativo()$clientes))
+  base_real <- reactive(preparar(perfiles(), operativo()$clientes))
   list(
     simulado = simulado, fuente = fuente, identidad = identidad, base_real = base_real,
+    perfiles = perfiles,
     alternar = function() eleccion(!simulado()),
-    base = reactive(if (simulado()) preparar(fuente()) else base_real()),
+    base = reactive({
+      if (!simulado()) return(base_real())
+      preparar(.prosp_base(fuente()$tablas, fuente()$operacional, fuente()$corte))
+    }),
     lineas = reactive(publicaciones()$operacional$tablas$lineas_pedido),
     eventos = reactive(.gestion_filas(fuente()$tablas, "empresa_eventos")),
     sin_permiso = function() !simulado() && .gestion_sin_permiso(session, identidad),

@@ -239,9 +239,10 @@
       d$Estado <- .coh_estado(historia(), d$PerCod, fechas()[2L])
       d
     }), id_col = "empresa_id", modo_seleccion = "fila", nombre_archivo = "clientes_por_estado",
-      columnas = c("empresa", "PerCod", "Responsable", "comprador", "foco", "ultimo", "Estado"),
-      col_labels = c(empresa = "Cliente", PerCod = "Código", comprador = "Tipo de comprador", foco = "Foco",
-                     ultimo = "Último pedido", Estado = "Estado al final"),
+      columnas = c("empresa", "PerCod", "Responsable", "region", "comprador", "foco", "ultimo", "Estado"),
+      col_labels = c(empresa = "Cliente", PerCod = "Código", Responsable = "Asesor", region = "Región",
+                     comprador = "Tipo de comprador", foco = "Foco", ultimo = "Último pedido",
+                     Estado = "Estado al final"),
       col_specs = list(ultimo = list(cell = function(valor) .ana_texto(valor, "fecha"))))
     observeEvent(tabla$seleccion(), {
       codigo <- tabla$seleccion()$fila$empresa_id

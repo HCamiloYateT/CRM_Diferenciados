@@ -5,6 +5,7 @@
 .rec_acciones <- c(`En ritmo` = "Mantener el contacto habitual", Vigilancia = "Confirmar la próxima compra",
                    Atrasado = "Contactar y conocer el motivo", Crítico = "Contactar con prioridad",
                    `Historia insuficiente` = "Buscar la siguiente compra")
+# Grupos de la curva de recompra.
 .rec_dimensiones <- c(.ana_dimensiones, "Segmento RFMV" = "Segmento")
 .rec_medidas <- c("Clientes" = "clientes", "Sacos, 12 meses" = "sacos", "Margen, 12 meses (COP millones)" = "margen")
 .rec_plazos <- c("Vencida hace más de 90 días", "Vencida hace 31 a 90 días", "Vencida hace 1 a 30 días",
@@ -161,7 +162,8 @@ RecompraUI <- function(id) {
         lectura = list(
           .concepto("Horizontal", "Cada cuántos días suele comprar."),
           .concepto("Vertical", "Cuántos días lleva sin comprar."),
-          .concepto("Líneas", "Atraso relativo de 1, 1,5 y 2. Entre más arriba de ellas, más lejos de su ritmo."),
+          .concepto("Color", "La alerta: compara al cliente con su propio ritmo."),
+          .concepto("Cuadrantes", "Los separan el ciclo y los días sin comprar promedio de los clientes."),
           .concepto("Tamaño", "Sacos de los últimos 12 meses."))), .prosp_grafica_ui(ns("dispersion"), 420))),
     .titulo_seccion("Próxima compra de referencia",
                     descripcion = "Clientes según la fecha en que se esperaría su compra. Haga clic para verlos."),
@@ -201,29 +203,21 @@ RecompraUI <- function(id) {
                            empty = FALSE),
                .ana_elegir(ns, "poblacion", "Población", c("Sin descartados" = "activos", "Todos" = "todos"),
                            empty = FALSE)),
-      .ana_filtros_ui(ns, .rec_dimensiones), uiOutput(ns("estado")),
-      .titulo_seccion("Indicadores", metodologia = .rec_metodologia, glosario = .rec_glosario), uiOutput(ns("kpis")),
+      uiOutput(ns("estado")),
+      .titulo_seccion("Indicadores", .boton(ns("ver_todos"), "Ver clientes", "table-list"),
+                      metodologia = .rec_metodologia, glosario = .rec_glosario), uiOutput(ns("kpis")),
       racafeForms::racafeTabs(id = ns("seccion"), engine = "bs4dash", tabPanel("Alertas", alertas),
-                              tabPanel("Probabilidad", probabilidad), tabPanel("Dinámica", dinamica)),
-      .titulo_seccion("Gestión de clientes"), uiOutput(ns("seleccion")),
-      fluidRow(.ana_elegir(ns, "alerta", "Alerta", c(names(.rec_colores), .rec_sin_historia), multiple = TRUE,
-                           empty_label = "Todas")),
-      .prosp_tabla_ui(ns("detalle"), texto = "Haga clic en el código para abrir la ficha del cliente."))
+                              tabPanel("Probabilidad", probabilidad), tabPanel("Dinámica", dinamica)))
 }
 
 # Servidor: todo se calcula a la fecha de corte elegida.
 Recompra <- function(id, datos, operativo, consultar) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
-    elegido <- .ana_seleccion(input, output, session)
-    base <- reactive({
+    elegido <- .ana_modal(session)
+    clientes <- reactive({
       d <- datos$clientes()
       d$Segmento <- datos$segmento(d$PerCod)
-      d
-    })
-    filtrados <- .ana_filtros(input, session, base, .rec_dimensiones)
-    clientes <- reactive({
-      d <- filtrados()
       if (req(input$poblacion) == "activos") d[!d$descartado, , drop = FALSE] else d
     })
     corte <- reactive({
@@ -238,8 +232,6 @@ Recompra <- function(id, datos, operativo, consultar) {
       racafeForms::racafeUpdateDate(session, "corte", value = .HoyProductos())
       iniciales <- c(ventana = "36", horizonte = "30", poblacion = "activos")
       for (campo in names(iniciales)) racafeForms::racafeUpdateSelect(session, campo, selected = iniciales[[campo]])
-      racafeForms::racafeUpdateSelect(session, "alerta", selected = character())
-      elegido$limpiar()
     })
     # Medidas ----
     fechas <- reactive({
@@ -295,6 +287,7 @@ Recompra <- function(id, datos, operativo, consultar) {
         `Próximos pedidos` = which(x$Proxima > corte() & x$Proxima <= corte() + horizonte()),
         x$Alerta %in% c("Atrasado", "Crítico"))])
     })
+    observeEvent(input$ver_todos, elegido$fijar("Clientes", d()$PerCod))
     # Alertas ----
     niveles <- c(names(.rec_colores), .rec_sin_historia)
     cortas <- function(x) sub("Historia insuficiente", "Sin historia", x)
@@ -314,19 +307,21 @@ Recompra <- function(id, datos, operativo, consultar) {
       x <- d()[d()$Alerta != .rec_sin_historia, , drop = FALSE]
       validate(need(nrow(x) > 0L, "Ningún cliente tiene tres fechas de pedido en la ventana."))
       tope <- max(x$Ciclo)
-      linea <- function(k) list(type = "line", x0 = 0, y0 = 0, x1 = tope, y1 = k * tope,
-                                line = list(color = "#8A949E", width = 1, dash = "dot"))
       texto <- paste0("<b>", htmltools::htmlEscape(x$Cliente), "</b><br>", x$Alerta, "<br>Ciclo: ",
                       vapply(x$Ciclo, .ana_texto, character(1), "entero"), " días<br>Sin comprar: ", x$Recencia,
                       " días<br>Atraso relativo: ", vapply(x$Relativo, .ana_texto, character(1), "unit"))
       # Unos pocos clientes con años sin comprar aplanarían la gráfica: el eje llega hasta el 95 %.
       alto <- max(2.2 * tope, stats::quantile(x$Recencia, 0.95, names = FALSE))
       p <- .ana_dispersion(x, "Ciclo", "Recencia", "Sacos", "Alerta", .rec_colores,
-                           c("Ciclo de compra (días)", "Días sin comprar"), texto, lapply(c(1, 1.5, 2), linea), 420,
-                           list(yaxis = list(range = c(0, 1.05 * alto))))
+                           c("Ciclo de compra (días)", "Días sin comprar"), texto,
+        .ana_cuadrantes(x$Ciclo, x$Recencia, c("Compra seguido, lleva más tiempo", "Compra espaciado, lleva más tiempo",
+          "Compra seguido, reciente", "Compra espaciado, reciente"), c("entero", "entero"), c(0, alto)), alto = 420)
       .ana_clicable(p, ns("dispersion"))
     })
-    .ana_clic(session, "dispersion", function(punto) ficha(unlist(punto$customdata)[1L]))
+    .ana_clic(session, "dispersion", function(punto) {
+      elegido$limpiar()
+      ficha(unlist(punto$customdata)[1L])
+    })
     output$calendario <- plotly::renderPlotly({
       n <- table(d()$Plazo)
       .ana_clicable(.ana_barras(stats::setNames(as.integer(n), names(n)), "Clientes", alto = 280), ns("calendario"))
@@ -390,8 +385,9 @@ Recompra <- function(id, datos, operativo, consultar) {
       dimnames(m) <- list(.etiquetas_mes_crm(format(cierres, "%Y-%m")), names(.rec_colores))
       .ana_apiladas(m, .rec_colores, "entero", isTRUE(input$parte), 320)
     })
+    anterior <- reactive(.ana_ventana(as.integer(req(input$meses)))(corte()))
     cambios <- reactive({
-      fecha <- .ana_ventana(as.integer(req(input$meses)))(corte())
+      fecha <- anterior()
       antes <- .rec_medir(fechas(), fecha, desde(fecha))
       x <- cortas(antes$Alerta[match(d()$PerCod, antes$PerCod)])
       data.frame(PerCod = d()$PerCod, antes = ifelse(is.na(x), "Sin pedidos", x), hoy = cortas(d()$Alerta))
@@ -400,7 +396,7 @@ Recompra <- function(id, datos, operativo, consultar) {
       m <- unclass(table(factor(cambios()$antes, c(cortas(niveles), "Sin pedidos")),
                          factor(cambios()$hoy, cortas(niveles))))
       m <- matrix(as.numeric(m), nrow(m), dimnames = unname(dimnames(m)))
-      .ana_clicable(.ana_mapa(m, c(x = "Actual", y = "Anterior"), "entero", "Clientes:", 320), ns("transicion"))
+      .ana_clicable(.ana_mapa(m, .ana_ejes_cambio(corte(), anterior()), "entero", "Clientes:", 320), ns("transicion"))
     })
     .ana_clic(session, "transicion", function(punto) {
       elegido$fijar(paste(punto$y, "→", punto$x),
@@ -409,11 +405,10 @@ Recompra <- function(id, datos, operativo, consultar) {
     # Detalle ----
     detalle <- reactive({
       x <- elegido$aplicar(d())
-      if (length(input$alerta)) x <- x[x$Alerta %in% input$alerta, , drop = FALSE]
       x[order(match(x$Alerta, c(rev(names(.rec_colores)), .rec_sin_historia)), -x$Margen), , drop = FALSE]
     })
     tabla <- .ana_tabla("detalle", detalle, reactive(c(PerCod = "Código", Cliente = "Cliente",
-      Responsable = "Responsable", pais = "País", Segmento = "Segmento RFMV", Alerta = "Alerta",
+      Responsable = "Asesor", region = "Región", Segmento = "Segmento RFMV", Alerta = "Alerta",
       Ultima = "Última compra", Fechas = "Fechas de pedido", Ciclo = "Ciclo (días)", Dispersion = "Dispersión (días)",
       Proxima = "Próxima compra", Recencia = "Días sin comprar", Atraso = "Atraso (días)",
       Relativo = "Atraso relativo", Probabilidad = paste("Recompra en", horizonte(), "días"),
@@ -446,7 +441,8 @@ Recompra <- function(id, datos, operativo, consultar) {
         .titulo_seccion("Pedidos", descripcion = "Fechas y sacos; la línea marca la próxima compra de referencia."),
         .prosp_grafica_ui(ns("ficha_linea"), 240),
         .titulo_seccion("Días entre pedidos"), .prosp_grafica_ui(ns("ficha_intervalos"), 220),
-        .boton(ns("consultar"), "Consulta por cliente", "user")))
+        div(class = "d-flex flex-wrap", style = "gap:8px;", elegido$boton(),
+            .boton(ns("consultar"), "Consulta por cliente", "user"))))
     }
     propias <- reactive(fechas()[fechas()$PerCod == req(abierto()) & fechas()$fecha <= corte(), , drop = FALSE])
     output$ficha_linea <- plotly::renderPlotly({

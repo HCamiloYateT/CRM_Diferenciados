@@ -1,9 +1,8 @@
 # Estacionalidad y pronóstico de sacos: vista ----
 
-.sea_dimensiones <- c(.ana_dimensiones, "Segmento RFMV" = "Segmento", "Cliente" = "Cliente")
 .sea_matrices <- c("Sacos, promedio por mes" = "sacos", "Participación del mes en el año" = "parte",
                    "Índice estacional" = "indice")
-.sea_filas <- c("País" = "pais", "Cliente" = "Cliente", "Responsable" = "Responsable", "Año" = "anio")
+.sea_filas <- c("Región" = "region", "Cliente" = "Cliente", "Asesor" = "Responsable", "Año" = "anio")
 .sea_cajas <- c(`Sacos del año` = "weight-hanging", `Pronóstico restante` = "chart-line",
                 `Cierre anual esperado` = "flag-checkered", Presupuesto = "bullseye",
                 `Cumplimiento a la fecha` = "percent", `Brecha esperada` = "arrows-left-right",
@@ -22,8 +21,8 @@
             "de menor error medio."),
   .concepto("Banda del 80 %", "± 1,28 × error típico de esas pruebas en cada mes. La del cierre usa errores",
             "acumulados; no se suman los límites de cada mes."),
-  .concepto("Clientes y países", "Cada cliente tiene su pronóstico, con modelos simples, y se ajusta en proporción",
-            "para que la suma sea la del total. Los países suman a sus clientes."),
+  .concepto("Clientes y regiones", "Cada cliente tiene su pronóstico, con modelos simples, y se ajusta en proporción",
+            "para que la suma sea la del total. Las regiones suman a sus clientes."),
   .concepto("Cierre anual", "Meses terminados + mes en curso y restantes. En el mes en curso se usa lo mayor entre lo",
             "ya registrado y el pronóstico."),
   .concepto("Brecha", "Cierre anual esperado − presupuesto oficial del año."),
@@ -37,7 +36,7 @@
   .concepto("Clientes nuevos", "Con menos de 12 meses se usa un promedio reciente; no se les inventa un patrón."),
   .concepto("Presupuesto", "El oficial, por cliente y año. No se reparte por meses porque no viene así."))
 
-# Interfaz: patrón del año, pronóstico y países, con el detalle por cliente.
+# Interfaz: patrón del año, pronóstico y regiones, con el detalle por cliente en un modal.
 EstacionalidadUI <- function(id) {
   ns <- NS(id)
   hoy <- .HoyProductos()
@@ -76,28 +75,26 @@ EstacionalidadUI <- function(id) {
                                                          "60 meses" = "60"), empty = FALSE),
                .ana_elegir(ns, "horizonte", "Horizonte", c("3 meses" = "3", "6 meses" = "6", "12 meses" = "12"),
                            selected = "6", empty = FALSE)),
-      .ana_filtros_ui(ns, .sea_dimensiones), uiOutput(ns("estado")),
-      .titulo_seccion("Indicadores", metodologia = .sea_metodologia, glosario = .sea_glosario), uiOutput(ns("kpis")),
+      uiOutput(ns("estado")),
+      .titulo_seccion("Indicadores", .boton(ns("ver_todos"), "Ver clientes", "table-list"),
+                      metodologia = .sea_metodologia, glosario = .sea_glosario), uiOutput(ns("kpis")),
       racafeForms::racafeTabs(id = ns("seccion"), engine = "bs4dash", tabPanel("Estacionalidad", patron),
                               tabPanel("Pronóstico", pronostico),
-                              tabPanel("Países", tagList(
-                                .titulo_seccion("Por país", descripcion = "Haga clic para ver sus clientes."),
-                                .prosp_tabla_ui(ns("paises"))))),
-      .titulo_seccion("Detalle de clientes"), uiOutput(ns("seleccion")),
-      .prosp_tabla_ui(ns("detalle"), texto = "Haga clic en el código para abrir la ficha del cliente."))
+                              tabPanel("Regiones", tagList(
+                                .titulo_seccion("Por región", descripcion = "Haga clic para ver sus clientes."),
+                                .prosp_tabla_ui(ns("regiones"), searchable = FALSE)))))
 }
 
 # Servidor: el total se pronostica con todos los modelos y los clientes se ajustan a él.
 Estacionalidad <- function(id, datos, publicaciones, consultar) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
-    elegido <- .ana_seleccion(input, output, session)
-    base <- reactive({
+    elegido <- .ana_modal(session)
+    clientes <- reactive({
       d <- datos$clientes()
       d$Segmento <- datos$segmento(d$PerCod)
       d
     })
-    clientes <- .ana_filtros(input, session, base, .sea_dimensiones)
     corte <- reactive({
       fecha <- .dp_fecha(as.character(input$corte))
       validate(need(length(fecha) == 1L && !is.na(fecha), "Elija la fecha de corte."))
@@ -107,7 +104,6 @@ Estacionalidad <- function(id, datos, publicaciones, consultar) {
       racafeForms::racafeUpdateDate(session, "corte", value = .HoyProductos())
       iniciales <- c(fuente = "pyg", historia = "0", horizonte = "6")
       for (campo in names(iniciales)) racafeForms::racafeUpdateSelect(session, campo, selected = iniciales[[campo]])
-      elegido$limpiar()
     })
     # Series ----
     sacos <- reactive({
@@ -193,6 +189,7 @@ Estacionalidad <- function(id, datos, publicaciones, consultar) {
                c("Débil", "Media", "Fuerte: el patrón se repite")[findInterval(fuerza, c(0, 0.3, 0.6))],
              paste0(.sea_calidad(calidad), " · error ponderado en ", pronostico()$cortes, " pruebas")))
     }))
+    observeEvent(input$ver_todos, elegido$fijar("Clientes", por_cliente()$PerCod))
     # Estacionalidad ----
     grupo <- reactive({
       campo <- req(input$filas)
@@ -366,23 +363,25 @@ Estacionalidad <- function(id, datos, publicaciones, consultar) {
       })
       cbind(x, clientes()[match(x$PerCod, clientes()$PerCod), setdiff(names(clientes()), "PerCod")])
     })
-    paises <- .ana_tabla("paises", reactive({
-      x <- .prosp_agrupar(por_cliente(), por_cliente()$pais, function(x) {
+    regiones <- .ana_tabla("regiones", reactive({
+      x <- .prosp_agrupar(por_cliente(), por_cliente()$region, function(x) {
         metas <- if (any(is.finite(x$Presupuesto))) sum(x$Presupuesto, na.rm = TRUE) else NA_real_
         data.frame(Clientes = nrow(x), Sacos = sum(x$Sacos), Total = sum(x$Total), Real = sum(x$Real),
                    Cierre = sum(x$Cierre), Presupuesto = metas, Brecha = sum(x$Cierre) - metas)
       })
       x[order(x$Grupo == "TOTAL", -x$Total), , drop = FALSE]
-    }), reactive(c(Grupo = "País", Clientes = "Clientes", Sacos = "Sacos de la historia",
+    }), reactive(c(Grupo = "Región", Clientes = "Clientes", Sacos = "Sacos de la historia",
                    Total = paste("Pronóstico,", input$horizonte, "meses"), Real = paste("Sacos", anio()),
                    Cierre = "Cierre anual esperado", Presupuesto = "Presupuesto", Brecha = "Brecha esperada")),
       c(Clientes = "entero", Sacos = "entero", Total = "entero", Real = "entero", Cierre = "entero",
-        Presupuesto = "entero", Brecha = "entero"), modo_seleccion = "fila", nombre_archivo = "pronostico_paises")
-    observeEvent(paises$seleccion(), {
-      pais <- paises$seleccion()$fila$Grupo
-      paises$limpiar()
-      x <- por_cliente()
-      if (pais != "TOTAL") elegido$fijar(pais, x$PerCod[replace(x$pais, is.na(x$pais), "Sin registrar") == pais])
+        Presupuesto = "entero", Brecha = "entero"), modo_seleccion = "fila", searchable = FALSE,
+      nombre_archivo = "pronostico_regiones")
+    observeEvent(regiones$seleccion(), {
+      region <- regiones$seleccion()$fila$Grupo
+      regiones$limpiar()
+      x <- replace(por_cliente()$region, is.na(por_cliente()$region), "Sin registrar")
+      elegido$fijar(if (region == "TOTAL") "Clientes" else region,
+                    por_cliente()$PerCod[region == "TOTAL" | x == region])
     })
     # Una columna por mes del horizonte, para exportar el detalle mensual.
     detalle <- reactive({
@@ -391,8 +390,8 @@ Estacionalidad <- function(id, datos, publicaciones, consultar) {
       x$Previsto <- NULL
       x[order(-x$Total, -x$Sacos), , drop = FALSE]
     })
-    tabla <- .ana_tabla("detalle", detalle, reactive(c(PerCod = "Código", Cliente = "Cliente", pais = "País",
-      Responsable = "Responsable", Segmento = "Segmento RFMV", Historia = "Meses de historia",
+    tabla <- .ana_tabla("detalle", detalle, reactive(c(PerCod = "Código", Cliente = "Cliente", region = "Región",
+      Responsable = "Asesor", Segmento = "Segmento RFMV", Historia = "Meses de historia",
       ConVentas = "Meses con ventas", Ultimo = "Último mes con ventas", Sacos = "Sacos de la historia",
       Pico = "Mes más alto (índice)", Modelo = "Modelo", Calidad = "Calidad", Total = "Pronóstico total",
       Minimo = "Mínimo probable", Maximo = "Máximo probable",
@@ -422,7 +421,8 @@ Estacionalidad <- function(id, datos, publicaciones, consultar) {
         .titulo_seccion("Sacos por mes"), .prosp_grafica_ui(ns("ficha"), 280),
         .titulo_seccion("Año típico", descripcion = "Índice estacional: 1 es un mes promedio."),
         .prosp_grafica_ui(ns("ficha_perfil"), 220),
-        .boton(ns("consultar"), "Consulta por cliente", "user")))
+        div(class = "d-flex flex-wrap", style = "gap:8px;", elegido$boton(),
+            .boton(ns("consultar"), "Consulta por cliente", "user"))))
     })
     abierto <- reactiveVal(NULL)
     output$ficha <- plotly::renderPlotly({
