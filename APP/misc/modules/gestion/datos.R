@@ -375,4 +375,5 @@
     t[[tabla]] <- .gestion_upsert(t[[tabla]], fila, llave)
     t
   }, usuario, motivo, id)
+  invisible(id)
 }

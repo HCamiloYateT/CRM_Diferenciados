@@ -121,31 +121,6 @@ CrearNotasUI <- function(id, en_modal = FALSE) {
   )
 }
 
-# Envía el correo de asignación al responsable; exige correo válido y SMTP configurado.
-.enviar_asignacion_nota <- function(campos, creador, responsable, catalogo) {
-  para <- catalogo$correo[match(responsable, catalogo$usuario)]
-  if (!.asesor_correo_valido(para)) stop("El responsable no tiene un correo válido.")
-  tarea <- identical(campos$tipo, "SEGUIMIENTO")
-  asignado <- .asesor_nombre(responsable, catalogo)
-  descripcion <- .gestion_texto(campos$resultado)
-  datos <- list(tipo = if (tarea) "Nueva tarea" else "Nueva nota", titulo = campos$asunto,
-                creador = .asesor_nombre(creador, catalogo), fecha = format(campos$fecha, "%d/%m/%y"),
-                responsable = asignado,
-                vencimiento = if (tarea) .formato_fecha_crm(campos$seguimiento) else "Sin vencimiento",
-                prioridad = campos$prioridad, descripcion = if (is.na(descripcion)) "Sin descripción" else descripcion)
-  if (!requireNamespace("racafeMail", quietly = TRUE)) stop("El paquete racafeMail no está instalado.")
-  config <- racafeMail::racafeMailConfig()
-  if (!nzchar(config$remitente) || !nzchar(config$credenciales) || !file.exists(config$credenciales) ||
-      dir.exists(config$credenciales) || file.access(config$credenciales, 4L) != 0L) {
-    stop("Falta configurar el remitente o las credenciales SMTP de racafeMail.")
-  }
-  if (utils::packageVersion("racafeMail") >= "0.2.1") {
-    return(racafeMail::racafeMailEnviar(para, "asignacion_crm", datos, config))
-  }
-  mensaje <- paste(unlist(datos, use.names = FALSE), collapse = " · ")
-  racafeMail::racafeMailNotificacion(para = para, nombre = asignado, mensaje = mensaje, config = config)
-}
-
 # Servidor de captura: valida el formulario, pide confirmación, guarda y notifica la asignación.
 CrearNotas <- function(id, publicaciones, raiz, al_guardar, usuario = NULL, abrir = NULL) {
   moduleServer(id, function(input, output, session) {
@@ -344,12 +319,11 @@ CrearNotas <- function(id, publicaciones, raiz, al_guardar, usuario = NULL, abri
       guardado <- tryCatch({
         .gestion_guardar(raiz, "tarea", campos, origen = NULL, usuario = identidad$usuario,
                          clientes = NULL, pedidos = NULL, grupos = identidad$grupos, sesion_local = identidad$local)
-        TRUE
       }, error = function(e) {
         racafeForms::racafeNotify(session, "No se pudo guardar el registro", conditionMessage(e), type = "error")
-        FALSE
+        NULL
       })
-      if (!guardado) return(invisible(NULL))
+      if (is.null(guardado)) return(invisible(NULL))
       limpiar_formulario()
       if (en_modal) removeModal()
       actualizado <- tryCatch({
@@ -361,16 +335,7 @@ CrearNotas <- function(id, publicaciones, raiz, al_guardar, usuario = NULL, abri
         FALSE
       })
       if (actualizado) racafeForms::racafeNotify(session, "Registro guardado", type = "success")
-      tryCatch({
-        .enviar_asignacion_nota(campos, identidad$usuario, campos$responsable,
-                                .asesores_catalogo(publicaciones()$crm$tablas))
-      }, error = function(e) {
-        detalle <- conditionMessage(e)
-        if (!startsWith(detalle, "Falta configurar") && !startsWith(detalle, "El paquete racafeMail")) {
-          detalle <- "Verifique el servicio SMTP y el correo del responsable."
-        }
-        racafeForms::racafeNotify(session, "Registro guardado. Correo sin enviar", detalle, type = "warning")
-      })
+      .correo_notificar(session, guardado, campos, identidad$usuario, .asesores_catalogo(publicaciones()$crm$tablas))
     })
     editar
   })
