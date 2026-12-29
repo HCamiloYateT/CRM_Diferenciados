@@ -11,6 +11,9 @@
       if (id == "notas") TableroTareasUI(id) else
       if (id == "oportunidades") OportunidadesUI(id) else
       if (id == "cohortes") CohortesUI(id) else
+      if (id == "kanban") ProspeccionKanbanUI(id) else
+      if (id == "conversiones") ConversionUI(id) else
+      if (id %in% names(.prosp_vistas)) ProspeccionEtapaUI(id) else
       if (id %in% names(.gestion_vistas)) GestionUI(id, vista$titulo) else VistaUI(id, vista)
     bs4TabItem(tabName = id, .contenido_tab(contenido))
   })

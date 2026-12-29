@@ -44,7 +44,8 @@ server <- function(input, output, session) {
   # Outputs ----
   ## Controlbar ----
   editar_nota <- CrearNotas("CrearNota", publicaciones, .raiz_crm, refrescar_gestion, usuario = usuario)
-  observeEvent(input$control_contacto, abrir_accion("contacto"))
+  prospeccion <- .ProspeccionDatos(publicaciones, operativo, .raiz_crm, refrescar_gestion)
+  CapturaContacto("CapturaContacto", prospeccion, publicaciones)
   observeEvent(input$control_muestra, abrir_accion("muestra"))
 
   ## Header ----
@@ -83,7 +84,7 @@ server <- function(input, output, session) {
 
   ### Gestión comercial ----
   presupuesto <- .PresupuestoCeroServer("presupuesto_cero", publicaciones, filtros)
-  .ResumenEjecutivo("resumen", publicaciones, operativo, filtros, navegar, presupuesto)
+  .ResumenEjecutivo("resumen", publicaciones, operativo, filtros, navegar, prospeccion$base_real, presupuesto)
   CrearNotas("CrearNotaModal", publicaciones, .raiz_crm, refrescar_gestion, usuario = usuario,
              abrir = reactive(input[["notas-crear"]]))
   TableroTareas("notas", publicaciones, .raiz_crm, refrescar_gestion, editar_nota)
@@ -100,10 +101,22 @@ server <- function(input, output, session) {
     HistoricasServer(vista, base_historica, reactive(identical(input$navegacion, vista)))
   })
 
-  ### Cohortes, prospección y administración ----
+  ### Prospección ----
+  consultar_cliente <- function(cliente) {
+    navegar("consulta_cliente")
+    .actualizar_selector_clientes(session, "consultas_individuales-cliente", operativo()$clientes, cliente)
+  }
+  acciones_prospeccion <- ProspeccionAcciones("prospeccion", prospeccion, publicaciones, capturar_oportunidad,
+                                              consultar_cliente)
+  ProspeccionKanban("kanban", prospeccion, acciones_prospeccion)
+  for (id in names(.prosp_vistas)) ProspeccionEtapa(id, prospeccion, acciones_prospeccion)
+  Conversion("conversiones", prospeccion)
+
+  ### Cohortes y administración ----
   .AsesoresServer("catalogos", publicaciones, .raiz_crm, refrescar_gestion)
   CohortesServer("cohortes", publicaciones, operativo, filtros)
   consultas <- setdiff(.vistas_navegacion, c("resumen", "notas", "oportunidades", .consultas_comerciales,
-                                             .consultas_historicas, "muestras", "cohortes", names(.gestion_vistas)))
+                                             .consultas_historicas, "muestras", "cohortes", names(.gestion_vistas),
+                                             names(.grupos[["Prospección"]])))
   for (id in consultas) VistaServer(id, .vistas[[id]], publicaciones, operativo, filtros, abrir_accion, cargando)
 }
