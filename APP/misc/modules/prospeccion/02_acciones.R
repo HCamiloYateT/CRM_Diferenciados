@@ -10,10 +10,9 @@
 
 # Acciones disponibles según la etapa; las que usan otras vistas requieren un cliente real.
 .prosp_disponibles <- function(fila, simulado) {
-  acciones <- switch(fila$etapa, CONTACTO = , PROSPECTO = c("editar", "gestion", "promover", "descartar"),
-                     LEAD = c("editar", "gestion", "descartar"), A_RECUPERAR = c("gestion", "descartar"),
-                     DESCARTADO = "reactivar", "gestion")
-  c("ver", acciones, if (!simulado && !is.na(fila$PerCod)) c("oportunidad", "consultar"))
+  acciones <- switch(fila$etapa, CONTACTO = , PROSPECTO = c("gestion", "promover", "descartar"),
+                     LEAD = , A_RECUPERAR = c("gestion", "descartar"), DESCARTADO = "reactivar", "gestion")
+  c("ver", "editar", acciones, if (!simulado && !is.na(fila$PerCod)) c("oportunidad", "consultar"))
 }
 
 # Datos compartidos por las vistas: reales o simulados, con una sola función para escribir en cualquiera de los dos.
@@ -45,6 +44,7 @@
     simulado = simulado, fuente = fuente, identidad = identidad, base_real = base_real,
     alternar = function() eleccion(!simulado()),
     base = reactive(if (simulado()) preparar(fuente()) else base_real()),
+    lineas = reactive(publicaciones()$operacional$tablas$lineas_pedido),
     eventos = reactive(.gestion_filas(fuente()$tablas, "empresa_eventos")),
     sin_permiso = function() !simulado() && .gestion_sin_permiso(session, identidad),
     # La función recibe las tablas, los datos operacionales, el corte y el usuario.
@@ -115,18 +115,22 @@ CapturaContactoUI <- function(id, en_modal = FALSE) {
                                         empty_label = "Seleccione…", uppercase = FALSE, ns = ns)),
     fila(texto("contacto", requerido("Persona de contacto")), .contacto_comprador(ns)),
     fila(texto("correo", "Correo", type = "email"), texto("telefono", "Teléfono", type = "tel")),
-    .contacto_criterios(ns), uiOutput(ns("asignacion")),
+    # Al editar, el volumen y el margen están en la pestaña Potencial.
+    if (en_modal) conditionalPanel("!output.editando", ns = ns, .contacto_criterios(ns)) else .contacto_criterios(ns),
+    uiOutput(ns("asignacion")),
     .selector_clientes(ns("referido"), "Cliente de referencia"),
     # Solo al editar: el código de cliente existe cuando el sistema central ya creó la cuenta.
     if (en_modal) conditionalPanel("output.editando", ns = ns,
       .selector_clientes(ns("PerCod"), "Cliente en el sistema central"),
-      tags$small(class = "text-muted", "Al vincularlo, su primer pedido vigente lo convierte en cliente.")),
+      tags$small(class = "text-muted", "Al vincularlo, su primer pedido vigente lo convierte en cliente."),
+      racafeForms::racafeFormFooter(racafeForms::racafeButton("actualizar", "Guardar identificación", icon = "check",
+                                                              size = "xs", ns = ns), align = "right")),
     if (!en_modal) racafeForms::racafeFormFooter(.contacto_botones(ns), align = "right"))
   if (en_modal) return(formulario)
   racafeForms::racafePanel(title = NULL, formulario, padding = "compact", bordered = FALSE)
 }
 
-# Servidor de captura. En modal devuelve la función que abre el formulario, nuevo o con un registro.
+# Servidor de captura. En modal devuelve las funciones que abren un contacto nuevo y cargan un registro.
 CapturaContacto <- function(id, prosp, publicaciones, en_modal = FALSE) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -164,11 +168,17 @@ CapturaContacto <- function(id, prosp, publicaciones, en_modal = FALSE) {
         updateTextInput(session, campo, value = valor(campo))
       }
       for (campo in c("origen", "comprador")) racafeForms::racafeUpdateSelect(session, campo, selected = valor(campo))
-      for (campo in c("sacos", "margen")) racafeForms::racafeUpdateNumeric(session, campo, value = valor(campo, NA))
+      for (campo in c("sacos", "margen")) racafeForms::racafeUpdateNumeric(session, campo, value = NA)
       cargar_listas(valores)
     }
     observeEvent(input$cancelar, if (en_modal) removeModal() else cargar())
-    observeEvent(input$guardar, {
+    leer <- function(id) {
+      d <- .gestion_filas(prosp$fuente()$tablas, "empresas")
+      registro <- as.list(d[which(d$empresa_id == id), , drop = FALSE])
+      req(length(registro$empresa_id) == 1L)
+      registro
+    }
+    guardar <- function() {
       if (prosp$sin_permiso()) return(invisible(NULL))
       campos <- c("empresa", "pais", "origen", "contacto", "comprador", "correo", "telefono", "sacos", "margen",
                   "responsable", "referido", "PerCod")
@@ -179,28 +189,27 @@ CapturaContacto <- function(id, prosp, publicaciones, en_modal = FALSE) {
           .prosp_guardar(t, operacional, valores, registro$empresa_id, registro$actualizada, usuario)
         }, if (is.null(registro)) "Registro del contacto" else "Edición del registro",
         registro$empresa_id %||% trimws(valores$empresa))
-        if (en_modal) removeModal() else cargar()
+        # La edición sigue abierta: toma la versión guardada para poder corregirla de nuevo.
+        if (!is.null(registro)) edicion(leer(registro$empresa_id)) else if (en_modal) removeModal() else cargar()
         racafeForms::racafeNotify(session, if (is.null(registro)) "Contacto guardado" else "Registro actualizado",
                                   type = "success")
       }, error = function(e) {
         racafeForms::racafeNotify(session, "No se pudo guardar", conditionMessage(e), type = "error")
       })
-    })
-    function(id = NULL) {
-      if (prosp$sin_permiso()) return(invisible(NULL))
-      registro <- NULL
-      if (!is.null(id)) {
-        d <- .gestion_filas(prosp$fuente()$tablas, "empresas")
-        registro <- as.list(d[which(d$empresa_id == id), , drop = FALSE])
-        req(length(registro$empresa_id) == 1L)
-      }
-      edicion(registro)
-      showModal(racafeForms::racafeModalDetail(
-        title = if (is.null(registro)) "Nuevo contacto" else "Editar registro", size = "subventana3",
-        CapturaContactoUI(session$ns(NULL), en_modal = TRUE),
-        footer = racafeForms::racafeModalFooter(.contacto_botones(ns))))
-      session$onFlushed(function() isolate(cargar(registro)), once = TRUE)
     }
+    observeEvent(input$guardar, guardar())
+    observeEvent(input$actualizar, guardar())
+    # Los campos se cargan cuando el modal ya está en la página.
+    preparar <- function(registro) {
+      edicion(registro)
+      session$onFlushed(function() isolate(cargar(as.list(registro))), once = TRUE)
+      CapturaContactoUI(ns(NULL), en_modal = TRUE)
+    }
+    list(editar = function(id) preparar(leer(id)), nuevo = function() {
+      if (prosp$sin_permiso()) return(invisible(NULL))
+      showModal(racafeForms::racafeModalDetail(title = "Nuevo contacto", size = "subventana3", preparar(NULL),
+                                               footer = racafeForms::racafeModalFooter(.contacto_botones(ns))))
+    })
   })
 }
 
@@ -243,6 +252,8 @@ ProspeccionAcciones <- function(id, prosp, publicaciones, oportunidad, consultar
     ns <- session$ns
     contexto <- reactiveVal(NULL)
     capturar <- CapturaContacto("captura", prosp, publicaciones, en_modal = TRUE)
+    directorio <- .Directorio("directorio", prosp)
+    potencial <- .Potencial("potencial", prosp)
     tomar <- function(id) {
       d <- prosp$base()
       fila <- as.list(d[which(d$empresa_id == id), , drop = FALSE])
@@ -261,16 +272,34 @@ ProspeccionAcciones <- function(id, prosp, publicaciones, oportunidad, consultar
     ver <- function(fila) {
       contexto(fila)
       ficha <- .prosp_ficha(fila, prosp$fuente()$operacional$clientes)
+      tablas <- prosp$fuente()$tablas
+      ficha <- c(ficha, .prosp_potencial_ficha(.prosp_potencial(tablas, fila$empresa_id)))
       ficha <- ficha[!is.na(ficha) & ficha != "—"]
+      personas <- .prosp_directorio(tablas, fila$empresa_id, fila$PerCod)[names(.prosp_directorio_etiquetas)]
       historia <- .prosp_historia(prosp$eventos(), fila$empresa_id, .asesores_catalogo(publicaciones()$crm$tablas))
       acciones <- setdiff(.prosp_disponibles(fila, prosp$simulado()), "ver")
       showModal(racafeForms::racafeModalDetail(title = fila$empresa, size = "subventana2", easy_close = TRUE,
-        .traza_vancouver_completa(data.frame(Campo = names(ficha), Valor = unname(ficha))), .subtitulo("Historial"),
+        .traza_vancouver_completa(data.frame(Campo = names(ficha), Valor = unname(ficha))), .subtitulo("Directorio"),
+        if (nrow(personas)) .traza_vancouver_completa(personas) else .nota("Sin personas registradas.", "muted"),
+        .subtitulo("Historial"),
         if (nrow(historia)) .traza_vancouver_completa(historia) else
           .nota("Cliente con pedidos, sin historia de prospección registrada.", "muted"),
         footer = racafeForms::racafeModalFooter(lapply(acciones, function(x) {
           boton(paste0("ir_", x), .prosp_acciones[[x]]$titulo, .prosp_acciones[[x]]$icono, variant = "secondary")
         }), modalButton("Cerrar"))))
+    }
+
+    # Edición por pestañas. La identidad de un cliente viene del sistema central y la de un descartado no se corrige.
+    editar <- function(fila) {
+      if (prosp$sin_permiso()) return(invisible(NULL))
+      identificable <- fila$etapa %in% .prosp_previas
+      showModal(racafeForms::racafeModalDetail(title = paste("Editar ·", fila$empresa), size = "subventana2",
+        tags$p(class = "text-muted mb-2", "Etapa vigente: ", tags$strong(.etapas_crm[[fila$etapa]]),
+               if (!is.na(fila$pais)) paste(" · País:", fila$pais)),
+        racafeForms::racafeTabs(engine = "bs4dash",
+          if (identificable) tabPanel("Identificación", capturar$editar(fila$empresa_id)),
+          tabPanel("Directorio", directorio(fila)), tabPanel("Potencial", potencial(fila$empresa_id))),
+        footer = racafeForms::racafeModalFooter(modalButton("Cerrar"))))
     }
 
     # Formulario de un cambio de etapa o de una gestión.
@@ -329,7 +358,7 @@ ProspeccionAcciones <- function(id, prosp, publicaciones, oportunidad, consultar
       if (!accion %in% .prosp_disponibles(fila, prosp$simulado())) {
         return(racafeForms::racafeNotify(session, "El registro cambió de etapa", type = "warning"))
       }
-      switch(accion, ver = ver(fila), editar = capturar(id), oportunidad = oportunidad(cliente = fila$PerCod),
+      switch(accion, ver = ver(fila), editar = editar(fila), oportunidad = oportunidad(cliente = fila$PerCod),
              consultar = consultar(fila$PerCod), formulario(fila, accion, hacia))
     }
     for (nombre in setdiff(names(.prosp_acciones), "ver")) local({
@@ -340,6 +369,6 @@ ProspeccionAcciones <- function(id, prosp, publicaciones, oportunidad, consultar
         abrir(accion, id)
       })
     })
-    list(nuevo = function() capturar(), abrir = abrir)
+    list(nuevo = capturar$nuevo, abrir = abrir)
   })
 }

@@ -95,10 +95,6 @@
   if (is.finite(x)) formatC(x, digits = 1L, format = "f", big.mark = ".", decimal.mark = ",") else "—"
 }
 
-.prosp_plegable <- function(ns, id, titulo, ..., abierto = TRUE) {
-  racafeShiny::racafeCollapsible(ns(id), titulo, open = abierto, ..., color = "#6C757D", class = "crm-seccion")
-}
-
 .prosp_tabla_ui <- function(id, ...) {
   racafeModulos::TablaVancouverUI(id, descargable = requireNamespace("writexl", quietly = TRUE), ...)
 }
@@ -132,8 +128,8 @@
     if (is.na(valor)) return(list(background = "#F3F4F6", color = "#CBD5E1"))
     maximo <- max(unlist(d[fila, meses]), na.rm = TRUE)
     if (maximo == 0) return(NULL)
-    color <- grDevices::colorRamp(c("#F5EFE4", "#C8A77D"))(valor / maximo)
-    list(background = grDevices::rgb(color, maxColorValue = 255), color = "#493C2D")
+    color <- grDevices::colorRamp(c("#FDF1F0", "#F0A9A3"))(valor / maximo)
+    list(background = grDevices::rgb(color, maxColorValue = 255), color = "#212529")
   }
 }
 
@@ -149,6 +145,16 @@
 
 # Análisis de conversión ----
 
+# Promedio, su intervalo de confianza del 95% (t de Student) y mediana. Sin intervalo si no hay variación que medir.
+.prosp_referencias <- function(x) {
+  n <- length(x)
+  error <- if (n > 1L) stats::qt(0.975, n - 1L) * stats::sd(x) / sqrt(n) else NA_real_
+  c(promedio = mean(x), inferior = max(0, mean(x) - error), superior = mean(x) + error, mediana = stats::median(x))
+}
+
+# Colores de los grupos de la curva; del cuarto en adelante se repiten con línea punteada.
+.prosp_colores_grupo <- c("#48515A", "#D8A145", "#2A8FC4")
+
 .prosp_paso_texto <- function(desde, hacia) {
   etiqueta <- c(CONTACTO = "contacto", PROSPECTO = "prospecto", LEAD = "lead", CLIENTE = "cliente")
   paste(etiqueta[[desde]], "→", etiqueta[[hacia]])
@@ -161,44 +167,48 @@ AnalisisConversionUI <- function(id, desde, hacia) {
   fin <- if (hacia == "CLIENTE") "Cliente" else .etapas_crm[[hacia]]
   tagList(
     fluidRow(column(4, uiOutput(ns("filtro_origen"))), column(4, uiOutput(ns("filtro_responsable")))),
+    .titulo_seccion("Indicadores"),
+    fluidRow(
+      column(4, .prosp_caja(ns, "analizados", "Registros analizados", "address-book",
+                            paste0("Pasaron por la etapa ", inicio, ", sin importar su etapa actual."))),
+      column(4, .prosp_caja(ns, "convertidos", "Convertidos", "circle-check",
+                            paste(if (hacia == "CLIENTE") "Hicieron su primer pedido," else
+                              paste("Llegaron a", fin, "o a una etapa posterior,"), "aunque después salieran."))),
+      column(4, .prosp_caja(ns, "pendientes", "Sin convertir aún", "hourglass-half",
+                            paste0("No han llegado a ", fin, "; incluye a los descartados.")))),
     fluidRow(
       column(6, .titulo_seccion("Tiempo hasta la conversión"), .prosp_grafica_ui(ns("rangos"))),
-      column(6, .titulo_seccion("Distribución del tiempo de conversión"), .prosp_grafica_ui(ns("tiempos")),
-             uiOutput(ns("nota_tiempos")))),
-    .titulo_seccion(paste("Conversión", .prosp_paso_texto(desde, hacia))),
-    .prosp_plegable(ns, "leer", "Cómo leer esta curva", abierto = FALSE, .nota_pie_crm(c(
+      column(6, .titulo_seccion("Distribución del tiempo de conversión", metodologia = c(
+        "La curva es más alta donde se concentran más conversiones.",
+        paste("IC 95%: rango, en días, en el que probablemente está el promedio real. Con pocas",
+              "conversiones es más ancho y es solo una guía."),
+        "Mediana: la mitad de las conversiones tardó menos. Si se aleja del promedio, hay casos muy largos o cortos.")),
+        .prosp_grafica_ui(ns("tiempos")))),
+    .titulo_seccion(paste("Conversión", .prosp_paso_texto(desde, hacia)), metodologia = c(
       "Muestra qué porcentaje ya avanzó a medida que pasa el tiempo. Una curva que sube antes avanza más rápido.",
       "Por ejemplo, 40% a los 30 días es el avance estimado del grupo, no el de cada empresa.",
       "Quienes no han avanzado, incluidos los descartados, cuentan hasta hoy: no se dan por perdidos.",
       paste("Por eso termina por encima de la tasa simple, y con pocos registros un solo avance puede llevarla a 100%.",
-            "Sirve para comparar, no para prometer fechas.")))),
+            "Sirve para comparar, no para prometer fechas."))),
     fluidRow(
       column(4, .prosp_selector(ns, "desglose", "Desglosar por",
                                 c("Solo total" = "total", .prosp_dimensiones, "Mes de entrada" = "cohorte"),
                                 empty = FALSE)),
       column(4, .prosp_selector(ns, "unidad", "Unidad de tiempo",
                                 c("Días" = "1", "Semanas" = "7", "Meses" = "30.4375"), empty = FALSE))),
-    fluidRow(
-      column(9, .prosp_grafica_ui(ns("curva"), 420), uiOutput(ns("nota_curva"))),
-      column(3, .prosp_caja(ns, "analizados", "Registros analizados", "address-book",
-                            paste0("Pasaron por la etapa ", inicio, ", sin importar su etapa actual.")),
-             .prosp_caja(ns, "convertidos", "Convertidos", "circle-check",
-                         paste(if (hacia == "CLIENTE") "Hicieron su primer pedido," else
-                           paste("Llegaron a", fin, "o a una etapa posterior,"), "aunque después salieran.")),
-             .prosp_caja(ns, "pendientes", "Sin convertir aún", "hourglass-half",
-                         paste0("No han llegado a ", fin, "; incluye a los descartados.")))),
-    .prosp_plegable(ns, "cohortes", paste("Conversión por mes de entrada a", inicio),
-      .prosp_tabla_ui(ns("cohorte"), searchable = FALSE),
-      .titulo_seccion("Meses hasta la conversión", descripcion = paste("Cuántos avanzaron según el mes en que",
-        "entraron. En gris, los meses que todavía no llegan.")),
-      div(style = "overflow-x:auto;", .prosp_tabla_ui(ns("matriz"), searchable = FALSE))))
+    .prosp_grafica_ui(ns("curva"), .presupuesto_altura_grafica), uiOutput(ns("nota_curva")),
+    .titulo_seccion(paste("Conversión por mes de entrada a", inicio)),
+    .prosp_tabla_ui(ns("cohorte"), searchable = FALSE),
+    .titulo_seccion("Meses hasta la conversión", descripcion = paste("Cuántos avanzaron según el mes en que",
+      "entraron. En gris, los meses que todavía no llegan.")),
+    div(style = "overflow-x:auto;", .prosp_tabla_ui(ns("matriz"), searchable = FALSE)))
 }
 
 # Servidor del análisis; `paso` es la salida reactiva de .prosp_paso().
 AnalisisConversion <- function(id, paso, desde, hacia) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
-    color <- .colores_etapa_crm[[if (hacia == "CLIENTE") "CLIENTE_ACTIVO" else hacia]]
+    color <- .presupuesto_colores_grafica[["real"]]
     inicio <- .etapas_crm[[desde]]
     fin <- if (hacia == "CLIENTE") "Cliente" else .etapas_crm[[hacia]]
     filtros <- c(origen = "Origen", responsable = "Responsable")
@@ -224,30 +234,44 @@ AnalisisConversion <- function(id, paso, desde, hacia) {
       validate(need(length(dias()) > 0, "Sin conversiones para estos filtros."))
       rangos <- table(cut(dias(), c(-Inf, 7, 15, 30, 60, Inf),
                           c("0 a 7 días", "8 a 15 días", "16 a 30 días", "31 a 60 días", "Más de 60 días")))
-      .prosp_barras(stats::setNames(as.integer(rangos), names(rangos)), color, "Conversiones")
+      .prosp_barras(stats::setNames(as.integer(rangos), names(rangos)), "Conversiones")
     })
     output$tiempos <- plotly::renderPlotly({
       x <- dias()
       validate(need(length(x) > 0, "Sin conversiones para estos filtros."))
-      p <- if (length(unique(x)) < 3L) {
+      pocas <- length(unique(x)) < 3L
+      p <- if (pocas) {
         conteo <- table(x)
         plotly::plot_ly(x = as.numeric(names(conteo)), y = as.integer(conteo), type = "bar", height = 300,
-                        marker = list(color = color),
+                        marker = list(color = color), showlegend = FALSE,
                         hovertemplate = .plotly_hover_crm("%{x} días", "Conversiones", "%{y}"))
       } else {
         densidad <- stats::density(x, from = 0)
         plotly::plot_ly(x = densidad$x, y = densidad$y, type = "scatter", mode = "lines", fill = "tozeroy",
-                        height = 300, line = list(color = color, width = 2),
-                        fillcolor = plotly::toRGB(color, 0.18), hovertemplate = "%{x:.0f} días<extra></extra>")
+                        height = 300, line = list(color = color), fillcolor = plotly::toRGB(color, 0.12),
+                        showlegend = FALSE, hoverinfo = "skip")
       }
-      .presupuesto_plot(p, list(hovermode = "closest", margin = list(l = 20, b = 45),
-        xaxis = list(title = "Días hasta avanzar", rangemode = "tozero"),
+      # Referencias a toda la altura; la leyenda lleva el valor de cada una.
+      ref <- .prosp_referencias(x)
+      alto <- 1.05 * if (pocas) max(table(x)) else max(densidad$y)
+      if (is.finite(ref[["superior"]]) && ref[["superior"]] > ref[["inferior"]]) {
+        intervalo <- paste("IC 95%:", .prosp_decimal(ref[["inferior"]]), "a", .prosp_decimal(ref[["superior"]]))
+        p <- plotly::add_trace(p, x = ref[c("inferior", "inferior", "superior", "superior")], y = c(0, alto, alto, 0),
+          type = "scatter", mode = "lines", fill = "toself", fillcolor = "rgba(72,81,90,0.16)", line = list(width = 0),
+          name = intervalo, text = intervalo, hoveron = "fills", hoverinfo = "text", inherit = FALSE)
+      }
+      linea <- function(p, valor, nombre, clave, trazo) {
+        nombre <- paste0(nombre, ": ", .prosp_decimal(valor))
+        plotly::add_trace(p, x = c(valor, valor), y = c(0, alto), type = "scatter", mode = "lines", name = nombre,
+          line = list(color = .presupuesto_colores_grafica[[clave]], dash = trazo),
+          hovertemplate = paste0(nombre, "<extra></extra>"), inherit = FALSE)
+      }
+      p <- linea(p, ref[["promedio"]], "Promedio", "meta", "solid")
+      p <- linea(p, ref[["mediana"]], "Mediana", "ritmo", "dash")
+      .presupuesto_plot(p, list(hovermode = "closest", showlegend = TRUE, margin = list(l = 20, b = 80),
+        legend = list(orientation = "h", x = 0.5, xanchor = "center", y = -0.28),
+        xaxis = list(title = list(text = "Días hasta avanzar", standoff = 14L), rangemode = "tozero"),
         yaxis = list(title = "", showticklabels = FALSE, rangemode = "tozero")))
-    })
-    output$nota_tiempos <- renderUI({
-      req(length(dias()) > 0)
-      .nota_pie_crm(paste0(length(dias()), " conversiones. Promedio: ", .prosp_decimal(mean(dias())),
-                           " días. Mediana: ", .prosp_decimal(stats::median(dias())), " días."))
     })
     # Curva ----
     grupos <- reactive({
@@ -260,7 +284,7 @@ AnalisisConversion <- function(id, paso, desde, hacia) {
       d <- datos()
       validate(need(nrow(d) > 0, "Sin registros para estos filtros."))
       escala <- as.numeric(req(input$unidad))
-      p <- plotly::plot_ly(height = 420)
+      p <- plotly::plot_ly(height = .presupuesto_altura_grafica)
       trazar <- function(p, filas, nombre, linea) {
         curva <- .prosp_curva(filas)
         plotly::add_trace(p, x = curva$dias / escala, y = curva$conversion, name = nombre, type = "scatter",
@@ -268,18 +292,19 @@ AnalisisConversion <- function(id, paso, desde, hacia) {
           text = paste0(nombre, " (", sum(filas$convertido), " de ", nrow(filas), ")"),
           hovertemplate = "<b>%{text}</b><br>Tiempo: %{x:.1f}<br>Conversión: %{y:.1%}<extra></extra>")
       }
-      colores <- unname(.colores_etapa_crm[c("LEAD", "PROSPECTO", "CLIENTE_ACTIVO", "DESCARTADO", "A_RECUPERAR",
-                                             "CLIENTE_NUEVO")])
       for (i in seq_along(grupos())) {
         filas <- d[which(d[[input$desglose]] == grupos()[i]), , drop = FALSE]
-        p <- trazar(p, filas, grupos()[i], list(color = colores[i], width = 2))
+        p <- trazar(p, filas, grupos()[i], list(color = .prosp_colores_grupo[(i - 1L) %% 3L + 1L],
+                                                dash = if (i > 3L) "dot" else "solid"))
       }
-      p <- trazar(p, d, "Total", list(color = "#212529", width = 2.5, dash = "dot"))
+      p <- trazar(p, d, "Total", list(color = color, width = 3))
       unidad <- c("1" = "Días", "7" = "Semanas", "30.4375" = "Meses")[[input$unidad]]
       .presupuesto_plot(p, list(hovermode = "closest", showlegend = length(grupos()) > 0,
         margin = list(l = 60, b = 90), legend = list(orientation = "h", y = -0.22),
-        xaxis = list(title = paste(unidad, "desde la entrada a", inicio), rangemode = "tozero"),
-        yaxis = list(title = "Conversión acumulada", range = c(0, 1.02), tickformat = ".0%")))
+        xaxis = list(title = list(text = paste(unidad, "desde la entrada a", inicio), standoff = 14L),
+                     rangemode = "tozero"),
+        yaxis = list(title = list(text = "Conversión acumulada", standoff = 14L), range = c(0, 1.02),
+                     tickformat = ".0%")))
     })
     output$nota_curva <- renderUI({
       if (length(grupos()) == 6L) {
@@ -291,9 +316,8 @@ AnalisisConversion <- function(id, paso, desde, hacia) {
                     pendientes = function(d) sum(!d$convertido))
     for (nombre in names(conteos)) local({
       contar <- conteos[[nombre]]
-      tono <- c(analizados = "#404040", convertidos = "#198754", pendientes = "#C11007")[[nombre]]
       racafeModulos::cajaValor_server(nombre, reactive(contar(datos())), formato = NULL, formatear = function(valor) {
-        tags$span(style = paste0("color:", tono, ";"), .presupuesto_formato(valor, "entero"))
+        tags$span(.presupuesto_formato(valor, "entero"))
       })
     })
     # Cohortes ----
@@ -409,33 +433,32 @@ AnalisisConversion <- function(id, paso, desde, hacia) {
                              "potencial estimado."))
 }
 
-# Interfaz de una etapa: indicadores, resumen por dimensión y detalle plegable.
+# Interfaz de una etapa: indicadores, resumen por dimensión y detalle.
 ProspeccionEtapaUI <- function(id) {
   ns <- NS(id)
   titulo <- .vistas[[id]]$titulo
   cajas <- .prosp_cajas(id)
   pestanas <- .prosp_pestanas(id)
   div(class = "crm-vista", .prosp_encabezado(ns, titulo, nuevo = id == "contactos"),
-      fluidRow(
-        column(4, .prosp_plegable(ns, "indicadores", paste("Indicadores de", tolower(titulo)),
-          lapply(names(cajas), function(clave) {
-            caja <- cajas[[clave]]
+      .titulo_seccion("Indicadores"),
+      fluidRow(lapply(names(cajas), function(clave) {
+        caja <- cajas[[clave]]
+        div(class = paste0("col-12 col-md-", 12L / length(cajas)),
             .prosp_caja(ns, paste0("caja_", clave), caja$titulo, caja$icono, caja$nota,
-                        if (!is.null(caja$paso)) paste("Analizar", tolower(caja$titulo)))
-          }))),
-        column(8, .prosp_plegable(ns, "resumen", "Resumen por dimensión",
-          do.call(bs4Dash::tabsetPanel, lapply(names(pestanas), function(nombre) {
-            tabPanel(nombre, div(class = "pt-2", .prosp_tabla_ui(ns(paste0("resumen_", pestanas[[nombre]])))))
-          })), .nota_pie_crm(.prosp_nota_resumen(id))))),
-      .prosp_plegable(ns, "listado", paste("Detalle de", tolower(titulo)), abierto = FALSE,
-        div(class = "d-flex flex-wrap align-items-end justify-content-between",
-            tags$small(class = "text-muted", paste("Haga clic en", if (id %in% c("clientes", "clientes_recuperar"))
-              "el código" else "la empresa", "para ver su historial y sus acciones.")),
-            if ("sin_gestion" %in% names(cajas)) {
-              .prosp_selector(ns, "dias", "Días sin gestión", stats::setNames(c("0", .prosp_alertas),
-                c("Todos", paste(.prosp_alertas, "o más"))), empty = FALSE)
-            }),
-        .prosp_tabla_ui(ns("detalle"))))
+                        if (!is.null(caja$paso)) paste("Analizar", tolower(caja$titulo))))
+      })),
+      .titulo_seccion("Resumen por dimensión", metodologia = .prosp_nota_resumen(id)),
+      do.call(racafeForms::racafeTabs, c(lapply(names(pestanas), function(nombre) {
+        tabPanel(nombre, div(class = "pt-2", .prosp_tabla_ui(ns(paste0("resumen_", pestanas[[nombre]])))))
+      }), list(id = ns("dimension"), engine = "bs4dash"))),
+      .titulo_seccion(paste("Detalle de", tolower(titulo)),
+        if ("sin_gestion" %in% names(cajas)) {
+          div(style = "width:180px;", .prosp_selector(ns, "dias", "Días sin gestión", stats::setNames(
+            c("0", .prosp_alertas), c("Todos", paste(.prosp_alertas, "o más"))), empty = FALSE))
+        },
+        paste("Haga clic en", if (id %in% c("clientes", "clientes_recuperar")) "el código" else "la empresa",
+              "para ver su historial y sus acciones.")),
+      .prosp_tabla_ui(ns("detalle")))
 }
 
 # Servidor de una etapa.
@@ -519,8 +542,8 @@ ProspeccionEtapa <- function(id, prosp, acciones) {
         d <- creados()
         etiquetas <- .etiquetas_mes_crm(d$Grupo)
         p <- plotly::plot_ly(x = etiquetas, y = d$Registros, type = "scatter", mode = "lines+markers", height = 300,
-          line = list(color = .colores_etapa_crm[["CONTACTO"]], width = 2),
-          marker = list(color = .colores_etapa_crm[["CONTACTO"]], size = 8),
+          line = list(color = .presupuesto_colores_grafica[["real"]]),
+          marker = list(color = .presupuesto_colores_grafica[["real"]], size = 9),
           hovertemplate = .plotly_hover_crm("%{x}", "Contactos", "%{y}"))
         .presupuesto_plot(p, list(hovermode = "closest",
           yaxis = list(title = "", rangemode = "tozero", tickformat = "d"),

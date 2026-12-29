@@ -77,5 +77,18 @@
   }
   mover("DESCARTADO", 2L, list(detalle = "Reactivación simulada"))
   mover("A_RECUPERAR", 3L, list(motivo = "Dejó de comprar café diferenciado", detalle = "Descarte simulado"))
+  # Directorio y potencial de una parte de las entidades.
+  for (id in t$empresas$empresa_id[seq(1L, n, 3L)]) {
+    for (i in seq_len(elegir(1:3))) {
+      t <- .prosp_persona(t, operacional, hoy, id, list(nombre = paste("Persona simulada", i),
+        cargo = elegir(c("Compras", "Calidad", "Gerencia")), telefono = NULL, correo = NULL, red = NULL))
+    }
+    respuesta <- function() elegir(.prosp_si_no)
+    criterios <- t$empresas[match(id, t$empresas$empresa_id), c("sacos", "margen")]
+    t <- .prosp_potencial_guardar(t, operacional, hoy, id, c(as.list(criterios), list(tostador = respuesta(),
+      alianza = "No", maquila = "No", anios = elegir(1:40), tipo_compra = elegir(.prosp_tipos_compra),
+      frecuencia = elegir(.prosp_frecuencias), certificaciones = elegir(.prosp_certificaciones))),
+      .prosp_potencial(t, id))
+  }
   list(tablas = t, operacional = operacional)
 }, seed = 7L)()

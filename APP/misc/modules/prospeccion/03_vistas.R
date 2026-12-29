@@ -158,14 +158,15 @@ ProspeccionKanban <- function(id, prosp, acciones) {
 }
 
 # Barras horizontales con las diez categorías principales.
-.prosp_barras <- function(valores, color, etiqueta, formato = "entero") {
+.prosp_barras <- function(valores, etiqueta, formato = "entero") {
   validate(need(length(valores) > 0, "Sin registros para graficar."))
   valores <- utils::head(valores, 10L)
   textos <- vapply(valores, .presupuesto_formato, character(1), formato)
   nombres <- htmltools::htmlEscape(names(valores))
   margen <- list(l = 24 + 8 * max(nchar(strtrim(nombres, 28L))), r = 48)
   p <- plotly::plot_ly(x = as.numeric(valores), y = nombres, type = "bar", orientation = "h", height = 300,
-                       marker = list(color = color), text = textos, textposition = "outside", cliponaxis = FALSE,
+                       marker = list(color = .presupuesto_colores_grafica[["real"]]), text = textos,
+                       textposition = "outside", cliponaxis = FALSE,
                        hovertemplate = .plotly_hover_crm("%{y}", etiqueta, "%{text}"))
   .presupuesto_plot(p, list(hovermode = "closest", bargap = 0.35, margin = margen,
     xaxis = list(title = "", showticklabels = FALSE, rangemode = "tozero"),
@@ -182,8 +183,8 @@ ProspeccionKanban <- function(id, prosp, acciones) {
 .conversion_cajas <- c(Registros = "address-book", `En proceso` = "spinner",
                        `Se convirtieron en clientes` = "handshake", `Días hasta el primer pedido` = "stopwatch",
                        Descartados = "ban")
-.conversion_colores <- c(Cliente = .colores_etapa_crm[["CLIENTE_ACTIVO"]], `En proceso` = .colores_etapa_crm[["LEAD"]],
-                         Descartada = .colores_etapa_crm[["DESCARTADO"]])
+# Rojo para el resultado, como lo real en Presupuesto; los otros dos tonos también salen de sus gráficas.
+.conversion_colores <- c(Cliente = "#DA291C", `En proceso` = "#D8A145", Descartada = "#48515A")
 .conversion_metodologia <- c(
   "Base: entidades registradas en prospección. No cuenta a los clientes que ya compraban antes de registrarse.",
   "Conversión: registros con un primer pedido vigente, sobre los registros de la misma clase o etapa.",
@@ -277,8 +278,7 @@ Conversion <- function(id, prosp) {
           c("Dimensión", "Registros", "Clientes", "Conversion", "Dias", "Proceso", "Descartadas"))
     output$tasas <- plotly::renderPlotly({
       d <- resumen()
-      .prosp_barras(stats::setNames(d$Conversion, d$Dimensión), .conversion_colores[["Cliente"]], "Conversión",
-                    "percent")
+      .prosp_barras(stats::setNames(d$Conversion, d$Dimensión), "Conversión", "percent")
     })
     output$cohortes <- plotly::renderPlotly({
       d <- recorrido()

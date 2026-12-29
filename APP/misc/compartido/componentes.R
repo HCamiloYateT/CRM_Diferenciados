@@ -139,7 +139,7 @@
   Ultimo = "Último", RetencionPct = "Retención (%)", Items = "Elementos", ItemsInicial = "Elementos iniciales",
   ItemsFinal = "Elementos finales", evidencia = "Cestas con ambos", q_valor = "Valor q",
   nombre = "Nombre", correo = "Correo",
-  telefono = "Teléfono", preferencia_calidad = "Preferencia de calidad", unidad = "Unidad",
+  telefono = "Teléfono", red = "Red social o enlace", preferencia_calidad = "Preferencia de calidad", unidad = "Unidad",
   condiciones = "Condiciones", fecha = "Fecha", calidad = "Calidad", resultado = "Resultado",
   actualizada = "Actualizada", seguimiento = "Seguimiento", iso2 = "País (ISO)", pedidos = "Pedidos",
   clientes = "Clientes", creada = "Fecha de registro", Limite = "Fecha límite",
@@ -263,8 +263,8 @@
 }
 
 # Sugiere marcas o nombres comerciales ya vendidos y admite uno nuevo.
-.selector_comercial <- function(id, etiqueta, opciones = NULL, seleccion = NULL) {
-  campo <- shiny::selectizeInput(id, etiqueta, opciones, selected = seleccion,
+.selector_comercial <- function(id, etiqueta, opciones = NULL, seleccion = NULL, multiple = FALSE) {
+  campo <- shiny::selectizeInput(id, etiqueta, opciones, selected = seleccion, multiple = multiple,
                                  options = list(create = TRUE, placeholder = "Elija o escriba"))
   shiny::tagAppendAttributes(campo, class = "rf-field crm-pedido-selector")
 }

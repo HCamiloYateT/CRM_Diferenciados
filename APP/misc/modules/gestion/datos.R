@@ -88,6 +88,15 @@
       data.frame(evento_id = ch, empresa_id = ch, fecha = instante, tipo = ch, desde = ch, hacia = ch, motivo = ch,
                  detalle = ch, usuario = ch),
       list(ref("empresas", "empresa_id")), requeridos = c("empresa_id", "fecha", "tipo", "usuario")),
+    empresa_personas = contrato("persona_id",
+      data.frame(persona_id = ch, empresa_id = ch, nombre = ch, cargo = ch, telefono = ch, correo = ch, red = ch),
+      list(ref("empresas", "empresa_id")), requeridos = c("empresa_id", "nombre")),
+    # Las respuestas múltiples se guardan separadas por «|».
+    empresa_potencial = contrato("empresa_id",
+      data.frame(empresa_id = ch, tostador = ch, alianza = ch, alianza_detalle = ch, maquila = ch, maquila_detalle = ch,
+                 anios = numeric(), tipo_compra = ch, frecuencia = ch, calidades = ch, certificaciones = ch,
+                 observaciones = ch),
+      list(ref("empresas", "empresa_id")), requeridos = character()),
     contactos = contrato("contacto_id", data.frame(contacto_id = ch, PerCod = ch, nombre = ch,
                                                    correo = ch, telefono = ch, preferencia_calidad = ch))
   )
