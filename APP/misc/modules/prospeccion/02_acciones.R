@@ -215,6 +215,7 @@ CapturaContacto <- function(id, prosp, publicaciones, en_modal = FALSE) {
   }
   c(Etapa = .etapas_crm[[fila$etapa]], `En la etapa desde` = .formato_fecha_crm(fila$ingreso),
     `Código de cliente` = fila$PerCod, `Tipo de comprador` = fila$comprador, País = fila$pais, Origen = fila$origen,
+    `Etapas anteriores` = if (fila$origen %in% .prosp_carga$origen) "Sin información",
     `Persona de contacto` = fila$contacto, Correo = fila$correo, Teléfono = fila$telefono,
     `Volumen potencial (sacos al año)` = numero("sacos"), `Margen esperado (US¢/lb)` = numero("margen", "unit"),
     `Cliente de referencia` = referido, Responsable = fila$Responsable,
@@ -225,6 +226,7 @@ CapturaContacto <- function(id, prosp, publicaciones, en_modal = FALSE) {
                    `Ciclo de compra (días)` = numero("ciclo"), `Ventana de actividad (días)` = numero("ventana")))
 }
 
+# Historial del registro, del evento más reciente al más antiguo.
 .prosp_historia <- function(eventos, id, catalogo) {
   d <- eventos[eventos$empresa_id == id, , drop = FALSE]
   d <- d[order(d$fecha, decreasing = TRUE), , drop = FALSE]

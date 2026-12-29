@@ -9,14 +9,16 @@
                           "recuperar o descartado. El primer pedido vigente convierte un lead en cliente."),
     "Cohortes de clientes" = paste("Identifica clientes nuevos por la fecha de su primera compra observada.",
                                    "Una cobertura histórica incompleta limita esta identificación."),
+    "Analítica comercial" = paste("En construcción. Segmentación, canasta de productos, canales, recompra, valor,",
+                                  "concentración, precio y estacionalidad."),
     "Muestras" = "En construcción.",
     "Consultas individuales" = "Consulta por pedido y consulta por cliente, con su historial y su segmentación.",
     "Consultas históricas" = paste("Tendencia y comparación entre años por producto, país de destino, cliente y",
                                    "usuario creador del pedido."),
     "Administración" = "Catálogos, fuentes, auditoría y homologaciones, según el acceso y los datos disponibles."
   )
-  iconos <- c("clipboard-list", "briefcase", "filter", "chart-gantt", "flask", "magnifying-glass",
-              "clock-rotate-left", "gear")
+  iconos <- c("clipboard-list", "briefcase", "filter", "chart-gantt", "magnifying-glass-chart", "flask",
+              "magnifying-glass", "clock-rotate-left", "gear")
   alcance <- paste("El CRM analiza la línea original 20000. Actualizar vuelve a leer el corte publicado.",
                    "Los indicadores de mercado se consultan desde su menú en el encabezado.")
   if (!.disponible_api("racafeForms", "racafeInfoGrid")) {

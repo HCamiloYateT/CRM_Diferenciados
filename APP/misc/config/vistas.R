@@ -23,6 +23,46 @@
     cohortes = .vista("Clientes nuevos por período", "primer_pedido_cliente",
       "Cada cliente cuenta en el período de su primer pedido observado. La cobertura histórica limita la cohorte.")
   ),
+  # Vistas por construir: la nota describe el alcance propuesto.
+  "Analítica comercial" = list(
+    analitica_rfm = .vista("Segmentación RFM", "margenes", c(
+      "Pregunta" = "¿Qué clientes conviene retener, desarrollar o recuperar?",
+      "Alcance propuesto" = paste("Puntajes de recencia, frecuencia y margen, tamaño y valor de cada segmento, y",
+                                  "clientes que cambiaron de segmento entre dos cortes."),
+      "Datos" = "Disponibles. Consulta por cliente ya calcula el segmento de cada cliente.")),
+    analitica_canasta = .vista("Canasta de productos", "lineas_pedido", c(
+      "Pregunta" = "¿Qué productos compran juntos y qué se le puede ofrecer a cada cliente?",
+      "Alcance propuesto" = paste("Market basket con soporte, confianza y lift, por pedido y por cliente, y productos",
+                                  "sugeridos según lo que compran clientes parecidos."),
+      "Datos" = "Marca y nombre comercial por línea. Falta homologar productos.")),
+    analitica_canales = .vista("Eficiencia por canal", "empresas", c(
+      "Pregunta" = "¿Qué canal trae más clientes y cuáles son más rentables?",
+      "Alcance propuesto" = paste("Conversión, días hasta el primer pedido, sacos y margen por origen, y segmentación",
+                                  "de los clientes de cada canal."),
+      "Datos" = paste("Se acumulan con los contactos que se registren. Los clientes de la carga inicial van aparte.",
+                      "Para medir retorno falta el costo por canal."))),
+    analitica_recompra = .vista("Recompra y abandono", "pedidos", c(
+      "Pregunta" = "¿Quién está por dejar de comprar?",
+      "Alcance propuesto" = paste("Ciclo de compra por cliente, próxima compra esperada, probabilidad de seguir activo",
+                                  "y alerta de atrasos frente a su propio ritmo."),
+      "Datos" = "Disponibles. Con menos de tres fechas de pedido no hay ciclo que medir.")),
+    analitica_valor = .vista("Valor del cliente", "margenes", c(
+      "Pregunta" = "¿Cuánto margen se espera de cada cliente y cuánto justifica invertir en él?",
+      "Alcance propuesto" = "Valor histórico y esperado (CLV), comparado por segmento, país y canal de origen.",
+      "Datos" = "Disponibles. Consulta por cliente ya estima el CLV.")),
+    analitica_concentracion = .vista("Concentración de ventas", "pedidos", c(
+      "Pregunta" = "¿Cuánto depende el negocio de pocos clientes, países o productos?",
+      "Alcance propuesto" = "Curva de Pareto, participación de los principales y evolución de la dependencia.",
+      "Datos" = "Disponibles.")),
+    analitica_precio = .vista("Precio, volumen y mezcla", "margenes", c(
+      "Pregunta" = "¿El margen cambió por precio, por volumen o por la mezcla de productos?",
+      "Alcance propuesto" = "Descomposición de la variación entre dos períodos por cliente, país y producto.",
+      "Datos" = "Márgenes disponibles por pedido. La mezcla necesita productos homologados.")),
+    analitica_estacionalidad = .vista("Estacionalidad y pronóstico", "pedidos", c(
+      "Pregunta" = "¿En qué meses compra cada mercado y qué volumen se espera?",
+      "Alcance propuesto" = "Patrón mensual por cliente y país, y pronóstico de sacos frente al presupuesto.",
+      "Datos" = "Disponibles. El pronóstico depende de los años de historia de cada serie."))
+  ),
   "Muestras" = list(muestras = .vista("Muestras", "muestras")),
   "Rentabilidad" = list(
     margenes = .vista("Márgenes", "margenes", "Margen anticipado y MNFCC se presentan en sus unidades respectivas."),
@@ -56,8 +96,8 @@
 .consultas_comerciales <- names(.grupos[["Consultas individuales"]])
 .consultas_historicas <- names(.grupos[["Consultas históricas"]])
 .vistas_navegacion <- names(do.call(c, unname(.grupos[.grupos_navegacion])))
-.iconos <- c("clipboard-list", "briefcase", "filter", "chart-gantt", "flask", "chart-line", "calculator",
-             "magnifying-glass", "clock-rotate-left", "gear")
+.iconos <- c("clipboard-list", "briefcase", "filter", "chart-gantt", "magnifying-glass-chart", "flask", "chart-line",
+             "calculator", "magnifying-glass", "clock-rotate-left", "gear")
 
 .fuente <- function(dominio, clave, campos = clave, pendiente = "Pendiente de fuente") {
   list(dominio = dominio, clave = clave, campos = campos, pendiente = pendiente)
