@@ -2,12 +2,11 @@
 
 TableroTareasUI <- function(id) {
   ns <- NS(id)
-  div(class = "crm-vista crm-tareas-form", h1("Notas y tareas"),
+  div(class = "crm-vista crm-tareas-form",
+      div(class = "d-flex flex-wrap align-items-center justify-content-between mb-3",
+          h1(class = "mb-0", "Notas y tareas"), .boton(ns("crear"), "Nueva tarea o nota", "plus")),
       racafeForms::racafeForm(
         variant = "plain",
-        racafeForms::racafeActionBar(
-          left = racafeForms::racafeButton("crear", "Nueva tarea o nota", icon = "plus", ns = ns)
-        ),
         racafeForms::racafeFormRow(
           racafeForms::racafeInputText("buscar", "Buscar", placeholder = "Título, descripción o actividad", ns = ns),
           uiOutput(ns("filtro_etiquetas")),

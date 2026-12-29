@@ -160,12 +160,17 @@ GestionServer <- function(id, publicaciones, operativo, abrir) {
     tryCatch({
       t <- publicaciones()$operacional$tablas
       identidad <- .crm_identidad_notas(session)
-      .gestion_guardar(raiz, ctx$tipo, valores, ctx$origen, identidad$usuario, t$clientes, t$pedidos, ctx$esperado,
-                       grupos = identidad$grupos, sesion_local = identidad$local)
+      id <- .gestion_guardar(raiz, ctx$tipo, valores, ctx$origen, identidad$usuario, t$clientes, t$pedidos,
+                             ctx$esperado, grupos = identidad$grupos, sesion_local = identidad$local)
       contexto(NULL)
       removeModal()
       al_guardar()
       racafeForms::racafeNotify(session, "Gestión guardada", type = "success")
+      if (ctx$tipo == "tarea" && is.null(ctx$origen) && valores$estado == "PENDIENTE") {
+        nombre <- t$clientes$PerRazSoc[match(valores$PerCod, t$clientes$PerCod)] %||% NA
+        .correo_notificar(session, id, valores, identidad$usuario, .asesores_catalogo(publicaciones()$crm$tablas),
+                          .cliente_etiqueta(valores$PerCod, nombre))
+      }
     }, error = function(e) {
       racafeForms::racafeNotify(session, "No se pudo guardar el registro", conditionMessage(e), type = "error")
     })
