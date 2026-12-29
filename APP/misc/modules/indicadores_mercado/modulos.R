@@ -4,7 +4,7 @@
   .disponible_api("racafeShiny", funcion) && requireNamespace("gt", quietly = TRUE)
 }
 
-.CargaIndicadoresUI <- function(ns, contenido) shiny::div(id = ns("carga"), class = "position-relative", contenido)
+.CargaIndicadoresUI <- function(ns, contenido) shiny::div(id = ns("carga"), class = "crm-espera-panel", contenido)
 
 # La espera cubre solo los indicadores: el resto de la página sigue a la vista.
 .EstadoCargaIndicadores <- function(session, cargando) {
