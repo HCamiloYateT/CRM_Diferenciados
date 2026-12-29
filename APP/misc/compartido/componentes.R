@@ -142,6 +142,8 @@
   format(x, "%d/%m/%Y")
 }
 
+.meses_crm <- c("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre",
+                "Noviembre", "Diciembre")
 .meses_abreviados_crm <- c("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 
 .etiquetas_mes_crm <- function(periodos) {
@@ -151,6 +153,14 @@
   etiquetas <- .meses_abreviados_crm[as.integer(substr(periodos[meses], 6L, 7L))]
   periodos[meses] <- if (length(unique(anios)) > 1L) paste(etiquetas, anios) else etiquetas
   periodos
+}
+
+# Mes completo de una etiqueta abreviada: «ene 2026» pasa a «Enero 2026». Lo que no es un mes queda igual.
+.mes_completo_crm <- function(etiquetas) {
+  etiquetas <- as.character(etiquetas)
+  patron <- "^([a-z]{3})($| [0-9]{4}.*$)"
+  mes <- match(sub(patron, "\\1", tolower(etiquetas)), .meses_abreviados_crm)
+  ifelse(is.na(mes), etiquetas, paste0(.meses_crm[mes], sub(patron, "\\2", tolower(etiquetas))))
 }
 
 .formato_moneda_crm <- function(x) {

@@ -18,6 +18,7 @@
     clientes_recuperar = .vista("Por recuperar", "empresas"), descartados = .vista("Descartados", "empresas"),
     conversiones = .vista("Conversión", "empresas")
   ),
+  "Muestras" = list(muestras = .vista("Muestras", "muestras")),
   "Analítica comercial" = list(
     cohortes = .vista("Cohortes de clientes", "pedidos"),
     analitica_rfm = .vista("Segmentación RFMV de clientes", "margenes"),
@@ -27,7 +28,6 @@
     analitica_valor = .vista("Valor del cliente", "margenes"),
     analitica_estacionalidad = .vista("Estacionalidad y pronóstico", "pedidos")
   ),
-  "Muestras" = list(muestras = .vista("Muestras", "muestras")),
   "Rentabilidad" = list(
     margenes = .vista("Márgenes", "margenes", "Margen anticipado y MNFCC se presentan en sus unidades respectivas."),
     margen_cliente = .vista("Rentabilidad por cliente", "margenes"),
@@ -60,7 +60,7 @@
 .consultas_comerciales <- names(.grupos[["Consultas individuales"]])
 .consultas_historicas <- names(.grupos[["Consultas históricas"]])
 .vistas_navegacion <- names(do.call(c, unname(.grupos[.grupos_navegacion])))
-.iconos <- c("clipboard-list", "briefcase", "filter", "magnifying-glass-chart", "flask", "chart-line",
+.iconos <- c("clipboard-list", "briefcase", "filter", "flask", "magnifying-glass-chart", "chart-line",
              "calculator", "magnifying-glass", "clock-rotate-left", "gear")
 
 .fuente <- function(dominio, clave, campos = clave, pendiente = "Pendiente de fuente") {

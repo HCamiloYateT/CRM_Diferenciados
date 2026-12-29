@@ -11,8 +11,9 @@ FiltrosUI <- function(id) {
   racafeForms::racafeForm(
     racafeForms::racafeFormGroup(
       title = "Cliente",
-      fila(elegir("asesor", "Asesor"), elegir("region", "Región", names(.prosp_regiones), "Todas")),
-      fila(elegir("comprador", "Tipo de comprador", .prosp_compradores), elegir("foco", "Foco", .prosp_focos))
+      fila(elegir("region", "Región", names(.prosp_regiones), "Todas"), elegir("ubicacion", "País")),
+      fila(elegir("comprador", "Tipo de comprador", .prosp_compradores), elegir("foco", "Foco", .prosp_focos)),
+      elegir("asesor", "Asesor")
     ),
     racafeForms::racafeFormGroup(
       title = "Producto",
@@ -40,7 +41,7 @@ FiltrosUI <- function(id) {
 }
 
 # Servidor de los filtros globales: opciones disponibles y aplicación. `perfiles` es la base completa de clientes, de
-# la que salen su asesor, región, tipo de comprador y foco.
+# la que salen su región, país, tipo de comprador, foco y asesor.
 Filtros <- function(id, publicaciones, perfiles) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -63,11 +64,11 @@ Filtros <- function(id, publicaciones, perfiles) {
       }
       filtros(list(periodo = if (limitar_creacion) periodo, embarque = embarque,
                    creador = input$filtro_creador, asesor = input$filtro_asesor, region = input$filtro_region,
-                   comprador = input$filtro_comprador, foco = input$filtro_foco, marca = input$filtro_marca,
-                   nombre = input$filtro_nombre, percod = ""))
+                   ubicacion = input$filtro_ubicacion, comprador = input$filtro_comprador, foco = input$filtro_foco,
+                   marca = input$filtro_marca, nombre = input$filtro_nombre, percod = ""))
     })
     observeEvent(input$limpiar_filtros, {
-      for (campo in c("asesor", "region", "comprador", "foco", "marca", "nombre", "creador")) {
+      for (campo in c("region", "ubicacion", "comprador", "foco", "asesor", "marca", "nombre", "creador")) {
         racafeForms::racafeUpdateSelect(session, paste0("filtro_", campo), selected = character())
       }
       for (campo in c("creacion_todas", "embarque_todos")) {
@@ -115,6 +116,12 @@ Filtros <- function(id, publicaciones, perfiles) {
     observe({
       nombres <- .asesor_nombre(asesores(), .asesores_catalogo(publicaciones()$crm$tablas))
       ofrecer("asesor", stats::setNames(asesores(), nombres))
+    })
+    # Cada país pertenece a una región: al elegir regiones solo quedan sus países.
+    observe({
+      d <- perfiles()
+      if (length(input$filtro_region)) d <- d[d$region %in% input$filtro_region, , drop = FALSE]
+      ofrecer("ubicacion", sort(unique(stats::na.omit(d$pais))))
     })
     observe({
       lineas <- .tabla_fuente(publicaciones(), "lineas_pedido")

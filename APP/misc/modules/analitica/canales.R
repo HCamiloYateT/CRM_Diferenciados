@@ -11,13 +11,13 @@
 .cnl_etiquetas <- c(Contactos = "Contactos", Clientes = "Clientes adquiridos", Conversion = "Conversión",
   Rango = "Rango de la conversión (95 %)", Activacion = "Activación", Economica = "Conversión económica",
   Descarte = "Descarte", Dias = "Días al primer pedido, mediana", DiasCompra = "Días a la primera compra, mediana",
-  Recurrencia = "Recurrencia", Sacos = "Sacos", Margen = "Margen", MargenContacto = "Margen por contacto",
+  Recurrencia = "Recurrencia", Sacos = "Sacos", Margen = "MNFCC", MargenContacto = "Margen por contacto",
   MargenCliente = "Margen por cliente", SacosContacto = "Sacos por contacto", SacosCliente = "Sacos por cliente",
-  MargenLibra = "Margen US¢/lb")
+  Tasa = "Tasa promedio", MargenLibra = "Margen US¢/lb")
 .cnl_formatos <- c(Contactos = "entero", Clientes = "entero", Conversion = "percent", Activacion = "percent",
   Economica = "percent", Descarte = "percent", Dias = "entero", DiasCompra = "entero", Recurrencia = "percent",
   Sacos = "entero", Margen = "moneda_entera", MargenContacto = "moneda_entera", MargenCliente = "moneda_entera",
-  SacosContacto = "decimal", SacosCliente = "decimal", MargenLibra = "unit")
+  SacosContacto = "decimal", SacosCliente = "decimal", Tasa = "moneda_unitaria", MargenLibra = "unit")
 .cnl_cajas <- c(Contactos = "address-card", `Clientes adquiridos` = "handshake", Conversión = "filter",
                 Descarte = "user-xmark", `Días al primer pedido` = "stopwatch", Sacos = "weight-hanging",
                 Margen = "coins", `Costo por cliente (CAC)` = "scale-balanced")
@@ -34,7 +34,7 @@
   .concepto("Sacos y margen", "Cierres del PyG desde el registro del contacto. El margen por contacto reparte entre",
             "todos, incluso los que no compraron."),
   .concepto("Margen US¢/lb", "MNFCC ÷ (sacos × tasa de la factura × 1,54322), en centavos de dólar por libra, como en",
-            "Presupuesto."),
+            "Presupuesto. La tasa promedio pondera por sacos la tasa de cada factura."),
   .concepto("Incidencia acumulada", "Parte de los contactos que ya compró, o se descartó, tantos días después del",
             "registro (Aalen-Johansen). Los contactos abiertos cuentan hasta el corte y un descarte cierra la",
             "posibilidad de comprar."),
@@ -80,8 +80,8 @@
   i <- match(ventas$PerCod, d$PerCod)
   hasta <- if (horizonte > 0) d$ingreso_registro[i] + horizonte else rep(corte, length(i))
   dentro <- which(!is.na(i) & ventas$fecha >= d$ingreso_registro[i] & ventas$fecha <= hasta)
-  d[c("SacosPyG", "MargenPyG", "cop", "base")] <- lapply(ventas[dentro, c("sacos", "margen", "cop", "base")],
-                                                         function(x) .ana_sumar(ventas$PerCod[dentro], x, d$PerCod))
+  d[c("SacosPyG", "MargenPyG", .ana_partes)] <- lapply(ventas[dentro, c("sacos", "margen", .ana_partes)],
+                                                       function(x) .ana_sumar(ventas$PerCod[dentro], x, d$PerCod))
   d
 }
 
@@ -102,7 +102,7 @@
     Sacos = sacos, Margen = margen, MargenContacto = .presupuesto_razon(margen, n),
     MargenCliente = .presupuesto_razon(margen, clientes), SacosContacto = .presupuesto_razon(sacos, n),
     SacosCliente = .presupuesto_razon(sacos, clientes),
-    MargenLibra = .presupuesto_razon(sum(d$cop), sum(d$base)))
+    .ana_total_libra(d))
 }
 
 # Incidencia acumulada de un hito cuando el otro resultado impide que ocurra (Aalen-Johansen).
@@ -162,7 +162,8 @@ CanalesUI <- function(id) {
         .concepto("Derecha", "El canal trae más contactos."), .concepto("Arriba", "Convierte una parte mayor."),
         .concepto("Tamaño", "Clientes adquiridos."),
         .concepto("Cuadrantes", "Los separa el promedio de los canales en cada eje."),
-        .concepto("Cuidado", "Con pocos contactos la conversión cambia mucho; mire su rango en la tabla."))),
+        .concepto("Cuidado", "Con pocos contactos la conversión cambia mucho; mire su rango en la tabla."),
+        .concepto("Al pasar el cursor", "Los contactos, los clientes adquiridos y la conversión del canal."))),
         .prosp_grafica_ui(ns("dispersion"), 320))),
     .titulo_seccion("Indicadores por canal", descripcion = "Haga clic en un canal para ver sus empresas."),
     .prosp_tabla_ui(ns("tabla"), searchable = FALSE),
@@ -178,20 +179,25 @@ CanalesUI <- function(id) {
                                  .ana_control(ns, "hito", NULL, .cnl_hitos, empty = FALSE), lectura = list(
         .concepto("Caja", "La mitad central de los casos; la línea de adentro es la mediana."),
         .concepto("Puntos", "Casos muy distintos a los demás."),
-        .concepto("Cuidado", "Solo incluye a quienes ya llegaron."))), .prosp_grafica_ui(ns("tiempos"), 360)),
+        .concepto("Cuidado", "Solo incluye a quienes ya llegaron."),
+        .concepto("Al pasar el cursor", "Los días de cada punto y los límites de la caja: mínimo, cuartiles, mediana",
+                  "y máximo."))), .prosp_grafica_ui(ns("tiempos"), 360)),
       .ana_mitad(.titulo_seccion("Avance en el tiempo",
         .ana_control(ns, "salida", NULL, c("Primer pedido" = "CLIENTE", "Descarte" = "Descarte"), empty = FALSE),
         lectura = list(
           .concepto("Horizontal", "Días desde el registro del contacto."),
           .concepto("Vertical", "Parte que ya compró, o que se descartó."),
-          .concepto("Curvas", "El total y los tres canales con más contactos."))),
+          .concepto("Curvas", "El total y los tres canales con más contactos."),
+          .concepto("Al pasar el cursor", "El canal, el día y la parte de sus contactos que ya había llegado."))),
         .prosp_grafica_ui(ns("incidencia"), 360))))
   valor <- tagList(
     fluidRow(
       .ana_mitad(.titulo_seccion("Volumen por cliente y margen", lectura = list(
         .concepto("Derecha", "Cada cliente del canal compra más sacos."),
         .concepto("Arriba", "Cada libra deja más centavos de dólar."), .concepto("Tamaño", "Clientes adquiridos."),
-        .concepto("Cuadrantes", "Los separa el promedio de los canales en cada eje."))),
+        .concepto("Cuadrantes", "Los separa el promedio de los canales en cada eje."),
+        .concepto("Al pasar el cursor", "Sacos y margen por cliente, y el margen en US¢/lb con los sacos, el MNFCC y",
+                  "la tasa promedio que lo producen."))),
         .prosp_grafica_ui(ns("valor"), 380)),
       .ana_mitad(.titulo_seccion("Segmentos RFMV por canal", descripcion = paste("Clientes con compras. Un canal",
         "reciente tiene menos historia; compare la antigüedad en la tabla.")), .prosp_grafica_ui(ns("rfmv"), 380))),
@@ -214,9 +220,7 @@ CanalesUI <- function(id) {
                       metodologia = .cnl_metodologia, glosario = .cnl_glosario), uiOutput(ns("kpis")),
       racafeForms::racafeTabs(id = ns("seccion"), engine = "bs4dash", tabPanel("Canales", comparacion),
                               tabPanel("Embudo y tiempos", tiempos), tabPanel("Valor", valor),
-                              tabPanel("Cohortes", cohortes)),
-      .plegable_crm(ns("calidad"), "Calidad de la información", .prosp_tabla_ui(ns("tabla_calidad"),
-                                                                              searchable = FALSE)))
+                              tabPanel("Cohortes", cohortes)))
 }
 
 # Usa la base de Prospección, con sus datos reales o simulados.
@@ -298,13 +302,14 @@ Canales <- function(id, datos, prosp, acciones) {
                     ns("canales"))
     })
     .ana_clic(session, "canales", function(punto) ver_canal(punto$y))
-    burbujas <- function(x, y, titulos, campos, cuadrantes, alto) {
+    burbujas <- function(x, y, titulos, campos, cuadrantes, alto, detalle = NULL) {
       a <- sin_total()
       a$Todos <- "Canal"
       textos <- lapply(campos, function(campo) {
         paste0(.cnl_etiquetas[[campo]], ": ", vapply(a[[campo]], .ana_texto, character(1), .cnl_formatos[[campo]]))
       })
-      texto <- paste0("<b>", htmltools::htmlEscape(a$Grupo), "</b><br>", do.call(paste, c(textos, sep = "<br>")))
+      texto <- paste0("<b>", htmltools::htmlEscape(a$Grupo), "</b><br>", do.call(paste, c(textos, sep = "<br>")),
+                      if (!is.null(detalle)) paste0("<br>", detalle(a)))
       validos <- is.finite(a[[x]]) & is.finite(a[[y]])
       # Los estilos ponen las etiquetas en mayúsculas: se anotan los nombres junto a cada círculo.
       nombres <- lapply(which(validos), function(i) {
@@ -394,7 +399,7 @@ Canales <- function(id, datos, prosp, acciones) {
       .ana_clicable(burbujas("SacosCliente", "MargenLibra", c("Sacos por cliente", "Margen (US¢/lb)"),
                              c("SacosCliente", "MargenLibra", "MargenCliente"),
                              c("Poco volumen, buen margen", "Alto volumen, buen margen", "Poco volumen, bajo margen",
-                               "Alto volumen, bajo margen"), 380), ns("valor"))
+                               "Alto volumen, bajo margen"), 380, .ana_calculo), ns("valor"))
     })
     .ana_clic(session, "valor", function(punto) ver_canal(unlist(punto$customdata)[1L]))
     output$rfmv <- plotly::renderPlotly({
@@ -465,24 +470,5 @@ Canales <- function(id, datos, prosp, acciones) {
       empresa$limpiar()
       acciones$abrir("ver", codigo)
     })
-    .ana_tabla("tabla_calidad", reactive({
-      b <- prosp$base()
-      registradas <- b[b$registrada, , drop = FALSE]
-      x <- empresas()
-      n <- function(v) .presupuesto_formato(v, "entero")
-      data.frame(
-        Dato = c("Primer contacto registrado", "Contactos con canal", "Clientes de carga inicial",
-                 "Registrados después de comprar", "Clientes con compra, sin pasar por Lead",
-                 "Contactos con 365 días o más", "Costos por canal"),
-        Valor = c(.ana_texto(suppressWarnings(min(registradas$ingreso_registro)), "fecha"),
-                  .presupuesto_formato(mean(x$origen != "Sin registrar"), "percent"),
-                  n(sum(b$origen %in% .prosp_carga$origen)), n(sum(b$registrada) - nrow(recorrido())),
-                  n(sum(!is.na(x$Compra1) & is.na(x$LEAD))), n(sum(x$exposicion >= 365)), "N/D"),
-        Nota = c("Antes de esta fecha no hay historia.", "Los demás salen como «Sin registrar».",
-                 "Ya compraban; no cuentan en la conversión.", "Tampoco cuentan en la conversión.",
-                 "Su historial está incompleto; en el embudo cuentan en todas las etapas anteriores.",
-                 "Los que permiten medir el horizonte más largo.", "Sin ellos no hay CAC, ROI ni recuperación."))
-    }), c(Dato = "Dato", Valor = "Valor", Nota = "Qué significa"), id_col = "Dato", searchable = FALSE,
-      nombre_archivo = "canales_calidad")
   })
 }

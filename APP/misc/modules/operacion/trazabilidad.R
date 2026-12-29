@@ -524,6 +524,8 @@
       if (any(!is.finite(d$mnfcc_usd)) || any(!is.finite(d$libras_pyg))) return(NA_real_)
       100 * sum(d$mnfcc_usd) / sum(d$libras_pyg)
     })
+    calculo_mcff <- reactive(.presupuesto_detalle_unitario(.cierre_suma(.dp_col(pyg(), "kilos_pyg")) / 70, financiera(),
+                                                           .cierre_tasa(pyg())))
     cierre_con_margen <- reactive(any(is.finite(pyg()$MNFCC %||% numeric())))
     cantidades <- reactive({
       l <- lotes()
@@ -694,7 +696,9 @@
           "Diferencial" = diferencial, "Posiciones de bolsa" = posiciones,
           "Mes de bolsa" = .traza_mes_bolsa(.dp_col(p, "PdcBasMes")),
           "Facturación" = pasos()$description[6L], "Margen en PyG" = margen,
-          "MCFF" = if (is.finite(mcff())) paste(.formato_cantidad(round(mcff(), 2)), "US¢/lb"),
+          "MCFF" = if (is.finite(mcff())) {
+            paste0(.formato_cantidad(round(mcff(), 2)), " US¢/lb (", calculo_mcff(), ")")
+          },
           "Año de cierre referenciado" = .traza_campo(ciclo("cierres_financieros_ref"), "anio_cierre"))
       )
       panel <- racafeForms::racafePanel(padding = "compact",
@@ -749,7 +753,8 @@
         detalle = c("$COP", "$COP",
           paste(c("$COP", if (is.finite(usd)) paste(.cierre_formato(usd), "USD"),
             if (is.finite(ratio)) paste(.cierre_formato(ratio, "percent"), "de ingresos netos")), collapse = " · "),
-          "US¢/lb · MNFCC unitario", "$COP/USD · Tasa de factura ponderada por peso"))
+          if (is.finite(mcff())) paste("US¢/lb ·", calculo_mcff()) else "US¢/lb · MNFCC unitario",
+          "$COP/USD · Tasa de factura ponderada por peso"))
     })
     if (.disponible_api("racafeModulos", "cajaValor_ui") && .disponible_api("racafeModulos", "cajaValor_server")) {
       for (i in seq_len(5L)) local({

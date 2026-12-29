@@ -97,7 +97,8 @@ server <- function(input, output, session) {
                          reactive(identical(input$navegacion, "comparacion_indicadores")), vigentes)
 
   ### Gestión comercial ----
-  presupuesto <- .PresupuestoCeroServer("presupuesto_cero", publicaciones, filtros)
+  presupuesto <- .PresupuestoCeroServer("presupuesto_cero", publicaciones, filtros, prospeccion$perfiles,
+                                        function(codigos) analitica$segmento(codigos))
   .ResumenEjecutivo("resumen", publicaciones, operativo, filtros, navegar, prospeccion$base_real, presupuesto)
   CrearNotas("CrearNotaModal", publicaciones, .raiz_crm, refrescar_gestion, usuario = usuario,
              abrir = reactive(input[["notas-crear"]]))

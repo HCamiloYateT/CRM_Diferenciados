@@ -72,7 +72,9 @@ ComparacionIndicadoresUI <- function(id) {
   tabla <- if (.IndicadoresGT("racafeTableVancouver")) {
     gt::gt_output(ns("tabla"))
   } else shiny::uiOutput(ns("tabla"))
-  shiny::div(class = "crm-vista", shiny::h1("Comparación de indicadores"),
+  shiny::div(class = "crm-vista",
+    shiny::div(class = "d-flex flex-wrap align-items-center", shiny::h1(class = "mb-0", "Comparación de indicadores"),
+               shiny::uiOutput(ns("metodologia"))),
     shiny::div(class = "d-flex flex-wrap align-items-end",
                style = "gap:12px;margin-bottom:16px;",
                shiny::div(style = "width:220px;max-width:100%;",
@@ -91,7 +93,7 @@ ComparacionIndicadoresUI <- function(id) {
 }
 
 # Explica qué fechas y fuentes usa la comparación.
-.MetodologiaComparacionIndicadores <- function(valor, id) {
+.MetodologiaComparacionIndicadores <- function(valor) {
   inicio <- .formato_fecha_crm(valor$inicio)
   fin <- .formato_fecha_crm(valor$fin)
   referencia <- if (isTRUE(valor$vigente)) {
@@ -99,13 +101,12 @@ ComparacionIndicadoresUI <- function(id) {
   } else {
     sprintf("Indicadores registrados el %s.", fin)
   }
-  puntos <- list(.concepto("Valor inicial", sprintf("Indicadores registrados el %s.", inicio)),
-                 .concepto("Valor final", referencia),
-                 .concepto("Diferencia", "Valor final − valor inicial, en la unidad de cada indicador."),
-                 .concepto("Variación", "Diferencia ÷ valor inicial."),
-                 .concepto("Celdas vacías", "Faltan datos para mostrar el valor o calcular el cambio."))
-  nota <- .nota_pie_crm(puntos)
-  .plegable_crm(id, "Metodología de la comparación", nota)
+  .metodologia_crm(list(
+    .concepto("Valor inicial", sprintf("Indicadores registrados el %s.", inicio)),
+    .concepto("Valor final", referencia),
+    .concepto("Diferencia", "Valor final − valor inicial, en la unidad de cada indicador."),
+    .concepto("Variación", "Diferencia ÷ valor inicial."),
+    .concepto("Celdas vacías", "Faltan datos para mostrar el valor o calcular el cambio.")))
 }
 
 .FormatoComparacionIndicadores <- function(datos, inicio, fin) {
@@ -159,8 +160,11 @@ ComparacionIndicadores <- function(id, activo, vigentes) {
         }
         return(.nota(mensaje, "error"))
       }
-      if (is.null(valor)) return(NULL)
-      .MetodologiaComparacionIndicadores(valor, session$ns("metodologia"))
+      NULL
+    })
+    output$metodologia <- shiny::renderUI({
+      valor <- resultado()
+      if (!is.null(valor) && !inherits(valor, "error")) .MetodologiaComparacionIndicadores(valor)
     })
     presentacion <- shiny::reactive({
       valor <- resultado()

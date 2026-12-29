@@ -60,9 +60,9 @@
                    "% de sacos" = "ParteSacos", "Margen (COP)" = "Margen", "% del margen" = "ParteMargen",
                    "Margen (US¢/lb)" = "MargenLibra")
 .rfmv_formatos <- c(Clientes = "entero", ParteClientes = "percent", Sacos = "entero", ParteSacos = "percent",
-                    Margen = "moneda_entera", ParteMargen = "percent", MargenLibra = "unit",
+                    Margen = "moneda_entera", ParteMargen = "percent", MargenLibra = "unit", Tasa = "moneda_unitaria",
                     Recencia = "entero", Frecuencia = "decimal", R = "decimal", F = "decimal", M = "decimal",
-                    V = "decimal", Definicion = "texto")
+                    V = "decimal")
 .rfmv_celdas <- c("Clientes" = "clientes", "Sacos" = "sacos", "Margen (COP millones)" = "margen")
 # En las matrices el margen es el de la celda en US¢/lb; en la migración y la evolución, la suma de sus clientes.
 .rfmv_celdas_matriz <- c(.rfmv_celdas[1:2], "Margen (US¢/lb)" = "centavos")
@@ -82,11 +82,14 @@
             "para que un cambio de segmento no se deba a que se movieron los límites."),
   .concepto("Margen US¢/lb", "MNFCC ÷ (sacos × tasa de la factura × 1,54322), en centavos de dólar por libra y sumando",
             "antes de dividir, como en Presupuesto. Solo usa cierres con peso y tasa. No es una quinta dimensión."),
+  .concepto("Tasa promedio", "Σ(sacos × tasa de la factura) ÷ Σ(sacos), en COP por dólar. Los cierres con más sacos",
+            "pesan más."),
   .concepto("Referencia histórica", "Los mismos valores en una ventana igual que termina en la última compra del",
             "cliente. Dice cuánto valía antes de alejarse."),
   .concepto("Población y filtros", "Limitan los clientes que se muestran, sin cambiar sus puntajes."))
 .rfmv_glosario <- list(
-  .concepto("Compra", "Día con sacos cerrados mayores que cero en el PyG, hasta la fecha de corte."),
+  .concepto("Compra", "Día con sacos cerrados mayores que cero en el PyG, hasta la fecha de corte. Varias facturas del",
+            "mismo día cuentan como una sola compra."),
   .concepto("Alto", "Puntaje de 4 o 5."),
   .concepto("En riesgo", "Reúne los cuatro segmentos de clientes que se están alejando."),
   .concepto("Segmentos", "Su definición y su regla están junto al título de la tabla de segmentos."),
@@ -119,12 +122,12 @@
     b <- dentro(v)
     sumar <- function(campo) .ana_sumar(v$PerCod[b], v[[campo]][b], codigos)
     data.frame(F = .ana_sumar(compras$PerCod[a], rep(1, length(a)), codigos), M = sumar("margen"), V = sumar("sacos"),
-               cop = sumar("cop"), base = sumar("base"))
+               lapply(stats::setNames(nm = .ana_partes), sumar))
   }
   actual <- medir(restar(corte), corte)
   previa <- medir(restar(restar(corte)), restar(corte))
   referencia <- if (length(codigos)) medir(restar(d$Ultima), d$Ultima) else actual
-  d[c("Frecuencia", "Margen", "Sacos", "cop", "base")] <- actual
+  d[c("Frecuencia", "Margen", "Sacos", .ana_partes)] <- actual
   d[c("FrecuenciaPrevia", "MargenPrevio", "SacosPrevios")] <- previa[1:3]
   d[c("FrecuenciaRef", "MargenRef", "SacosRef")] <- referencia[1:3]
   d
@@ -189,7 +192,7 @@
   d$Familia <- .rfmv_segmentos$Familia[i]
   d$Accion <- .rfmv_segmentos$Accion[i]
   d$Codigo <- paste(d$R, d$F, d$M, d$V, sep = "-")
-  d$MargenLibra <- .presupuesto_razon(d$cop, d$base)
+  d <- cbind(d, .ana_libra(d$cop, d$base, d$usados))
   attr(d, "limites") <- limites
   attr(d, "dias") <- dias
   d
@@ -210,14 +213,13 @@
     data.frame(Clientes = nrow(x), ParteClientes = .presupuesto_razon(nrow(x), nrow(d)), Sacos = sum(x$Sacos),
                ParteSacos = .presupuesto_razon(sum(x$Sacos), sum(d$Sacos)), Margen = sum(x$Margen),
                ParteMargen = .presupuesto_razon(sum(x$Margen), sum(d$Margen)),
-               MargenLibra = .presupuesto_razon(sum(x$cop), sum(x$base)), Recencia = stats::median(x$Dias),
+               .ana_total_libra(x), Recencia = stats::median(x$Dias),
                Frecuencia = stats::median(x$Frecuencia), R = mean(x$R), F = mean(x$F), M = mean(x$M), V = mean(x$V))
   }
   presentes <- .rfmv_segmentos$Segmento[.rfmv_segmentos$Segmento %in% d$Segmento]
   filas <- lapply(presentes, function(segmento) medir(d[d$Segmento == segmento, , drop = FALSE]))
   data.frame(Grupo = c(presentes, "TOTAL"), do.call(rbind, c(filas, list(medir(d)))),
-             .rfmv_segmentos[match(c(presentes, NA), .rfmv_segmentos$Segmento), c("Definicion", "Accion")],
-             row.names = NULL)
+             Accion = .rfmv_segmentos$Accion[match(c(presentes, NA), .rfmv_segmentos$Segmento)], row.names = NULL)
 }
 
 # Lo que valían y lo que valen hoy los segmentos en riesgo.
@@ -241,12 +243,13 @@
   estrategicos <- d[d$Segmento == "Estratégicos", , drop = FALSE]
   riesgo <- d[d$Familia == "En riesgo", , drop = FALSE]
   unicas <- sum(d$ComprasTotal == 1L)
+  libra <- .ana_total_libra(d)
   list(c(n(nrow(d)), n(sum(d$Sacos)), .ana_millones(sum(d$Margen)),
-         .presupuesto_formato(.presupuesto_razon(sum(d$cop), sum(d$base)), "unit"),
+         .presupuesto_formato(libra$MargenLibra, "unit"),
          n(nrow(estrategicos)), n(nrow(riesgo)), n(unicas), n(sum(d$Cambio %in% c("Favorable", "Desfavorable")))),
        c(paste0(p(nrow(d), nrow(d) + sin_compras), " de la población. Sin compras: ", n(sin_compras)),
          variacion(sum(d$Sacos), sum(d$SacosPrevios)), variacion(sum(d$Margen), sum(d$MargenPrevio)),
-         "Centavos de dólar por libra",
+         .ana_calculo(libra),
          paste(p(sum(estrategicos$Margen), sum(d$Margen)), "del margen y",
                p(sum(estrategicos$Sacos), sum(d$Sacos)), "de los sacos"),
          paste("Valían", .ana_millones(sum(riesgo$MargenRef)), "y", n(sum(riesgo$SacosRef)), "sacos"),
@@ -286,7 +289,9 @@ RfmvUI <- function(id) {
                 "dólar por libra."),
       .concepto("Cuadrantes", "Los separan el promedio de sacos y el promedio de margen de los clientes graficados."),
       .concepto("Tamaño", "Valor absoluto del margen acumulado."),
-      .concepto("Línea en cero", "Los clientes por debajo dejan pérdida en cada libra."))),
+      .concepto("Línea en cero", "Los clientes por debajo dejan pérdida en cada libra."),
+      .concepto("Al pasar el cursor", "El margen en US¢/lb con los sacos, el MNFCC y la tasa promedio que lo",
+                "producen; cuándo fue su última compra y cuántos días distintos compró dentro de la ventana."))),
     .prosp_grafica_ui(ns("dispersion"), 780))
   dinamica <- tagList(
     .titulo_seccion("Migración de segmentos",
@@ -381,10 +386,11 @@ Rfmv <- function(id, datos, consultar) {
                })
     # Segmentos ----
     resumen <- reactive(.rfmv_resumen(d()))
-    tabla <- .ana_tabla("segmentos", resumen, c(Grupo = "Segmento", Definicion = "Definición",
-      Clientes = "Clientes", ParteClientes = "% clientes", Sacos = "Sacos", ParteSacos = "% sacos", Margen = "Margen",
-      ParteMargen = "% margen", MargenLibra = "Margen US¢/lb", Recencia = "Días sin compra",
-      Frecuencia = "Días con compra", R = "R", F = "F", M = "M", V = "V", Accion = "Acción sugerida"),
+    tabla <- .ana_tabla("segmentos", resumen, c(Grupo = "Segmento",
+      Clientes = "Clientes", ParteClientes = "% clientes", Sacos = "Sacos", ParteSacos = "% sacos", Margen = "MNFCC",
+      ParteMargen = "% margen", Tasa = "Tasa promedio", MargenLibra = "Margen US¢/lb",
+      Recencia = "Última compra (días)", Frecuencia = "Compras", R = "R", F = "F", M = "M",
+      V = "V", Accion = "Acción sugerida"),
       .rfmv_formatos, modo_seleccion = "fila", searchable = FALSE, nombre_archivo = "rfmv_segmentos")
     observeEvent(tabla$seleccion(), {
       segmento <- tabla$seleccion()$fila$Grupo
@@ -395,7 +401,7 @@ Rfmv <- function(id, datos, consultar) {
       x <- resumen()[resumen()$Grupo != "TOTAL", , drop = FALSE]
       medida <- req(input$medida)
       p <- .ana_barras(stats::setNames(x[[medida]], x$Grupo), names(.rfmv_medidas)[.rfmv_medidas == medida],
-                       .rfmv_formatos[[medida]], 398)
+                       .rfmv_formatos[[medida]], 398, if (medida == "MargenLibra") .ana_calculo(x))
       .ana_clicable(p, ns("barras"))
     })
     .ana_clic(session, "barras", function(punto) ver_segmentos(punto$y, punto$y))
@@ -411,12 +417,14 @@ Rfmv <- function(id, datos, consultar) {
       output[[mapa]] <- plotly::renderPlotly({
         centavos <- req(input$celda) == "centavos"
         cruzar <- function(x) tapply(x, list(factor(d()[[ejes()[2L]]], 5:1), factor(d()[[ejes()[1L]]], 1:5)), sum)
-        celdas <- if (centavos) .presupuesto_razon(cruzar(d()$cop), cruzar(d()$base)) else
-          cruzar(valor(d(), input$celda))
+        libra <- if (centavos) .ana_libra(c(cruzar(d()$cop)), c(cruzar(d()$base)), c(cruzar(d()$usados)))
+        celdas <- cruzar(valor(d(), input$celda))
+        if (centavos) celdas[] <- libra$MargenLibra
         if (!centavos) celdas[is.na(celdas)] <- 0
         titulos <- stats::setNames(.rfmv_puntajes[ejes()], c("x", "y"))
         .ana_clicable(.ana_mapa(celdas, titulos, if (centavos) "unit" else "entero",
-                                etiqueta(input$celda, .rfmv_celdas_matriz)), ns(mapa))
+                                etiqueta(input$celda, .rfmv_celdas_matriz),
+                                notas = if (centavos) matrix(.ana_calculo(libra), nrow(celdas))), ns(mapa))
       })
       .ana_clic(session, mapa, function(punto) {
         filas <- d()[[ejes()[1L]]] == as.numeric(punto$x) & d()[[ejes()[2L]]] == as.numeric(punto$y)
@@ -428,9 +436,9 @@ Rfmv <- function(id, datos, consultar) {
       x <- d()[which(d()$Sacos > 0 & is.finite(d()$MargenLibra)), , drop = FALSE]
       f <- function(campo, tipo) vapply(x[[campo]], .ana_texto, character(1), tipo)
       texto <- paste0("<b>", htmltools::htmlEscape(x$Cliente), "</b><br>", htmltools::htmlEscape(x$region),
-                      "<br><b>Sacos</b> ", f("Sacos", "entero"), "<br><b>Margen</b> ", f("Margen", "moneda_entera"),
-                      "<br><b>Margen US¢/lb</b> ", f("MargenLibra", "unit"), "<br><b>Días sin compra</b> ",
-                      x$Dias, "<br><b>Días con compra</b> ", x$Frecuencia, "<br><b>Segmento</b> ", x$Segmento)
+                      "<br><b>Margen US¢/lb</b> ", f("MargenLibra", "unit"), "<br>", .ana_calculo(x),
+                      "<br><b>Última compra</b> ", .formato_fecha_crm(x$Ultima), " (hace ", x$Dias, " días)",
+                      "<br><b>Compras en la ventana</b> ", x$Frecuencia, "<br><b>Segmento</b> ", x$Segmento)
       p <- .ana_dispersion(x, "Sacos", "MargenLibra", "Margen", "Familia", .rfmv_familias,
         c("Sacos de la ventana", "Margen (US¢/lb)"), texto, alto = 780,
         cuadrantes = .ana_cuadrantes(x$Sacos, x$MargenLibra, c("Poco volumen, buen margen", "Alto volumen, buen margen",
@@ -512,14 +520,14 @@ Rfmv <- function(id, datos, consultar) {
     })
     lista <- .ana_tabla("detalle", detalle, c(PerCod = "Código", Cliente = "Cliente", Responsable = "Asesor",
       region = "Región", comprador = "Tipo de comprador", Estado = "Estado", Descartado = "Descartado",
-      Incorporacion = "Incorporación", Ultima = "Última compra", Dias = "Días sin compra", R = "R",
-      Frecuencia = "Días con compra", Ciclo = "Ciclo (días)", F = "F", Margen = "Margen",
-      MargenRef = "Margen histórico", M = "M", Sacos = "Sacos", SacosRef = "Sacos históricos", V = "V",
-      MargenLibra = "Margen US¢/lb", Codigo = "R-F-M-V",
+      Incorporacion = "Incorporación", Ultima = "Última compra", Dias = "Días desde la última compra", R = "R",
+      Frecuencia = "Número de compras", Ciclo = "Ciclo (días)", F = "F", Margen = "MNFCC",
+      MargenRef = "MNFCC histórico", M = "M", Sacos = "Sacos", SacosRef = "Sacos históricos", V = "V",
+      Tasa = "Tasa promedio", MargenLibra = "Margen US¢/lb", Codigo = "R-F-M-V",
       Anterior = "Segmento anterior", Segmento = "Segmento", Cambio = "Cambio", Accion = "Acción sugerida"),
       c(Incorporacion = "fecha", Ultima = "fecha", Dias = "entero", R = "entero", F = "entero", M = "entero",
         V = "entero", Frecuencia = "entero", Ciclo = "entero", Margen = "moneda_entera", MargenRef = "moneda_entera",
-        Sacos = "entero", SacosRef = "entero", MargenLibra = "unit"),
+        Sacos = "entero", SacosRef = "entero", Tasa = "moneda_unitaria", MargenLibra = "unit"),
       id_col = "PerCod", modo_seleccion = "fila", nombre_archivo = "rfmv_clientes")
     observeEvent(lista$seleccion(), {
       codigo <- lista$seleccion()$fila$PerCod
@@ -538,9 +546,10 @@ Rfmv <- function(id, datos, consultar) {
         racafeForms::racafeInfoGrid(columns = 4,
           dato("Segmento", x$Segmento), dato("Segmento anterior", x$Anterior), dato("R-F-M-V", x$Codigo),
           dato("Acción sugerida", x$Accion),
-          dato("Última compra", .formato_fecha_crm(x$Ultima)), dato("Días sin compra", x$Dias),
+          dato("Última compra", .formato_fecha_crm(x$Ultima)), dato("Días desde la última compra", x$Dias),
           dato("Ciclo habitual", if (is.na(x$Ciclo)) NA else paste(.ana_texto(x$Ciclo, "entero"), "días")),
           dato("Margen US¢/lb", .ana_texto(x$MargenLibra, "unit"))),
+        .nota_pie_crm(paste("Margen US¢/lb calculado con", .ana_calculo(x))),
         .titulo_seccion("Evolución de los puntajes", descripcion = "Últimos 12 cierres de mes, de 1 a 5."),
         .prosp_grafica_ui(ns("ficha_puntajes"), 220),
         .titulo_seccion("Sacos y margen de cada ventana"), .prosp_tabla_ui(ns("ficha_tabla"), searchable = FALSE),

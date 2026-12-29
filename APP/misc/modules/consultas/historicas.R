@@ -18,6 +18,7 @@
   .concepto("MNFCC", "Suma de los cierres del PyG vinculados a una línea de pedido. No muestra variación porque los",
             "pedidos recientes aún no cierran; indica qué parte de los sacos ya cerró."),
   .concepto("Margen (US¢/lb)", "Fórmula de Presupuesto, con esos mismos cierres. Se ubica en la fecha de su pedido."),
+  .concepto("Tasa promedio", "Σ(sacos cerrados × tasa de la factura) ÷ Σ(sacos cerrados), en COP por dólar."),
   .concepto("Variación", "(Últimos 12 meses − 12 anteriores) ÷ 12 anteriores, hasta el final del rango, aunque queden",
             "meses fuera de él."))
 .historico_glosario <- list(
@@ -36,6 +37,7 @@
   convertibles <- which(.presupuesto_convertible(f))
   d$cop <- sumar(f$MNFCC, seq_along(f$llave))
   d$cop_valido <- sumar(f$MNFCC, convertibles)
+  d$sacos_valido <- sumar(f$sacos_cierre, convertibles)
   d$base_margen <- sumar(f$sacos_cierre * f$tasa_factura, convertibles)
   p <- operativo$pedidos
   d$`Usuario creador` <- .presupuesto_texto(p, "UsuarioCreacion")[match(d$pedido_id, p$pedido_id)]
@@ -48,7 +50,8 @@
     Sacos = .presupuesto_suma(sacos), Pedidos = dplyr::n_distinct(pedido_id),
     Clientes = dplyr::n_distinct(PerCod, na.rm = TRUE), MNFCC = .presupuesto_suma(cop),
     Margen = .presupuesto_razon(.presupuesto_suma(cop_valido), .presupuesto_factor * .presupuesto_suma(base_margen)),
-    Ultimo = max(creacion), .groups = "drop")
+    SacosCierre = .presupuesto_suma(sacos_valido), MnfccCierre = .presupuesto_suma(cop_valido),
+    Tasa = .presupuesto_razon(.presupuesto_suma(base_margen), SacosCierre), Ultimo = max(creacion), .groups = "drop")
   as.data.frame(salida)
 }
 
@@ -67,8 +70,8 @@
 # Matriz de períodos por elemento. Un período sin pedidos vale cero, pero sin cierres queda vacío.
 .historico_matriz <- function(d, columna, periodos, elementos, medida) {
   resumen <- .historico_resumen(d[d[[columna]] %in% elementos, , drop = FALSE], c("periodo", columna))
-  salida <- matrix(if (medida %in% c("MNFCC", "Margen")) NA_real_ else 0, length(periodos), length(elementos),
-                   dimnames = list(periodos, elementos))
+  salida <- matrix(if (medida %in% c("Sacos", "Pedidos", "Clientes")) 0 else NA_real_, length(periodos),
+                   length(elementos), dimnames = list(periodos, elementos))
   filas <- which(resumen$periodo %in% periodos)
   salida[cbind(resumen$periodo[filas], as.character(resumen[[columna]][filas]))] <- resumen[[medida]][filas]
   salida
@@ -79,20 +82,21 @@
   paste0(if (x > 0) "+", .presupuesto_formato(x, "percent"))
 }
 
-# Líneas de una matriz de períodos por serie, con el valor de todas las series al pasar el cursor.
-.historico_grafica <- function(matriz, etiquetas, colores, medida) {
+# Líneas de una matriz de períodos por serie, con el valor de todas las series al pasar el cursor. `calculo` agrega
+# con qué sacos, MNFCC y tasa salió cada margen.
+.historico_grafica <- function(matriz, etiquetas, colores, medida, calculo = NULL) {
   validate(need(any(is.finite(matriz)), "Sin datos para graficar en esta selección."))
   nombres <- htmltools::htmlEscape(strtrim(colnames(matriz), 32L))
   p <- plotly::plot_ly(height = 340)
   for (i in seq_len(ncol(matriz))) {
     texto <- vapply(matriz[, i], .presupuesto_formato, character(1), .historico_formatos[[medida]])
+    if (!is.null(calculo)) texto <- paste0(texto, " (", calculo[, i], ")")
     p <- plotly::add_trace(p, x = etiquetas, y = matriz[, i], type = "scatter", mode = "lines+markers",
       name = nombres[i], line = list(color = colores[i], width = 2), marker = list(color = colores[i], size = 6),
       connectgaps = FALSE, text = texto, hovertemplate = paste0("<b>", nombres[i], "</b>: %{text}<extra></extra>"))
   }
   titulo <- names(.historico_medidas)[match(medida, .historico_medidas)]
-  caben <- if (max(nchar(etiquetas)) > 3L) 7 else 12
-  marcas <- etiquetas[seq(1L, length(etiquetas), ceiling(length(etiquetas) / caben))]
+  marcas <- etiquetas[seq(1L, length(etiquetas), ceiling(length(etiquetas) / 7))]
   .presupuesto_plot(p, list(showlegend = TRUE, legend = list(orientation = "h", y = -0.25), margin = list(b = 80),
     xaxis = list(title = "", type = "category", categoryorder = "array", categoryarray = etiquetas, tickangle = 0,
                  tickmode = "array", tickvals = marcas),
@@ -192,6 +196,7 @@ HistoricasServer <- function(id, base, activa) {
       if (!hay_datos()) return(.nota("Sin pedidos para esta selección.", "empty"))
       tags$small(class = "text-muted", paste("Pedidos creados hasta el corte del", .formato_fecha_crm(base()$corte)))
     })
+    calculo <- function(d) .presupuesto_detalle_unitario(d$SacosCierre, d$MnfccCierre, d$Tasa)
     # Indicadores ----
     ultimos <- reactive(.historico_doce_meses(filtradas(), rango()[2L]))
     anteriores <- reactive({
@@ -211,7 +216,8 @@ HistoricasServer <- function(id, base, activa) {
                     if (medida == "MNFCC") {
                       paste("Sacos con cierre:",
                             .presupuesto_formato(.presupuesto_razon(cerrados, d$actual$Sacos), "percent"))
-                    } else paste("Últimos 12 meses:", .historico_variacion(cambio)))
+                    } else paste0("Últimos 12 meses: ", .historico_variacion(cambio),
+                                  if (medida == "Margen") paste0(" · ", calculo(d$actual))))
       }))
     })
     for (nombre in names(.historico_cajas)) local({
@@ -233,27 +239,35 @@ HistoricasServer <- function(id, base, activa) {
       d$Anterior <- sacos(anteriores())
       d$Variación <- .presupuesto_razon(replace(d$Actual, is.na(d$Actual), 0), d$Anterior) - 1
       columnas <- c("elemento", "Sacos", "Participación", "Actual", "Anterior", "Variación", "Pedidos",
-                    if (id != "historico_cliente") "Clientes", "MNFCC", "Margen", "Ultimo")
+                    if (id != "historico_cliente") "Clientes", "MNFCC", "SacosCierre", "Tasa",
+                    "Margen", "Ultimo")
       d[order(-d$Sacos), columnas, drop = FALSE]
     })
     formato <- function(tipo) list(cell = function(valor) .presupuesto_formato(valor, tipo))
     .tabla_completa("detalle", detalle, nombre_archivo = id,
       col_labels = reactive(c(elemento = columna(), Actual = "Últimos 12 meses", Anterior = "12 meses anteriores",
-                              MNFCC = "MNFCC ($COP)", Margen = "Margen (US¢/lb)", Ultimo = "Último pedido")),
+                              MNFCC = "MNFCC ($COP)", SacosCierre = "Sacos cerrados",
+                              Tasa = "Tasa promedio", Margen = "Margen (US¢/lb)", Ultimo = "Último pedido")),
       col_specs = list(Sacos = formato("entero"), Participación = formato("percent"), Actual = formato("entero"),
                        Anterior = formato("entero"),
                        Variación = list(cell = .historico_variacion, style = function(valor) {
                          if (is.finite(valor) && valor < 0) list(color = .presupuesto_semaforo[["bajo"]])
                        }),
                        Pedidos = formato("entero"), Clientes = formato("entero"), MNFCC = formato("moneda_entera"),
+                       SacosCierre = formato("entero"), Tasa = formato("moneda_unitaria"),
                        Margen = formato("unit"), Ultimo = list(cell = function(valor) .formato_fecha_crm(valor))))
     # Tendencia y comparación entre años ----
     # Los elementos se eligen por volumen, no por la medida, para que cada uno conserve su color al cambiarla.
-    matriz <- function(tipo, campo, elementos) {
+    matriz <- function(tipo, campo, elementos, medida = input$medida) {
       d <- visibles()
       d$periodo <- .historico_periodo(d$fecha, tipo)
       periodos <- unique(.historico_periodo(seq(rango()[1L], rango()[2L], by = "month"), tipo))
-      .historico_matriz(d, campo, periodos, elementos, input$medida)
+      .historico_matriz(d, campo, periodos, elementos, medida)
+    }
+    partes <- function(tipo, campo, elementos) {
+      if (input$medida != "Margen") return(NULL)
+      calculo(lapply(stats::setNames(nm = c("SacosCierre", "MnfccCierre", "Tasa")), matriz, tipo = tipo, campo = campo,
+                     elementos = elementos))
     }
     serie <- reactive({
       req(hay_datos(), input$medida, input$periodo)
@@ -265,16 +279,19 @@ HistoricasServer <- function(id, base, activa) {
     }
     output$tendencia <- plotly::renderPlotly({
       d <- serie()
-      .historico_grafica(d, etiquetas(rownames(d)), .historico_colores, input$medida)
+      .historico_grafica(d, etiquetas(rownames(d)), .historico_colores, input$medida,
+                         partes(input$periodo, "elemento", colnames(d)))
     })
     output$anios <- plotly::renderPlotly({
       req(hay_datos(), input$medida)
       mensual <- matriz("mes", "total", "Total")
       anios <- utils::head(rev(unique(substr(rownames(mensual), 1L, 4L))), length(.historico_colores_anio))
-      d <- vapply(anios, function(anio) {
-        unname(mensual[match(sprintf("%s-%02d", anio, 1:12), rownames(mensual)), 1L])
-      }, numeric(12))
-      .historico_grafica(d, .meses_abreviados_crm, .historico_colores_anio, input$medida)
+      por_anio <- function(m) vapply(anios, function(anio) {
+        unname(m[match(sprintf("%s-%02d", anio, 1:12), rownames(mensual)), 1L])
+      }, m[rep(1L, 12L), 1L])
+      notas <- partes("mes", "total", "Total")
+      .historico_grafica(por_anio(mensual), .meses_abreviados_crm, .historico_colores_anio, input$medida,
+                         if (!is.null(notas)) por_anio(notas))
     })
     tabla_serie <- reactive({
       d <- serie()

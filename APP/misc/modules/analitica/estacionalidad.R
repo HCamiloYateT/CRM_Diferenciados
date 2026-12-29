@@ -2,12 +2,17 @@
 
 .sea_matrices <- c("Sacos, promedio por mes" = "sacos", "Participación del mes en el año" = "parte",
                    "Índice estacional" = "indice")
+.sea_fechas <- c("Fecha de factura" = "factura", "Fecha de creación del pedido" = "creacion",
+                 "Fecha de embarque" = "embarque")
 .sea_filas <- c("Región" = "region", "Cliente" = "Cliente", "Asesor" = "Responsable", "Año" = "anio")
 .sea_cajas <- c(`Sacos del año` = "weight-hanging", `Pronóstico restante` = "chart-line",
                 `Cierre anual esperado` = "flag-checkered", Presupuesto = "bullseye",
                 `Cumplimiento a la fecha` = "percent", `Brecha esperada` = "arrows-left-right",
                 `Fuerza estacional` = "calendar-days", `Error del pronóstico` = "ruler")
 .sea_metodologia <- list(
+  .concepto("Sacos según", "La fecha de factura usa los sacos cerrados del PyG. La de creación y la de embarque usan",
+            "los sacos de los pedidos vigentes: en el día en que se crearon o en su mes de embarque pactado. Los",
+            "embarques posteriores a la fecha de corte no entran en la historia."),
   .concepto("Historia", "Sacos de 70 kg por mes, solo con meses terminados. Un mes sin registros vale cero desde la",
             "primera compra."),
   .concepto("Índice estacional", "12 × sacos del mes ÷ total del año, promediado entre los años completos con total",
@@ -48,28 +53,40 @@ EstacionalidadUI <- function(id) {
       lectura = list(
         .concepto("Participación", "Qué parte de las compras del año cae en ese mes; lo parejo es 8,3 %."),
         .concepto("Índice", "En rojo, meses por encima del promedio; en gris oscuro, por debajo."),
-        .concepto("Cuidado", "Con uno o dos años, o pocas compras, el patrón puede ser casualidad."))),
+        .concepto("Cuidado", "Con uno o dos años, o pocas compras, el patrón puede ser casualidad."),
+        .concepto("Al pasar el cursor", "La fila, el mes y la medida elegida."))),
     .prosp_grafica_ui(ns("mapa"), 460),
     fluidRow(
       .ana_mitad(.titulo_seccion("Año típico", lectura = list(
         .concepto("Línea roja", "Índice promedio de cada mes."),
         .concepto("Líneas grises", "El menor y el mayor índice de los años. Muy separadas: el patrón no es estable."),
-        .concepto("Línea de 1", "Mes promedio."))), .prosp_grafica_ui(ns("perfil"), 340)),
-      .ana_mitad(.titulo_seccion("Detalle del año típico"), .prosp_tabla_ui(ns("tabla_perfil"), searchable = FALSE))))
+        .concepto("Línea de 1", "Mes promedio."),
+        .concepto("Al pasar el cursor", "El mes y sus índices: promedio, menor y mayor."))),
+        .prosp_grafica_ui(ns("perfil"), 340)),
+      .ana_mitad(.titulo_seccion("Detalle del año típico", metodologia = list(
+        .concepto("Para qué sirve", "Muestra cuánto se vende en cada mes de un año normal, con los años completos."),
+        .concepto("Promedio", "Sacos del mes, en promedio entre los años."),
+        .concepto("Mediana", "El valor central entre los años. Si se aleja del promedio, hubo un año atípico."),
+        .concepto("Desviación", "Cuánto cambia ese mes de un año a otro, en sacos. Entre más alta, menos confiable."),
+        .concepto("% del año", "Parte de los sacos del año que cae en ese mes. Un mes parejo tiene 8,3 %."),
+        .concepto("Frente a mes promedio", "Sacos del mes ÷ sacos de un mes promedio (índice estacional). 1,30 es",
+                  "30 % más que un mes promedio; 0,70 es 30 % menos; 1 es igual."),
+        .concepto("Años sobre promedio", "En cuántos años el mes superó al mes promedio. Si son casi todos, el",
+                  "patrón se repite."))), .prosp_tabla_ui(ns("tabla_perfil"), searchable = FALSE))))
   pronostico <- tagList(
     .titulo_seccion("Historia y pronóstico", descripcion = "Últimos 36 meses. La zona sombreada es la banda del 80 %."),
     .prosp_grafica_ui(ns("serie"), 340),
     fluidRow(
       .ana_mitad(.titulo_seccion("Acumulado del año", lectura = list(
         .concepto("Grafito", "Lo ya registrado en meses terminados."), .concepto("Rojo", "Lo que falta, pronosticado."),
-        .concepto("Líneas punteadas", "Año anterior y, si está publicado, el presupuesto del año."))),
+        .concepto("Líneas punteadas", "Año anterior y, si está publicado, el presupuesto del año."),
+        .concepto("Al pasar el cursor", "El mes y los sacos acumulados hasta ese mes."))),
         .prosp_grafica_ui(ns("acumulado"), 320)),
       .ana_mitad(.titulo_seccion("Pronóstico por mes"), .prosp_tabla_ui(ns("tabla_meses"), searchable = FALSE))),
     .titulo_seccion("Comparación de modelos", descripcion = "Error en fechas pasadas. Se usa el primero."),
     .prosp_tabla_ui(ns("modelos"), searchable = FALSE), uiOutput(ns("nota_modelos")))
   div(class = "crm-vista", .ana_encabezado(ns, .vistas[[id]]$titulo),
-      fluidRow(.ana_elegir(ns, "fuente", "Sacos de", c("Facturación (PyG)" = "pyg", "Pedidos vigentes" = "pedidos"),
-                           empty = FALSE),
+      fluidRow(.ana_elegir(ns, "fuente", "Sacos según", .sea_fechas, empty = FALSE),
                .ana_columna(racafeForms::racafeInputDate("corte", "Fecha de corte", value = hoy, max = hoy, ns = ns)),
                .ana_elegir(ns, "historia", "Historia", c("Toda" = "0", "24 meses" = "24", "36 meses" = "36",
                                                          "60 meses" = "60"), empty = FALSE),
@@ -102,14 +119,15 @@ Estacionalidad <- function(id, datos, publicaciones, consultar) {
     })
     observeEvent(input$restablecer, {
       racafeForms::racafeUpdateDate(session, "corte", value = .HoyProductos())
-      iniciales <- c(fuente = "pyg", historia = "0", horizonte = "6")
+      iniciales <- c(fuente = "factura", historia = "0", horizonte = "6")
       for (campo in names(iniciales)) racafeForms::racafeUpdateSelect(session, campo, selected = iniciales[[campo]])
     })
     # Series ----
     sacos <- reactive({
-      x <- if (req(input$fuente) == "pyg") datos$ventas()[c("PerCod", "fecha", "sacos")] else {
+      x <- if (req(input$fuente) == "factura") datos$ventas()[c("PerCod", "fecha", "sacos")] else {
         d <- datos$base()$contratos
-        data.frame(PerCod = d$PerCod, fecha = d$creacion, sacos = d$sacos)
+        fecha <- if (input$fuente == "creacion") d$creacion else .dp_fecha(paste0(d$mes_embarque, "-01"))
+        data.frame(PerCod = d$PerCod, fecha = fecha, sacos = d$sacos)
       }
       x <- x[which(x$PerCod %in% clientes()$PerCod & x$fecha <= corte() & is.finite(x$sacos)), , drop = FALSE]
       validate(need(nrow(x) > 0L, "Sin sacos registrados para los filtros activos."))
@@ -257,8 +275,8 @@ Estacionalidad <- function(id, datos, publicaciones, consultar) {
       x <- perfil()
       x$Estable <- paste(x$Altos, "de", x$Anios)
       x
-    }), c(Mes = "Mes", Promedio = "Promedio", Mediana = "Mediana", Desviacion = "Desviación",
-          Participacion = "% del año", Indice = "Índice", Estable = "Años sobre el promedio"),
+    }), c(Mes = "Mes", Promedio = "Promedio", Participacion = "% del año", Indice = "Frente a mes promedio",
+          Estable = "Años sobre promedio", Mediana = "Mediana", Desviacion = "Desviación"),
       c(Promedio = "entero", Mediana = "entero", Desviacion = "entero", Participacion = "percent", Indice = "unit"),
       id_col = "Mes", searchable = FALSE, nombre_archivo = "estacionalidad_perfil")
     # Pronóstico ----
@@ -280,14 +298,14 @@ Estacionalidad <- function(id, datos, publicaciones, consultar) {
       }
       p <- plotly::add_trace(p, x = pasado, y = as.numeric(y), name = "Real", type = "scatter", mode = "lines+markers",
         line = list(color = .ana_colores[["grafito"]], width = 2), marker = list(color = .ana_colores[["grafito"]],
-        size = 5), text = n(y), hovertemplate = "%{x|%m/%Y}<br><b>Real</b> %{text}<extra></extra>")
+        size = 5), text = n(y), hovertemplate = "%{x|%B %Y}<br><b>Real</b> %{text}<extra></extra>")
       p <- plotly::add_trace(p, x = x, y = valor, name = "Pronóstico", type = "scatter", mode = "lines+markers",
         line = list(color = .ana_colores[["rojo"]], width = 2, dash = "dash"),
         marker = list(color = .ana_colores[["rojo"]], size = c(0, rep(6, length(i)))),
         text = paste0(n(valor), " (", n(pmax(0, valor - banda)), " a ", n(valor + banda), ")"),
-        hovertemplate = "%{x|%m/%Y}<br><b>Pronóstico</b> %{text}<extra></extra>")
+        hovertemplate = "%{x|%B %Y}<br><b>Pronóstico</b> %{text}<extra></extra>")
       .presupuesto_plot(p, list(hovermode = "closest", showlegend = TRUE, margin = list(l = 60, b = 70),
-        legend = list(orientation = "h", y = -0.2), xaxis = list(title = "", tickformat = "%m/%Y"),
+        legend = list(orientation = "h", y = -0.2), xaxis = list(title = "", tickformat = "%b %Y"),
         yaxis = list(title = "Sacos", rangemode = "tozero")))
     })
     output$acumulado <- plotly::renderPlotly({

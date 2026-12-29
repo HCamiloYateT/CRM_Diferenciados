@@ -7,15 +7,15 @@
                                 "El presupuesto mensual provisional usa los embarques efectivos conciliados."),
     "Prospección" = paste("Kanban y una vista por etapa, desde el primer contacto hasta el cliente activo, por",
                           "recuperar o descartado. El primer pedido vigente convierte un lead en cliente."),
+    "Muestras" = "En construcción.",
     "Analítica comercial" = paste("Cohortes, segmentación RFMV, canasta de productos, canales, recompra, valor",
                                   "del cliente y pronóstico. En construcción: concentración y precio."),
-    "Muestras" = "En construcción.",
     "Consultas individuales" = "Consulta por pedido y consulta por cliente, con su historial y su segmentación.",
     "Consultas históricas" = paste("Tendencia y comparación entre años por producto, país de destino, cliente y",
                                    "usuario creador del pedido."),
     "Administración" = "Catálogos, fuentes, auditoría y homologaciones, según el acceso y los datos disponibles."
   )
-  iconos <- c("clipboard-list", "briefcase", "filter", "magnifying-glass-chart", "flask",
+  iconos <- c("clipboard-list", "briefcase", "filter", "flask", "magnifying-glass-chart",
               "magnifying-glass", "clock-rotate-left", "gear")
   alcance <- paste("El CRM analiza la línea original 20000. Actualizar vuelve a leer el corte publicado.",
                    "Los indicadores de mercado se consultan desde su menú en el encabezado.")

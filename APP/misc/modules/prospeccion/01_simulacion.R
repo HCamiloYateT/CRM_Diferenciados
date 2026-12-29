@@ -110,5 +110,6 @@
     sacos = compras$sacos, margen = compras$sacos * sample(seq(-15000, 95000, 5000), nrow(compras), TRUE))
   operacional$ventas$cop <- operacional$ventas$margen
   operacional$ventas$base <- .presupuesto_factor * compras$sacos * 4000
+  operacional$ventas$usados <- compras$sacos
   list(tablas = t, operacional = operacional)
 }, seed = 7L)()

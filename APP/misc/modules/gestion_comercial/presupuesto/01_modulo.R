@@ -1,7 +1,11 @@
 # Tablero de ejecución presupuestal ----
 
-.presupuesto_dimensiones <- c("Cliente", "Asesor", "Segmento", "País", "Marca",
-                              "Nombre comercial", "Preparación", "Sucursal")
+# Las del cliente salen de su perfil y del segmento RFMV vigente; las del producto y la operación, de cada línea.
+.presupuesto_perfil <- c("Región" = "region", "País del cliente" = "pais", "Tipo de comprador" = "comprador",
+                         "Foco" = "foco", "Origen del cliente" = "origen")
+.presupuesto_de_cliente <- c("Cliente", "Asesor", names(.presupuesto_perfil), "Segmento RFMV")
+.presupuesto_dimensiones <- c(stats::setNames(nm = .presupuesto_de_cliente), "País de destino" = "País",
+                              stats::setNames(nm = c("Marca", "Nombre comercial", "Preparación", "Sucursal")))
 .presupuesto_altura_grafica <- 400L
 .presupuesto_medidas <- c(sacos = "Sacos de 70 kg", cop = "$MNFCC ($COP)", unitario = "$MN en US¢/lb")
 .presupuesto_etiquetas <- c("Mes", "Sacos de 70 kg", "Sacos acumulados", "MNFCC cerrado", "MNFCC acumulado",
@@ -13,7 +17,7 @@
 .presupuesto_columnas_dimension <- list(
   sacos = c("Sacos contratados", "Participación", "Presupuesto", "Cumplimiento", "Brecha", "Sacos al mes"),
   cop = c("MNFCC", "Participación", "Presupuesto", "Cumplimiento", "Brecha", "MNFCC al mes"),
-  unitario = c("Sacos cerrados", "Tasa ponderada ($COP/USD)", "Presupuesto (US¢/lb)", "Margen (US¢/lb)"))
+  unitario = c("Sacos cerrados", "MNFCC", "Tasa ponderada ($COP/USD)", "Presupuesto (US¢/lb)", "Margen (US¢/lb)"))
 
 # Fondo de cada grupo de columnas. Los acumulados usan un tono más intenso del mismo color.
 .presupuesto_colores_tabla <- c(anterior = "#F8F9FA", sacos_mes = "#FDF1F0", sacos_acum = "#FAE3E1",
@@ -72,7 +76,9 @@
                       item("Cumplimiento", "Ejecución ÷ presupuesto del mismo período."),
                       tasa, margen,
                       item("Total anual", "La tasa y el margen se recalculan con todo el año, sin promediar meses.")),
-         dimension = list(item("Participación", "Sacos o MNFCC de cada fila ÷ su total.",
+         dimension = list(item("Características del cliente", "Región, país, tipo de comprador, foco, origen y",
+                               "segmento RFMV son los que tiene hoy el cliente, no los de la fecha del pedido."),
+                          item("Participación", "Sacos o MNFCC de cada fila ÷ su total.",
                                "Un MNFCC negativo da participación negativa."),
                           item("Cumplimiento", "Ejecución ÷ presupuesto del período."),
                           item("Brecha", "Ejecución − presupuesto."), requeridos, tasa, margen, provisional),
@@ -245,13 +251,13 @@
   switch(medida,
          sacos = list("Sacos realizados" = 2:3, "Presupuesto y cumplimiento" = 4:6, "Ritmo requerido" = 7L),
          cop = list("MNFCC cerrado" = 2:3, "Presupuesto y cumplimiento" = 4:6, "Ritmo requerido" = 7L),
-         unitario = list("Sacos y tasa" = 2:3, "Presupuesto y margen cerrado" = 4:5))
+         unitario = list("Con qué se calcula" = 2:4, "Presupuesto y margen cerrado" = 5:6))
 }
 
 # Tipo de cifra de una columna de las tablas por dimensión.
 .presupuesto_tipo_columna <- function(campo, medida) {
   if (grepl("^Cumplimiento|^Participación", campo)) return("percent")
-  if (medida == "cop") return("moneda_entera")
+  if (medida == "cop" || campo == "MNFCC") return("moneda_entera")
   if (medida == "unitario" && grepl("US¢|COP/USD", campo)) return("moneda_unitaria")
   "entero"
 }
@@ -274,7 +280,9 @@
 
 # Datos compartidos por tablas, métricas, gráficos y descargas ----
 
-.PresupuestoCeroServer <- function(id, publicaciones, filtros) {
+# `perfiles` es la base completa de clientes y `segmento` da el RFMV de un código; solo se piden al elegir una de sus
+# dimensiones.
+.PresupuestoCeroServer <- function(id, publicaciones, filtros, perfiles, segmento) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     corte <- reactive(.presupuesto_corte(publicaciones()))
@@ -339,20 +347,26 @@
       ids <- .tabla_fuente(publicaciones(), "clientes")$PerCod
       d[d$PerCod %in% ids, , drop = FALSE]
     })
+    # Grupo de cada línea o de cada cliente en una dimensión.
+    clasificar <- function(d, dimension) {
+      x <- if (dimension == "Segmento RFMV") segmento(d$PerCod) else if (dimension %in% names(.presupuesto_perfil)) {
+        perfiles()[[.presupuesto_perfil[[dimension]]]][match(d$PerCod, perfiles()$PerCod)]
+      } else .presupuesto_texto(d, dimension)
+      replace(x, is.na(x) | !nzchar(x), if (dimension == "Sucursal") "SIN ASIGNACIÓN" else "SIN CLASIFICAR")
+    }
     metas <- function(dimension = NULL, grupo = NULL) {
       d <- oficial()
       if (is.null(d)) return(NULL)
       sel <- filtros()
       restringido <- any(lengths(sel[c("estado", "destino", "creador", "marca", "nombre")]))
-      if (restringido || (!is.null(dimension) && !dimension %in% c("Cliente", "Segmento", "Asesor"))) {
+      if (restringido || (!is.null(dimension) && !dimension %in% .presupuesto_de_cliente)) {
         return(d[FALSE, , drop = FALSE])
       }
       clientes <- .filtrar_operacional(publicaciones(), list(percod = sel$percod %||% "",
                                                              cliente = sel$cliente, pais = sel$pais))$clientes
       if (!is.null(dimension)) {
-        clasificacion <- if (dimension == "Cliente") .cliente_etiqueta(clientes$PerCod, clientes$PerRazSoc) else
-          .presupuesto_texto(clientes, dimension)
-        if (!is.null(grupo)) clientes <- clientes[which(clasificacion == grupo), , drop = FALSE]
+        clientes$Cliente <- .cliente_etiqueta(clientes$PerCod, clientes$PerRazSoc)
+        if (!is.null(grupo)) clientes <- clientes[which(clasificar(clientes, dimension) == grupo), , drop = FALSE]
       }
       d[d$PerCod %in% clientes$PerCod, , drop = FALSE]
     }
@@ -366,15 +380,12 @@
       d <- anual()
       campo <- input$dimension %||% "Nombre comercial"
       req(campo %in% .presupuesto_dimensiones)
-      claves <- as.character(d$c[[campo]])
-      claves[is.na(claves) | !nzchar(claves)] <- if (campo == "Sucursal") "SIN ASIGNACIÓN" else "SIN CLASIFICAR"
-      grupos <- split(seq_len(nrow(d$c)), claves)
-      if (campo %in% c("Cliente", "Segmento", "Asesor") && nrow(metas() %||% data.frame())) {
+      grupos <- split(seq_len(nrow(d$c)), clasificar(d$c, campo))
+      if (campo %in% .presupuesto_de_cliente && nrow(metas() %||% data.frame())) {
         clientes <- .filtrar_operacional(publicaciones(), list(percod = ""))$clientes
         clientes <- clientes[clientes$PerCod %in% metas()$PerCod, , drop = FALSE]
-        grupos_meta <- if (campo == "Cliente") .cliente_etiqueta(clientes$PerCod, clientes$PerRazSoc) else
-          .presupuesto_texto(clientes, campo)
-        nuevos <- setdiff(unique(stats::na.omit(grupos_meta)), names(grupos))
+        clientes$Cliente <- .cliente_etiqueta(clientes$PerCod, clientes$PerRazSoc)
+        nuevos <- setdiff(unique(clasificar(clientes, campo)), names(grupos))
         grupos[nuevos] <- rep(list(integer()), length(nuevos))
       }
       grupos <- c(grupos[order(names(grupos))], list("TOTAL" = seq_len(nrow(d$c))))
@@ -398,7 +409,7 @@
       if (clave == "sacos" && por_factura()) nombres[1L] <- "Sacos facturados"
       names(d) <- nombres
       d <- data.frame(Dimensión = names(filas), d, row.names = NULL, check.names = FALSE)
-      valor <- if (clave == "unitario") d[[5L]] else d[[2L]]
+      valor <- if (clave == "unitario") d[[6L]] else d[[2L]]
       filas <- seq_len(nrow(d) - 1L)
       d[c(filas[order(valor[filas], decreasing = TRUE, na.last = TRUE)], nrow(d)), , drop = FALSE]
     }
@@ -436,6 +447,7 @@
     indicadores <- reactive({
       d <- seguimiento()
       a <- tail(d, 1L)
+      unidad <- series()$actual$anual
       cierres <- which(is.finite(head(d$m_real, -1L)))
       ultimo <- if (length(cierres)) meses[tail(cierres, 1L)] else 0L
       ratio <- function(x, y, tipo) paste(.presupuesto_formato(x, tipo), "/", .presupuesto_formato(y, tipo))
@@ -456,7 +468,8 @@
                          if (ultimo) paste("Cierres hasta", .presupuesto_meses[ultimo]) else "Sin meses cerrados",
                          if (ultimo) paste("Actualizado al", sub(" [(].*", "", fecha_financiera()))),
                        pie_ritmo, pie_ritmo,
-                       "Ponderado por sacos y tasa"),
+                       .presupuesto_detalle_unitario(unidad[["convertibles"]], unidad[["cop_valido"]],
+                                                     unidad[["tasa"]])),
            colores = c(.presupuesto_color_cumplimiento(c(a$sa_pct, a$ma_pct)), NA, NA,
                        .presupuesto_color_cifra(a$u_real, "moneda_unitaria")))
     })

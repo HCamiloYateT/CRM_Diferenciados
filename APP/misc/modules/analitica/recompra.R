@@ -164,7 +164,10 @@ RecompraUI <- function(id) {
           .concepto("Vertical", "Cuántos días lleva sin comprar."),
           .concepto("Color", "La alerta: compara al cliente con su propio ritmo."),
           .concepto("Cuadrantes", "Los separan el ciclo y los días sin comprar promedio de los clientes."),
-          .concepto("Tamaño", "Sacos de los últimos 12 meses."))), .prosp_grafica_ui(ns("dispersion"), 420))),
+          .concepto("Tamaño", "Sacos de los últimos 12 meses."),
+          .concepto("Al pasar el cursor", "El cliente y su alerta, cada cuántos días compra, cuántos lleva sin",
+                    "comprar y cuántos ciclos completos representa ese tiempo."))),
+        .prosp_grafica_ui(ns("dispersion"), 420))),
     .titulo_seccion("Próxima compra de referencia",
                     descripcion = "Clientes según la fecha en que se esperaría su compra. Haga clic para verlos."),
     .prosp_grafica_ui(ns("calendario"), 280))
@@ -176,7 +179,9 @@ RecompraUI <- function(id) {
                                 "habitual."),
                       .concepto("Vertical", "Parte de las compras que ya habrían ocurrido."),
                       .concepto("Curva lenta", "Un grupo cuya curva sube más despacio se atrasa más."),
-                      .concepto("Grupos", "Hasta tres, los de más intervalos."))),
+                      .concepto("Grupos", "Hasta tres, los de más intervalos."),
+                      .concepto("Al pasar el cursor", "El grupo, los ciclos transcurridos y la parte de las compras",
+                                "que ya habría ocurrido."))),
     .prosp_grafica_ui(ns("curva"), 340),
     fluidRow(
       .ana_mitad(.titulo_seccion("Validación histórica", descripcion = paste("Doce cortes mensuales pasados: lo que se",
@@ -450,11 +455,11 @@ Recompra <- function(id, datos, operativo, consultar) {
       proxima <- d()$Proxima[d()$PerCod == abierto()]
       p <- plotly::add_bars(plotly::plot_ly(height = 240), x = as.list(as.character(x$fecha)), y = as.list(x$sacos),
         marker = list(color = .ana_colores[["rojo"]]), width = 86400000 * 5,
-        hovertemplate = "%{x|%d/%m/%Y}<br><b>Sacos</b> %{y}<extra></extra>")
+        hovertemplate = "%{x|%-d de %B de %Y}<br><b>Sacos</b> %{y}<extra></extra>")
       .presupuesto_plot(p, list(hovermode = "closest", showlegend = FALSE, margin = list(b = 40),
         shapes = if (!is.na(proxima)) list(list(type = "line", x0 = as.character(proxima), x1 = as.character(proxima),
           y0 = 0, y1 = 1, yref = "paper", line = list(color = .ana_colores[["grafito"]], dash = "dash"))),
-        xaxis = list(title = "", type = "date", tickformat = "%m/%Y",
+        xaxis = list(title = "", type = "date", tickformat = "%b %Y",
                      range = as.character(c(min(x$fecha) - 15, max(corte(), proxima, na.rm = TRUE) + 15))),
         yaxis = c(list(title = "Sacos"), .presupuesto_marcas_eje(x$sacos))))
     })

@@ -2,7 +2,32 @@
 
 .presupuesto_colores_grafica <- c(meta = "#48515A", real = "#DA291C", ritmo = "#97702E")
 
+# En un eje de meses la categoría es el mes completo, que es lo que se lee al pasar el cursor, y la marca es su
+# abreviatura. Si son muchos, se marca uno de cada dos o más.
+.presupuesto_eje_meses <- function(p, ejes) {
+  for (eje in c("x", "y")) {
+    nombre <- paste0(eje, "axis")
+    cortas <- ejes[[nombre]]$categoryarray
+    largas <- .mes_completo_crm(cortas)
+    if (!length(cortas) || identical(largas, as.character(cortas))) next
+    p$x$attrs <- lapply(p$x$attrs, function(traza) {
+      if (is.character(traza[[eje]])) traza[[eje]][] <- .mes_completo_crm(traza[[eje]])
+      traza
+    })
+    visibles <- seq(1L, length(cortas), if (eje == "x") ceiling(length(cortas) / 13) else 1L)
+    # plotly muestra al pasar el cursor el texto de la marca si coincide con el punto: se corre una centésima.
+    ejes[[nombre]] <- utils::modifyList(ejes[[nombre]], list(type = "category", categoryarray = largas,
+      tickmode = "array", tickvals = visibles - 1 + 0.01,
+      ticktext = if (eje == "x") sub(" ", "<br>", cortas[visibles]) else cortas[visibles]))
+  }
+  list(p = p, ejes = ejes)
+}
+
+# Tema, ejes y recuadro que comparten todas las gráficas.
 .presupuesto_plot <- function(p, ejes) {
+  meses <- .presupuesto_eje_meses(p, ejes)
+  p <- meses$p
+  ejes <- meses$ejes
   tema <- if (.disponible_api("racafeGraph", "tema_racafe_plotly")) racafeGraph::tema_racafe_plotly()
   hover <- list(align = "left", bgcolor = "#FFFFFF", bordercolor = "#CBD2D9", namelength = 0L,
                 font = list(color = "#212529", size = 12L))
@@ -14,7 +39,8 @@
                                          list(showgrid = FALSE, zeroline = FALSE, showline = FALSE))
   }
   p <- do.call(plotly::layout, c(list(p = p), opciones))
-  plotly::config(p, displayModeBar = FALSE)
+  # Los meses de los ejes de fecha van en español; los separadores siguen siendo los de la app.
+  plotly::config(plotly::layout(p, separators = ".,"), displayModeBar = FALSE, locale = "es")
 }
 
 .presupuesto_hover <- function(campos) {
@@ -63,7 +89,7 @@
     if (is.finite(ritmo[i])) {
       campos <- c(campos, `Ritmo requerido acumulado` = .presupuesto_formato(ritmo[i], tipo))
     }
-    paste0("<b>", htmltools::htmlEscape(d$Mes[i]), "</b><br>",
+    paste0("<b>", .mes_completo_crm(d$Mes[i]), "</b><br>",
            convencion(simbolo_meta, color_meta), presupuesto, "<br>",
            convencion(simbolo_real, color_real), observado, "<br>", .presupuesto_hover(campos))
   }, character(1))
@@ -106,6 +132,11 @@
                  range = c(0.5, length(meses) + 0.5)), yaxis = eje))
 }
 
+# Con el margen, el detalle al pasar el cursor dice con qué sacos, MNFCC y tasa se calculó.
+.presupuesto_calculo <- function(fila, medida) {
+  if (medida == "margen") c(`Calculado con` = do.call(.presupuesto_detalle_unitario, as.list(fila$unitario[1:3])))
+}
+
 # Compara el cumplimiento acumulado y el anual de cada valor de la dimensión.
 .presupuesto_cuadrantes <- function(filas, medida) {
   filas <- head(filas, -1L)
@@ -126,7 +157,8 @@
                          `Ejecución del período` = .presupuesto_formato(ejecucion[i], tipo),
                          `Brecha del período` = .presupuesto_formato(brecha[i], tipo),
                          `Cumplimiento acumulado` = .presupuesto_formato(x[i] / 100, "percent"),
-                         `Cumplimiento del período` = .presupuesto_formato(y[i] / 100, "percent")))
+                         `Cumplimiento del período` = .presupuesto_formato(y[i] / 100, "percent"),
+                         .presupuesto_calculo(filas[[i]], medida)))
   }, character(1))
   p <- plotly::plot_ly(x = x[indices], y = y[indices], hovertext = texto, type = "scatter", mode = "markers",
                        hovertemplate = "%{hovertext}<extra></extra>",
@@ -183,7 +215,7 @@
   detalle <- vapply(seq_along(etiqueta), function(i) {
     campos <- stats::setNames(c(.presupuesto_formato(actual[i], tipo), .presupuesto_formato(requerido[i], tipo)),
                               c(etiqueta_real, etiqueta_meta))
-    .presupuesto_hover(c(Dimensión = etiqueta[i], campos))
+    .presupuesto_hover(c(Dimensión = etiqueta[i], campos, .presupuesto_calculo(filas[[incluir[i]]], medida)))
   }, character(1))
   etiqueta <- htmltools::htmlEscape(etiqueta)
   medido <- which(is.finite(actual))
@@ -202,7 +234,9 @@
   ancla <- ifelse(is.finite(actual), actual, requerido)
   p <- plotly::add_markers(p, x = ancla, y = etiqueta, marker = list(color = "rgba(0,0,0,0)"),
                            showlegend = FALSE, hovertext = detalle, hovertemplate = "%{hovertext}<extra></extra>")
-  .presupuesto_plot(p, list(barmode = "overlay", hovermode = "y unified", legend = list(orientation = "h", y = -0.2),
+  # Los estilos pasan los nombres a mayúsculas y plotly mide el texto original: se reserva más espacio.
+  .presupuesto_plot(p, list(barmode = "overlay", hovermode = "y unified",
+    margin = list(l = min(260, 20 + 7.5 * max(nchar(etiqueta)))), legend = list(orientation = "h", y = -0.2),
     yaxis = list(title = "", automargin = TRUE, categoryorder = "array", categoryarray = rev(etiqueta)),
     xaxis = c(list(title = switch(medida, cop = "$COP/mes", margen = "US¢/lb", "Sacos/mes")),
               .presupuesto_marcas_eje(c(actual, requerido, 1.25 * referencia), medida == "cop"))))

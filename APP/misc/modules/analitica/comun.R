@@ -10,24 +10,35 @@
 # Datos ----
 
 # Compras del PyG por cliente y día. Las operaciones sin cierre no suman. Margen en US¢/lb = `cop` ÷ `base`, sumados
-# por separado y solo con los cierres que tienen peso y tasa, como en Presupuesto.
+# por separado y solo con los cierres que tienen peso y tasa, como en Presupuesto; `usados` son los sacos de esos
+# cierres.
 .ana_ventas <- function(margenes) {
   if (!all(c("PerCod", "fecha", "sacos_cierre_70", "MNFCC") %in% names(margenes))) return(NULL)
   d <- margenes[which(!is.na(margenes$PerCod) & !is.na(margenes$fecha)), , drop = FALSE]
-  d[c("cop", "base")] <- .ana_centavos(d)
+  d[.ana_partes] <- .ana_centavos(d)
   as.data.frame(dplyr::summarise(dplyr::group_by(d, PerCod, fecha), sacos = .presupuesto_suma(sacos_cierre_70),
                                  margen = .presupuesto_suma(MNFCC), cop = sum(cop), base = sum(base),
-                                 .groups = "drop"))
+                                 usados = sum(usados), .groups = "drop"))
 }
 
 # Partes del margen en US¢/lb de cada cierre; cero si le falta el peso o la tasa.
+.ana_partes <- c("cop", "base", "usados")
 .ana_centavos <- function(d) {
   d <- data.frame(MNFCC = .presupuesto_numero(d, "MNFCC"), sacos_cierre = .presupuesto_numero(d, "kilos_pyg") / 70,
                   tasa_factura = .presupuesto_numero(d, "tasa_factura"))
   valido <- .presupuesto_convertible(d)
   data.frame(cop = ifelse(valido, d$MNFCC, 0),
-             base = ifelse(valido, .presupuesto_factor * d$sacos_cierre * d$tasa_factura, 0))
+             base = ifelse(valido, .presupuesto_factor * d$sacos_cierre * d$tasa_factura, 0),
+             usados = ifelse(valido, d$sacos_cierre, 0))
 }
+
+# Margen en US¢/lb con los sacos, el MNFCC y la tasa promedio que lo explican, a partir de las partes ya sumadas.
+.ana_libra <- function(cop, base, usados) {
+  data.frame(MargenLibra = .presupuesto_razon(cop, base), SacosLibra = usados, MnfccLibra = cop,
+             Tasa = .presupuesto_razon(base, .presupuesto_factor * usados))
+}
+.ana_total_libra <- function(d) .ana_libra(sum(d$cop), sum(d$base), sum(d$usados))
+.ana_calculo <- function(d) .presupuesto_detalle_unitario(d$SacosLibra, d$MnfccLibra, d$Tasa)
 
 # Suma por cliente sin contar lo que falta; cero si el cliente no tiene registros.
 .ana_sumar <- function(codigos, valores, universo) {
@@ -182,12 +193,11 @@
 .ana_texto <- function(valor, tipo) {
   if (tipo == "fecha") return(if (is.na(valor)) "—" else .formato_fecha_crm(valor))
   if (tipo == "decimal") return(.prosp_decimal(valor))
-  if (tipo == "texto") return(div(style = "width:420px;white-space:normal;text-transform:none;", valor))
   if (tipo == "millones") return(.presupuesto_formato(valor / 1e6, "unit"))
   .presupuesto_formato(valor, tipo)
 }
 
-# Tabla completa con el formato de cada columna; el TOTAL va resaltado y los textos largos ocupan varios renglones.
+# Tabla completa con el formato de cada columna; el TOTAL va resaltado.
 .ana_tabla <- function(id, datos, etiquetas, formatos = character(), ..., id_col = "Grupo") {
   especificar <- reactive({
     d <- datos()
@@ -221,13 +231,14 @@
 
 # Títulos de los ejes de un mapa de cambios, con el mes de cada fecha comparada.
 .ana_ejes_cambio <- function(actual, anterior) {
-  mes <- function(fecha) paste0(" (", .meses_abreviados_crm[as.integer(format(fecha, "%m"))], format(fecha, " %Y)"))
+  mes <- function(fecha) paste0(" (", tolower(.meses_crm[as.integer(format(fecha, "%m"))]), format(fecha, " %Y)"))
   c(x = paste0("Actual", mes(actual)), y = paste0("Anterior", mes(anterior)))
 }
 
 # Mapa de calor con el valor escrito en cada celda; las filas se leen de arriba hacia abajo. Con `centro`, los tonos se
-# separan a cada lado de ese valor. Un cero se muestra solo si `ceros` lo pide.
-.ana_mapa <- function(matriz, titulos, formato, medida, alto = 320, centro = NULL, ceros = FALSE, textos = NULL) {
+# separan a cada lado de ese valor. Un cero se muestra solo si `ceros` lo pide. `notas` es el detalle de cada celda.
+.ana_mapa <- function(matriz, titulos, formato, medida, alto = 320, centro = NULL, ceros = FALSE, textos = NULL,
+                      notas = NULL) {
   validate(need(any(is.finite(matriz)), "Sin registros para graficar."))
   if (is.null(textos)) {
     textos <- matrix(vapply(matriz, .ana_texto, character(1), formato), nrow(matriz))
@@ -242,11 +253,11 @@
   amplitud <- max(1e-9, abs(valores - (centro %||% 0)))
   limites <- if (is.null(centro)) c(0, max(1e-9, valores)) else centro + c(-1, 1) * amplitud
   p <- plotly::plot_ly(x = columnas, y = rownames(matriz), z = unname(matriz), type = "heatmap", height = alto,
-    text = textos, texttemplate = "%{text}", textfont = list(color = "#212529"),
-    showscale = FALSE, xgap = 2, ygap = 2, zmin = limites[1L],
-    zmax = limites[2L], colorscale = escala, hoverongaps = FALSE,
+    text = textos, hovertext = if (is.null(notas)) textos else matrix(paste0(textos, "<br>", notas), nrow(matriz)),
+    texttemplate = "%{text}", textfont = list(color = "#212529"), showscale = FALSE, xgap = 2, ygap = 2,
+    zmin = limites[1L], zmax = limites[2L], colorscale = escala, hoverongaps = FALSE,
     hovertemplate = .plotly_hover_crm(paste0(titulos[["y"]], ": %{y}<br>", titulos[["x"]], ": %{x}"), medida,
-                                      "%{text}"))
+                                      "%{hovertext}"))
   eje <- function(titulo, valores, separacion = 12) {
     list(title = list(text = titulo, standoff = separacion), type = "category", categoryorder = "array",
          categoryarray = valores, automargin = TRUE, tickangle = 0, tickfont = list(size = 11))
@@ -258,9 +269,10 @@
                             yaxis = eje(titulos[["y"]], rev(rownames(matriz)), 35)))
 }
 
-# Barras horizontales; las negativas van en grafito.
-.ana_barras <- function(valores, etiqueta, formato = "entero", alto = NULL) {
+# Barras horizontales; las negativas van en grafito. `notas` es el detalle de cada una al pasar el cursor.
+.ana_barras <- function(valores, etiqueta, formato = "entero", alto = NULL, notas = NULL) {
   validate(need(any(is.finite(valores)), "Sin registros para graficar."))
+  notas <- if (!is.null(notas)) paste0("<br>", notas[is.finite(valores)])
   valores <- valores[is.finite(valores)]
   alto <- alto %||% max(180, 60 + 26 * length(valores))
   textos <- vapply(valores, .ana_texto, character(1), formato)
@@ -268,8 +280,9 @@
   aire <- max(0.1 * diff(extremos), 1e-9)
   nombres <- htmltools::htmlEscape(names(valores))
   p <- plotly::plot_ly(x = as.numeric(valores), y = nombres, type = "bar", orientation = "h", height = alto,
-    marker = list(color = unname(ifelse(valores < 0, .ana_colores["grafito"], .ana_colores["rojo"]))), text = textos,
-    textposition = "outside", cliponaxis = FALSE, hovertemplate = .plotly_hover_crm("%{y}", etiqueta, "%{text}"))
+    marker = list(color = unname(ifelse(valores < 0, .ana_colores["grafito"], .ana_colores["rojo"]))),
+    text = textos, textposition = "outside", cliponaxis = FALSE, customdata = as.list(paste0(textos, notas)),
+    hovertemplate = .plotly_hover_crm("%{y}", etiqueta, "%{customdata}"))
   .presupuesto_plot(p, list(hovermode = "closest", bargap = 0.35,
     margin = list(l = 24 + 8 * max(nchar(strtrim(nombres, 28L))), r = 76),
     xaxis = list(title = "", showticklabels = FALSE, range = extremos + c(-aire * (extremos[1L] < 0), aire)),

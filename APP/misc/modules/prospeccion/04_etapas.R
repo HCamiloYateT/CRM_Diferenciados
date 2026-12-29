@@ -207,7 +207,8 @@ AnalisisConversionUI <- function(id, desde, hacia) {
           .concepto("Mediana", "La mitad avanzó en ese tiempo o menos. Si el promedio es mucho mayor, unos pocos casos",
                     "muy lentos lo están subiendo."),
           .concepto("IC 95%", "Entre esos dos valores está, muy probablemente, el promedio real. Una franja ancha",
-                    "indica que hay pocos datos para confiar en él."))),
+                    "indica que hay pocos datos para confiar en él."),
+          .concepto("Al pasar el cursor", "El valor del promedio, de la mediana y del rango sombreado."))),
         .prosp_grafica_ui(ns("tiempos")))),
     .titulo_seccion(paste("Conversión", .prosp_paso_texto(desde, hacia)), metodologia = list(
       .concepto("Conversión acumulada", "Cada día se calcula qué parte de los que seguían pendientes avanzó, y esos",
@@ -218,7 +219,8 @@ AnalisisConversionUI <- function(id, desde, hacia) {
         .concepto("Pendiente", "Una curva que sube antes avanza más rápido."),
         .concepto("Altura", "40 % a los 30 días es el avance estimado del grupo, no el de cada empresa."),
         .concepto("Final de la curva", "Queda por encima de la tasa simple. Con pocos registros, un solo avance puede",
-                  "llevarla a 100 %. Sirve para comparar, no para prometer fechas."))),
+                  "llevarla a 100 %. Sirve para comparar, no para prometer fechas."),
+        .concepto("Al pasar el cursor", "El grupo, el tiempo transcurrido y la parte que ya habría avanzado."))),
     fluidRow(
       column(4, .prosp_selector(ns, "desglose", "Desglosar por",
                                 c("Solo total" = "total", .prosp_dimensiones, "Mes de entrada" = "cohorte"),

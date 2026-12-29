@@ -112,7 +112,9 @@
       marker = linea, color_key = linea %||% as.character(i),
       metrics = list("Ingresos · $COP MM" = .cierre_formato(m[["ingresos"]] / 1e6),
         "Margen bruto · $COP MM" = .cierre_formato(m[["bruto"]] / 1e6),
-        "MNFCC · $COP MM" = .cierre_formato(m[["reportado"]] / 1e6), "MCFF · US¢/lb" = .cierre_formato(mcff)))
+        "MNFCC · $COP MM" = .cierre_formato(m[["reportado"]] / 1e6),
+        "Sacos de 70 kg" = .cierre_formato(.cierre_suma(.dp_col(x, "kilos_pyg")) / 70),
+        "Tasa · $COP/USD" = .cierre_formato(.cierre_tasa(x)), "MCFF · US¢/lb" = .cierre_formato(mcff)))
   })
   racafeShiny::racafeItemList(id, items, "Rentabilidad por lote", subtitle = paste(length(items), "lotes en PyG"),
                               download = descarga)

@@ -20,7 +20,8 @@
   margen <- sumar(f$MNFCC)
   data.frame(clave = d$pedido_id, PerCod = d$PerCod, fecha = d$creacion, producto = d[[nivel]], sacos = d$sacos,
              margen = margen, cerrados = ifelse(is.na(margen), NA, d$sacos),
-             if (is.null(f)) data.frame(cop = NA_real_, base = NA_real_) else lapply(.ana_centavos(f), sumar))
+             if (is.null(f)) data.frame(cop = NA_real_, base = NA_real_, usados = NA_real_) else
+               lapply(.ana_centavos(f), sumar))
 }
 
 # Un renglón por canasta y producto con sacos positivos, dentro del período.
@@ -33,7 +34,7 @@
   d <- dplyr::summarise(dplyr::group_by(x, canasta, PerCod, producto), fecha = max(fecha),
                         sacos = sum(sacos, na.rm = TRUE), margen = sum(margen, na.rm = TRUE),
                         cerrados = sum(cerrados, na.rm = TRUE), cop = sum(cop, na.rm = TRUE),
-                        base = sum(base, na.rm = TRUE), .groups = "drop")
+                        base = sum(base, na.rm = TRUE), usados = sum(usados, na.rm = TRUE), .groups = "drop")
   as.data.frame(d[d$sacos > 0, , drop = FALSE])
 }
 
@@ -75,7 +76,7 @@
                                                         r$CestasAmbos[i]), ValorQ = r$Qvalor[i],
       SacosA = sum(xa$sacos), SacosB = sum(xb$sacos), Sacos = sum(xa$sacos) + sum(xb$sacos), MargenA = sum(xa$margen),
       MargenB = sum(xb$margen), Margen = sum(xa$margen) + sum(xb$margen),
-      MargenLibra = .presupuesto_razon(sum(xa$cop) + sum(xb$cop), sum(xa$base) + sum(xb$base)),
+      .ana_total_libra(rbind(xa, xb)),
       Relacion = .presupuesto_razon(sum(xb$sacos), sum(xa$sacos)),
       Potenciales = length(setdiff(compran_a, d$PerCod[d$producto == b])), LiftPrevio = previo$Lift,
                Productos = I(list(a)))
@@ -114,7 +115,7 @@
   clientes <- length(unique(d$PerCod))
   x <- dplyr::summarise(dplyr::group_by(d, Producto = producto), Clientes = dplyr::n_distinct(PerCod),
                         Canastas = dplyr::n(), Sacos = sum(sacos), Margen = sum(margen), cerrados = sum(cerrados),
-                        MargenLibra = .presupuesto_razon(sum(cop), sum(base)), .groups = "drop")
+                        .ana_libra(sum(cop), sum(base), sum(usados)), .groups = "drop")
   x$Parte <- .presupuesto_razon(x$Clientes, clientes)
   as.data.frame(x)
 }
@@ -124,8 +125,8 @@
   x <- dplyr::summarise(dplyr::group_by(d, PerCod), Productos = dplyr::n_distinct(producto),
                         Portafolio = paste(sort(unique(producto)), collapse = ", "),
                         Canastas = dplyr::n_distinct(canasta), Ultima = max(fecha), Sacos = sum(sacos),
-                        Margen = sum(margen), cop = sum(cop), base = sum(base), .groups = "drop")
-  x$MargenLibra <- .presupuesto_razon(x$cop, x$base)
+                        Margen = sum(margen), .ana_libra(sum(cop), sum(base), sum(usados)),
+                        dplyr::across(dplyr::all_of(.ana_partes), sum), .groups = "drop")
   x$Diversidad <- .can_diversidad[findInterval(x$Productos, c(1, 2, 3, 5))]
   as.data.frame(x)
 }
@@ -134,7 +135,7 @@
 .can_diversificacion <- function(clientes) {
   x <- .prosp_agrupar(clientes, clientes$Diversidad, function(d) {
     data.frame(Clientes = nrow(d), Parte = nrow(d) / nrow(clientes), Sacos = sum(d$Sacos), Margen = sum(d$Margen),
-               MargenLibra = .presupuesto_razon(sum(d$cop), sum(d$base)), Canastas = mean(d$Canastas))
+               .ana_total_libra(d), Canastas = mean(d$Canastas))
   })
   x[order(match(x$Grupo, c(.can_diversidad, "TOTAL"))), , drop = FALSE]
 }
