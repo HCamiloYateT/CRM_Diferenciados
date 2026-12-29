@@ -3,8 +3,6 @@
 # Cohorte de cada cliente en el período; «Reactivado» ya había sido cliente, pero estaba descartado al inicio.
 .coh_colores <- c(Inicial = "#48515A", Nuevo = "#D8A145", Reactivado = "#97702E")
 .coh_nombres <- c(Inicial = "Población inicial", Nuevo = "Clientes nuevos", Reactivado = "Reactivados")
-.coh_dimensiones <- c("Responsable" = "Responsable", "Región" = "region", "Tipo de comprador" = "comprador",
-                      "Foco" = "foco")
 .coh_medidas <- c("Activos" = "activos", "Permanencia como cliente" = "permanencia", "Compra en el período" = "compra",
                   "Sacos" = "sacos", "Margen (COP millones)" = "margen",
                   "Pedidos por cliente con compra" = "frecuencia")
@@ -323,10 +321,10 @@ CohortesUI <- function(id) {
   ns <- NS(id)
   hoy <- .HoyProductos()
   inicio <- seq(as.Date(format(hoy, "%Y-%m-01")), by = "-11 months", length.out = 2L)[2L]
-  elegir <- function(...) column(12, class = "col-md-3", .prosp_selector(ns, ...))
   mitad <- function(...) column(12, class = "col-lg-6", ...)
   movimiento <- tagList(
-    .titulo_seccion("Indicadores", metodologia = .coh_metodologia, glosario = .coh_glosario),
+    .titulo_seccion("Indicadores", .boton(ns("ver_todos"), "Ver clientes", "table-list"),
+                    metodologia = .coh_metodologia, glosario = .coh_glosario),
     uiOutput(ns("kpis")),
     fluidRow(
       mitad(.titulo_seccion("Evolución de la población", descripcion = "Clientes sin descartar al cierre de cada mes.",
@@ -348,15 +346,13 @@ CohortesUI <- function(id) {
                     "así que esta línea no se compara de igual a igual con la otra."),
           .concepto("Para comparar", "Use la pestaña Retención por antigüedad."))),
             .prosp_grafica_ui(ns("retencion"), 320)),
-      mitad(.titulo_seccion("Cambio de estado", descripcion = "Filas: estado al inicio. Columnas: estado al cierre."),
+      mitad(.titulo_seccion("Cambio de estado", descripcion = paste("Filas: estado al inicio.",
+        "Columnas: estado al cierre. Haga clic en una fila para ver sus clientes.")),
             .prosp_tabla_ui(ns("cambios"), searchable = FALSE))),
-    .titulo_seccion("Movimiento por mes"), .prosp_tabla_ui(ns("conciliacion"), searchable = FALSE),
-    .titulo_seccion("Detalle de clientes"),
-    fluidRow(elegir("cohorte", "Cohorte", stats::setNames(names(.coh_nombres), .coh_nombres), empty_label = "Todas"),
-             elegir("estado", "Estado al cierre", c("Activo", "Descartado", "Por recuperar"), empty_label = "Todos")),
-    .prosp_tabla_ui(ns("detalle"), texto = "Haga clic en el cliente para abrir su ficha."))
+    .titulo_seccion("Movimiento por mes"), .prosp_tabla_ui(ns("conciliacion"), searchable = FALSE))
   antiguedad <- tagList(
-    .titulo_seccion("Retención por antigüedad", descripcion = paste("Clientes que hicieron su primer pedido dentro del",
+    .titulo_seccion("Retención por antigüedad", .ana_control(ns, "medida", NULL, .coh_medidas, empty = FALSE),
+                    descripcion = paste("Clientes que hicieron su primer pedido dentro del",
       "período, agrupados por esa fecha."), metodologia = list(
         .concepto("Activos", "Dentro de su ventana de compra al cerrar cada período ÷ clientes de la cohorte."),
         .concepto("Permanencia como cliente", "Sin descartar al cerrar cada período ÷ clientes de la cohorte."),
@@ -373,13 +369,10 @@ CohortesUI <- function(id) {
                   "vez."),
         .concepto("Cómo comparar", "Lea una columna de arriba hacia abajo: compara grupos con la misma antigüedad."),
         .concepto("Celdas sin número", "Gris: el valor es cero. Blanco: ese tiempo aún no pasa."))),
-    fluidRow(elegir("medida", "Medida", .coh_medidas, empty = FALSE)), uiOutput(ns("mapa_marco")))
+    uiOutput(ns("mapa_marco")))
   div(class = "crm-vista", .prosp_encabezado(ns, .vistas[[id]]$titulo),
       fluidRow(column(12, class = "col-md-6", racafeForms::racafeInputDateRange("periodo", "Período de observación",
                  start = inicio, end = hoy, max = hoy, ns = ns))),
-      fluidRow(lapply(names(.coh_dimensiones), function(nombre) {
-        elegir(paste0("filtro_", .coh_dimensiones[[nombre]]), nombre, NULL, multiple = TRUE, empty_label = "Todos")
-      })),
       uiOutput(ns("estado_datos")),
       racafeForms::racafeTabs(id = ns("seccion"), engine = "bs4dash",
                               tabPanel("Activos e inactivos", .CohortesEstadosUI(ns("estados"))),
@@ -392,24 +385,8 @@ Cohortes <- function(id, prosp, acciones, publicaciones) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     .prosp_fuente_server(input, output, session, prosp)
-    base <- reactive(prosp$base()[!is.na(prosp$base()$primer), , drop = FALSE])
-    # Las opciones de cada filtro salen de los clientes; lo elegido se conserva si sigue existiendo.
-    observe({
-      for (campo in .coh_dimensiones) {
-        opciones <- sort(unique(stats::na.omit(base()[[campo]])))
-        entrada <- paste0("filtro_", campo)
-        racafeForms::racafeUpdateSelect(session, entrada, choices = opciones,
-                                        selected = intersect(isolate(input[[entrada]]), opciones))
-      }
-    })
-    elegidos <- reactive({
-      d <- base()
-      for (campo in .coh_dimensiones) {
-        valores <- input[[paste0("filtro_", campo)]]
-        if (length(valores)) d <- d[d[[campo]] %in% valores, , drop = FALSE]
-      }
-      d
-    })
+    elegidos <- reactive(prosp$base()[!is.na(prosp$base()$primer), , drop = FALSE])
+    elegido <- .ana_modal(session, "Haga clic en el cliente para abrir su ficha.")
     # La historia depende de los datos; los filtros y las fechas solo la recortan.
     cambios_etapa <- reactive({
       fuente <- prosp$fuente()
@@ -464,44 +441,49 @@ Cohortes <- function(id, prosp, acciones, publicaciones) {
               if (!is.null(m)) data.frame(PerCod = m$PerCod, fecha = m$fecha, sacos = NA_real_, margen = m$MNFCC))
       }), elegidos, function(codigo) acciones$abrir("ver", codigo))
     # Indicadores ----
-    indicadores <- reactive(.coh_indicadores(evolucion()))
-    output$kpis <- renderUI({
-      d <- indicadores()
-      div(class = "crm-pedido-kpis mb-2", lapply(seq_along(.coh_cajas), function(i) {
-        .traza_caja(paste0("caja_", i), ns, names(.coh_cajas)[i], .coh_cajas[[i]], d[[1L]][i], d[[2L]][i])
-      }))
-    })
-    for (i in seq_along(.coh_cajas)) local({
-      posicion <- i
-      racafeModulos::cajaValor_server(paste0("caja_", posicion), reactive(indicadores()[[1L]][posicion]),
-                                      formato = NULL, formatear = function(valor) tags$span(valor))
-    })
+    .ana_cajas(output, ns, "kpis", .coh_cajas, reactive(.coh_indicadores(evolucion())), names(.coh_cajas)[1:5],
+               function(caja) {
+                 d <- periodo()$clientes
+                 h <- periodo()$movimientos
+                 elegido$fijar(caja, switch(caja, `Población inicial` = d$PerCod[d$Cohorte == "Inicial"],
+                   `Captación acumulada` = h$PerCod[h$tipo == "Alta"],
+                   Reactivaciones = h$PerCod[h$tipo == "Reactivación"],
+                   `Descartes acumulados` = h$PerCod[h$tipo == "Baja"], d$PerCod[d$Estado != "Descartado"]))
+               })
+    observeEvent(input$ver_todos, elegido$fijar("Clientes", periodo()$clientes$PerCod))
     # Gráficas y tablas ----
     output$areas <- plotly::renderPlotly(.coh_grafica_areas(evolucion()))
     output$cascada <- plotly::renderPlotly(.coh_grafica_cascada(evolucion()))
     output$retencion <- plotly::renderPlotly(.coh_grafica_retencion(evolucion()))
     cambios <- reactive(.coh_cambios(periodo()$clientes))
-    .prosp_tabla("cambios", cambios, reactive(stats::setNames(c("Estado al inicio", names(cambios())[-1L]),
-                                                              names(cambios()))), searchable = FALSE)
+    por_estado <- .prosp_tabla("cambios", cambios, reactive(stats::setNames(c("Estado al inicio",
+      names(cambios())[-1L]), names(cambios()))), modo_seleccion = "fila", searchable = FALSE)
+    observeEvent(por_estado$seleccion(), {
+      estado <- por_estado$seleccion()$fila$Grupo
+      por_estado$limpiar()
+      d <- periodo()$clientes
+      inicio <- replace(d$EstadoInicial, is.na(d$EstadoInicial), "Aún no era cliente")
+      elegido$fijar(if (estado == "TOTAL") "Clientes" else paste("Al inicio:", estado),
+                    d$PerCod[estado == "TOTAL" | inicio == estado])
+    })
     movimiento <- reactive(.coh_conciliacion(evolucion()))
     ultima <- function(d, columna) function(valor, fila) if (fila == nrow(d)) list(fontWeight = "bold")
     .prosp_tabla("conciliacion", movimiento, reactive(stats::setNames(c("Indicador", names(movimiento())[-1L]),
                                                                       names(movimiento()))),
                  searchable = FALSE, estilo = ultima)
     detalle <- reactive({
-      d <- periodo()$clientes
-      if (nzchar(input$cohorte %||% "")) d <- d[d$Cohorte == input$cohorte, , drop = FALSE]
-      if (nzchar(input$estado %||% "")) d <- d[d$Estado == input$estado, , drop = FALSE]
+      d <- elegido$aplicar(periodo()$clientes)
       ficha <- elegidos()[match(d$PerCod, elegidos()$PerCod), , drop = FALSE]
       d$Cohorte <- unname(.coh_nombres[d$Cohorte])
-      cbind(ficha[c("empresa_id", "empresa", "Responsable", "comprador", "foco")], d)
+      cbind(ficha[c("empresa_id", "empresa", "Responsable", "region", "comprador", "foco")], d)
     })
     fecha <- list(cell = function(valor) if (is.na(valor)) "—" else .formato_fecha_crm(valor))
     tabla <- .tabla_completa("detalle", detalle, id_col = "empresa_id", modo_seleccion = "fila", searchable = TRUE,
       nombre_archivo = "cohortes_clientes",
-      columnas = c("empresa", "PerCod", "Responsable", "comprador", "foco", "Cohorte", "Incorporacion", "Baja",
-                   "Reactivacion", "Estado"),
-      col_labels = c(empresa = "Cliente", PerCod = "Código", comprador = "Tipo de comprador", foco = "Foco",
+      columnas = c("empresa", "PerCod", "Responsable", "region", "comprador", "foco", "Cohorte", "Incorporacion",
+                   "Baja", "Reactivacion", "Estado"),
+      col_labels = c(empresa = "Cliente", PerCod = "Código", Responsable = "Asesor", region = "Región",
+                     comprador = "Tipo de comprador", foco = "Foco",
                      Incorporacion = "Incorporación", Baja = "Descarte", Reactivacion = "Reactivación",
                      Estado = "Estado al cierre"),
       col_specs = list(Incorporacion = fecha, Baja = fecha, Reactivacion = fecha))

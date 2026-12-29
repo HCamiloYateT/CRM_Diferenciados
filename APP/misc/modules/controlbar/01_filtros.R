@@ -22,7 +22,15 @@ FiltrosUI <- function(id) {
         responsive = "fixed"
       ),
       racafeForms::racafeFormRow(
-        racafeForms::racafeInputSelect(ns("filtro_segmento"), "Segmento", c("Pendiente" = ""), disabled = TRUE),
+        racafeForms::racafeInputSelect(ns("filtro_region"), "Región", names(.prosp_regiones), multiple = TRUE,
+                                       empty_label = "Todas", uppercase = FALSE),
+        racafeForms::racafeInputSelect(ns("filtro_comprador"), "Tipo de comprador", .prosp_compradores,
+                                       multiple = TRUE, empty_label = "Todos", uppercase = FALSE),
+        responsive = "fixed"
+      ),
+      racafeForms::racafeFormRow(
+        racafeForms::racafeInputSelect(ns("filtro_foco"), "Foco", .prosp_focos, multiple = TRUE, empty_label = "Todos",
+                                       uppercase = FALSE),
         racafeForms::racafeInputSelect(ns("filtro_producto"), "Marca o nombre", c("Pendiente" = ""), disabled = TRUE),
         responsive = "fixed"
       )
@@ -34,8 +42,9 @@ FiltrosUI <- function(id) {
   )
 }
 
-# Servidor de los filtros globales: opciones disponibles y aplicación.
-Filtros <- function(id, publicaciones) {
+# Servidor de los filtros globales: opciones disponibles y aplicación. `perfiles` es la base completa de clientes, de
+# la que salen su asesor, región, tipo de comprador y foco.
+Filtros <- function(id, publicaciones, perfiles) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     filtros <- reactiveVal(list(percod = ""))
@@ -56,7 +65,8 @@ Filtros <- function(id, publicaciones) {
         embarque <- format(seq(limites[1L], limites[2L], by = "month"), "%Y-%m")
       }
       filtros(list(periodo = if (limitar_creacion) periodo, embarque = embarque,
-                   creador = input$filtro_creador, asesor = input$filtro_asesor, percod = ""))
+                   creador = input$filtro_creador, asesor = input$filtro_asesor, region = input$filtro_region,
+                   comprador = input$filtro_comprador, foco = input$filtro_foco, percod = ""))
     })
 
     output$rango_embarque <- renderUI({
@@ -92,7 +102,7 @@ Filtros <- function(id, publicaciones) {
     })
     asesores <- reactive({
       activos <- .asesores_catalogo(publicaciones()$crm$tablas, solo_activos = TRUE)$usuario
-      intersect(.asesor_provisional, activos)
+      intersect(c(.asesor_provisional, perfiles()$responsable), activos)
     })
     output$asesor_cliente <- renderUI({
       catalogo <- .asesores_catalogo(publicaciones()$crm$tablas)
@@ -107,6 +117,8 @@ Filtros <- function(id, publicaciones) {
       actual <- filtros()
       actual$creador <- intersect(actual$creador, creadores())
       actual$asesor <- intersect(actual$asesor, asesores())
+      # El texto vacío no es un código: si nadie cumple, el filtro deja la lista en cero y no a todos.
+      if (any(lengths(actual[.prosp_filtros]))) actual$cliente <- c("", .prosp_filtrar(perfiles(), actual)$PerCod)
       actual
     })
   })

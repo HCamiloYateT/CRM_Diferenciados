@@ -1,5 +1,6 @@
 # Valor histórico y esperado del cliente (CLV) ----
 
+# Grupos de la pestaña Comparación.
 .val_dimensiones <- c(.ana_dimensiones, "Origen" = "origen", "Estado" = "Estado", "Segmento RFMV" = "Segmento")
 .val_medidas <- c("CLV total" = "CLV", "CLV promedio" = "Promedio", "CLV mediano" = "Mediana", "Clientes" = "Clientes",
                   "Margen histórico" = "Margen")
@@ -123,6 +124,7 @@ ValorUI <- function(id) {
       lectura = list(
         .concepto("Abajo a la derecha", "Dejó mucho margen y se espera poco: conviene averiguar por qué."),
         .concepto("Arriba a la izquierda", "Ha dejado poco y se espera más."),
+        .concepto("Cuadrantes", "Los separan el margen histórico y el CLV promedio de los clientes."),
         .concepto("Tamaño", "Sacos de la ventana histórica."))),
     .prosp_grafica_ui(ns("dispersion"), 780),
     .titulo_seccion("Clientes con CLV negativo", descripcion = "Los 10 de mayor pérdida esperada."),
@@ -161,25 +163,23 @@ ValorUI <- function(id) {
                                                                   "36 meses" = "36"), empty = FALSE),
                .ana_columna(racafeForms::racafeInputNumeric("tasa", "Tasa de descuento anual", 12, min = 0, max = 100,
                                                             suffix = "%", ns = ns))),
-      .ana_filtros_ui(ns, .val_dimensiones), uiOutput(ns("estado")),
-      .titulo_seccion("Indicadores", metodologia = .val_metodologia, glosario = .val_glosario), uiOutput(ns("kpis")),
+      uiOutput(ns("estado")),
+      .titulo_seccion("Indicadores", .boton(ns("ver_todos"), "Ver clientes", "table-list"),
+                      metodologia = .val_metodologia, glosario = .val_glosario), uiOutput(ns("kpis")),
       racafeForms::racafeTabs(id = ns("seccion"), engine = "bs4dash", tabPanel("Valor", general),
-                              tabPanel("Comparación", comparar), tabPanel("Inversión y validación", inversion)),
-      .titulo_seccion("Detalle de clientes"), uiOutput(ns("seleccion")),
-      .prosp_tabla_ui(ns("detalle"), texto = "Haga clic en el código para abrir la ficha del cliente."))
+                              tabPanel("Comparación", comparar), tabPanel("Inversión y validación", inversion)))
 }
 
 # Servidor: el modelo se ajusta con todas las compras y los filtros solo limitan lo que se muestra.
 Valor <- function(id, datos, publicaciones, consultar) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
-    elegido <- .ana_seleccion(input, output, session)
-    base <- reactive({
+    elegido <- .ana_modal(session)
+    clientes <- reactive({
       d <- datos$clientes()
       d$Segmento <- datos$segmento(d$PerCod)
       d
     })
-    clientes <- .ana_filtros(input, session, base, .val_dimensiones)
     porcentaje <- function(campo, maximo = Inf) {
       x <- suppressWarnings(as.numeric(input[[campo]]))
       validate(need(length(x) == 1L && is.finite(x) && x >= 0 && x <= maximo, "Revise los porcentajes elegidos."))
@@ -196,7 +196,6 @@ Valor <- function(id, datos, publicaciones, consultar) {
       racafeForms::racafeUpdateSelect(session, "ventana", selected = "12")
       racafeForms::racafeUpdateSelect(session, "horizonte", selected = "12")
       racafeForms::racafeUpdateNumeric(session, "tasa", value = 12)
-      elegido$limpiar()
     })
     margenes <- reactive({
       m <- .tabla_fuente(publicaciones(), "margenes")
@@ -247,6 +246,7 @@ Valor <- function(id, datos, publicaciones, consultar) {
              "Los 10 clientes de mayor valor", paste("Suman", .ana_millones(sum(negativos))),
              "Falta registrar el costo por canal"))
     }), "CLV negativo", function(caja) elegido$fijar(caja, d()$PerCod[d()$CLV < 0]))
+    observeEvent(input$ver_todos, elegido$fijar("Clientes", d()$PerCod))
     # Valor ----
     output$distribucion <- plotly::renderPlotly({
       x <- d()$CLV / 1e6
@@ -294,9 +294,14 @@ Valor <- function(id, datos, publicaciones, consultar) {
         vapply(x$Bajo, .ana_millones, character(1)), " a ", vapply(x$Alto, .ana_millones, character(1)), ")<br>Sacos: ",
         vapply(x$Sacos, .ana_texto, character(1), "entero"))
       .ana_clicable(.ana_dispersion(x, "x", "y", "Sacos", "Familia", .rfmv_familias,
-        c("Margen histórico (COP millones)", "CLV futuro (COP millones)"), texto, alto = 780), ns("dispersion"))
+        c("Margen histórico (COP millones)", "CLV futuro (COP millones)"), texto, alto = 780,
+        cuadrantes = .ana_cuadrantes(x$x, x$y, c("Ha dejado poco, se espera más", "Ha dejado mucho y seguirá",
+          "Ha dejado poco y se espera poco", "Dejó mucho, se espera poco"), c("unit", "unit"))), ns("dispersion"))
     })
-    .ana_clic(session, "dispersion", function(punto) ficha(unlist(punto$customdata)[1L]))
+    .ana_clic(session, "dispersion", function(punto) {
+      elegido$limpiar()
+      ficha(unlist(punto$customdata)[1L])
+    })
     output$negativos <- plotly::renderPlotly({
       x <- d()[d()$CLV < 0, , drop = FALSE]
       validate(need(nrow(x) > 0L, "Ningún cliente tiene CLV negativo."))
@@ -328,7 +333,7 @@ Valor <- function(id, datos, publicaciones, consultar) {
       grupos$limpiar()
       x <- d()[[input$dimension]]
       x[is.na(x)] <- "Sin registrar"
-      if (grupo != "TOTAL") elegido$fijar(grupo, d()$PerCod[x == grupo])
+      elegido$fijar(if (grupo == "TOTAL") "Clientes" else grupo, d()$PerCod[grupo == "TOTAL" | x == grupo])
     })
     output$evolucion <- plotly::renderPlotly({
       primero <- lubridate::floor_date(corte(), "quarter")
@@ -381,8 +386,9 @@ Valor <- function(id, datos, publicaciones, consultar) {
       x$Modelo <- paste("BG/NBD, racafeForecast", utils::packageVersion("racafeForecast"))
       x[order(-x$CLV), , drop = FALSE]
     })
-    tabla <- .ana_tabla("detalle", detalle, c(PerCod = "Código", Cliente = "Cliente", Responsable = "Responsable",
-      pais = "País", origen = "Origen", Estado = "Estado", Segmento = "Segmento RFMV", Antiguedad = "Antigüedad (años)",
+    tabla <- .ana_tabla("detalle", detalle, c(PerCod = "Código", Cliente = "Cliente", Responsable = "Asesor",
+      region = "Región", origen = "Origen", Estado = "Estado", Segmento = "Segmento RFMV",
+      Antiguedad = "Antigüedad (años)",
       RecenciaDias = "Días sin compra", Compras = "Días con compra", ProbActivo = "Prob. de seguir activo",
       Sacos = "Sacos históricos", Margen = "Margen histórico", ComprasFuturas = "Compras esperadas",
       SacosFuturos = "Sacos futuros", CLV = "CLV futuro", Bajo = "Escenario bajo", Alto = "Escenario alto",
@@ -415,7 +421,8 @@ Valor <- function(id, datos, publicaciones, consultar) {
                                                                            "millones de pesos.")),
         .prosp_grafica_ui(ns("ficha_flujos"), 260), .prosp_tabla_ui(ns("ficha_tabla"), searchable = FALSE),
         if (x$Compras < 3L) .nota("Baja evidencia: tiene una o dos compras.", "warning"),
-        .boton(ns("consultar"), "Consulta por cliente", "user")))
+        div(class = "d-flex flex-wrap", style = "gap:8px;", elegido$boton(),
+            .boton(ns("consultar"), "Consulta por cliente", "user"))))
     }
     flujos <- reactive({
       m <- modelo()

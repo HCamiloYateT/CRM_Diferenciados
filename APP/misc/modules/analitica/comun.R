@@ -3,17 +3,30 @@
 # Tonos corporativos: los mismos de Presupuesto. El rojo intenso marca lo principal o lo que pide atención.
 .ana_colores <- c(rojo = "#DA291C", grafito = "#48515A", dorado = "#D8A145", bronce = "#97702E", gris = "#8A949E",
                   claro = "#C3C9CF")
-.ana_dimensiones <- c("Responsable" = "Responsable", "País" = "pais", "Tipo de comprador" = "comprador",
+# Características para agrupar a los clientes. Para filtrarlos están los filtros globales.
+.ana_dimensiones <- c("Asesor" = "Responsable", "Región" = "region", "Tipo de comprador" = "comprador",
                       "Foco" = "foco")
 
 # Datos ----
 
-# Compras del PyG por cliente y día. Las operaciones sin cierre no suman.
+# Compras del PyG por cliente y día. Las operaciones sin cierre no suman. Margen en US¢/lb = `cop` ÷ `base`, sumados
+# por separado y solo con los cierres que tienen peso y tasa, como en Presupuesto.
 .ana_ventas <- function(margenes) {
   if (!all(c("PerCod", "fecha", "sacos_cierre_70", "MNFCC") %in% names(margenes))) return(NULL)
   d <- margenes[which(!is.na(margenes$PerCod) & !is.na(margenes$fecha)), , drop = FALSE]
+  d[c("cop", "base")] <- .ana_centavos(d)
   as.data.frame(dplyr::summarise(dplyr::group_by(d, PerCod, fecha), sacos = .presupuesto_suma(sacos_cierre_70),
-                                 margen = .presupuesto_suma(MNFCC), .groups = "drop"))
+                                 margen = .presupuesto_suma(MNFCC), cop = sum(cop), base = sum(base),
+                                 .groups = "drop"))
+}
+
+# Partes del margen en US¢/lb de cada cierre; cero si le falta el peso o la tasa.
+.ana_centavos <- function(d) {
+  d <- data.frame(MNFCC = .presupuesto_numero(d, "MNFCC"), sacos_cierre = .presupuesto_numero(d, "kilos_pyg") / 70,
+                  tasa_factura = .presupuesto_numero(d, "tasa_factura"))
+  valido <- .presupuesto_convertible(d)
+  data.frame(cop = ifelse(valido, d$MNFCC, 0),
+             base = ifelse(valido, .presupuesto_factor * d$sacos_cierre * d$tasa_factura, 0))
 }
 
 # Suma por cliente sin contar lo que falta; cero si el cliente no tiene registros.
@@ -50,7 +63,8 @@
   ventas <- reactive({
     d <- .ana_ventas(.tabla_fuente(publicaciones(), "margenes"))
     validate(need(!is.null(d), "Pendiente de compras y margen conciliados en el PyG."))
-    d[d$PerCod %in% clientes()$PerCod, , drop = FALSE]
+    # Con todos los clientes: los puntajes y el segmento de cada uno no pueden depender de los filtros.
+    d[d$PerCod %in% .tabla_fuente(publicaciones(), "clientes")$PerCod, , drop = FALSE]
   })
   # Segmento vigente con la configuración inicial; las demás vistas lo usan para describir a sus clientes.
   rfmv <- reactive(.rfmv_base(ventas(), corte(), .ana_ventana(12L), .ana_ventana(6L)))
@@ -76,40 +90,28 @@
       shiny::tagAppendAttributes(.prosp_selector(ns, ...), class = "mb-0"))
 }
 
-.ana_filtros_ui <- function(ns, dimensiones = .ana_dimensiones, ...) {
-  fluidRow(lapply(names(dimensiones), function(nombre) {
-    .ana_elegir(ns, paste0("filtro_", dimensiones[[nombre]]), nombre, NULL, multiple = TRUE, empty_label = "Todos")
-  }), ...)
+# Filtro propio de una vista. Las opciones salen de los datos y lo elegido se conserva si existe.
+.ana_filtro_ui <- function(ns, campo, etiqueta) {
+  .ana_elegir(ns, paste0("filtro_", campo), etiqueta, NULL, multiple = TRUE, empty_label = "Todos")
 }
-
-# Clientes que dejan los filtros de la vista. Las opciones salen de los datos y lo elegido se conserva si existe.
-.ana_filtros <- function(input, session, base, dimensiones = .ana_dimensiones) {
+.ana_filtro <- function(input, session, base, campo) {
+  entrada <- paste0("filtro_", campo)
   observe({
     req(.visible_crm("kpis"))
-    for (campo in dimensiones) {
-      opciones <- sort(unique(stats::na.omit(base()[[campo]])))
-      entrada <- paste0("filtro_", campo)
-      racafeForms::racafeUpdateSelect(session, entrada, choices = opciones,
-                                      selected = intersect(isolate(input[[entrada]]), opciones))
-    }
+    opciones <- sort(unique(stats::na.omit(base()[[campo]])))
+    racafeForms::racafeUpdateSelect(session, entrada, choices = opciones,
+                                    selected = intersect(isolate(input[[entrada]]), opciones))
   })
-  observeEvent(input$restablecer, {
-    for (campo in dimensiones) {
-      racafeForms::racafeUpdateSelect(session, paste0("filtro_", campo), selected = character())
-    }
-  })
+  observeEvent(input$restablecer, racafeForms::racafeUpdateSelect(session, entrada, selected = character()))
   reactive({
     d <- base()
-    for (campo in dimensiones) {
-      valores <- input[[paste0("filtro_", campo)]]
-      if (length(valores)) d <- d[d[[campo]] %in% valores, , drop = FALSE]
-    }
-    d
+    if (length(input[[entrada]])) d[d[[campo]] %in% input[[entrada]], , drop = FALSE] else d
   })
 }
 
-.ana_encabezado <- function(ns, titulo) {
-  div(class = "d-flex flex-wrap align-items-center justify-content-between", h1(class = "mb-0", titulo),
+.ana_encabezado <- function(ns, titulo, ...) {
+  div(class = "d-flex flex-wrap align-items-center justify-content-between",
+      div(class = "d-flex flex-wrap align-items-center", h1(class = "mb-0", titulo), .ayudas_crm(...)),
       .boton(ns("restablecer"), "Restablecer filtros", "rotate-left"))
 }
 
@@ -126,7 +128,7 @@
       div(class = "crm-pedido-caja",
           racafeModulos::cajaValor_ui(ns(codigo(i)), texto = names(cajas)[i], icono = cajas[[i]], detalle = notas[i],
                                       compact = TRUE, mostrar_boton = names(cajas)[i] %in% clic, label_boton = NULL,
-                                      tooltip = "Ver en el detalle", button_size = "icon"))
+                                      tooltip = "Ver los clientes", button_size = "icon"))
     }))
   })
   for (i in seq_along(cajas)) local({
@@ -141,28 +143,10 @@
 
 # Selección ----
 
-# Lo elegido en una caja, gráfica o tabla limita el detalle hasta que se quite. `clave` es la columna del detalle.
-.ana_seleccion <- function(input, output, session, clave = "PerCod") {
-  actual <- reactiveVal(NULL)
-  output$seleccion <- renderUI({
-    if (is.null(actual())) return(tags$small(class = "text-muted", "Sin selección: se muestran todos."))
-    div(class = "d-flex flex-wrap align-items-center", style = "gap:8px;",
-        racafeForms::racafeStatusBadge(actual()$texto, "info", "xs"),
-        .boton(session$ns("quitar_seleccion"), "Quitar", "xmark"))
-  })
-  observeEvent(input$quitar_seleccion, actual(NULL))
-  list(fijar = function(texto, codigos) {
-         actual(list(texto = texto, codigos = codigos))
-         racafeForms::racafeNotify(session, paste0("Detalle: ", texto, " (", length(codigos), ")"), type = "info")
-       },
-       limpiar = function() actual(NULL),
-       aplicar = function(d) {
-         if (is.null(actual())) d else d[d[[clave]] %in% actual()$codigos, , drop = FALSE]
-       })
-}
-
-# Lo mismo en un modal: abre la tabla `detalle` del módulo con los clientes elegidos. `volver` la abre de nuevo.
-.ana_modal <- function(session, texto = "Haga clic en el código para abrir la ficha del cliente.") {
+# Lo elegido en una caja, gráfica o tabla abre un modal con la tabla `detalle` del módulo; `clave` es la columna que
+# identifica cada fila. `volver` lo abre de nuevo desde la ficha de un cliente.
+.ana_modal <- function(session, texto = "Haga clic en el código para abrir la ficha del cliente.",
+                       clave = "PerCod") {
   actual <- reactiveVal(NULL)
   volver <- function() {
     showModal(racafeForms::racafeModalDetail(
@@ -178,7 +162,7 @@
        boton = function() {
          if (!is.null(isolate(actual()))) .boton(session$ns("volver"), "Volver al listado", "arrow-left")
        },
-       aplicar = function(d) d[d$PerCod %in% req(actual())$codigos, , drop = FALSE])
+       aplicar = function(d) d[d[[clave]] %in% req(actual())$codigos, , drop = FALSE])
 }
 
 # Tablas ----
@@ -189,11 +173,12 @@
 .ana_texto <- function(valor, tipo) {
   if (tipo == "fecha") return(if (is.na(valor)) "—" else .formato_fecha_crm(valor))
   if (tipo == "decimal") return(.prosp_decimal(valor))
+  if (tipo == "texto") return(div(style = "width:420px;white-space:normal;text-transform:none;", valor))
   if (tipo == "millones") return(.presupuesto_formato(valor / 1e6, "unit"))
   .presupuesto_formato(valor, tipo)
 }
 
-# Tabla completa con el formato de cada columna; la fila TOTAL va resaltada.
+# Tabla completa con el formato de cada columna; el TOTAL va resaltado y los textos largos ocupan varios renglones.
 .ana_tabla <- function(id, datos, etiquetas, formatos = character(), ..., id_col = "Grupo") {
   especificar <- reactive({
     d <- datos()
@@ -223,6 +208,12 @@
   observeEvent(session$rootScope()$input[[paste0("plotly_click-", session$ns(fuente))]], {
     accion(plotly::event_data("plotly_click", source = session$ns(fuente), priority = "event"))
   })
+}
+
+# Títulos de los ejes de un mapa de cambios, con el mes de cada fecha comparada.
+.ana_ejes_cambio <- function(actual, anterior) {
+  mes <- function(fecha) paste0(" (", .meses_abreviados_crm[as.integer(format(fecha, "%m"))], format(fecha, " %Y)"))
+  c(x = paste0("Actual", mes(actual)), y = paste0("Anterior", mes(anterior)))
 }
 
 # Mapa de calor con el valor escrito en cada celda; las filas se leen de arriba hacia abajo. Con `centro`, los tonos se
@@ -302,8 +293,34 @@
     xaxis = list(title = "", categoryorder = "array", categoryarray = etiquetas, tickangle = 0)))
 }
 
-# Dispersión de clientes o grupos, con el tamaño según una medida y un color por grupo.
-.ana_dispersion <- function(d, x, y, tamano, grupo, colores, titulos, texto, formas = NULL, alto = 340, ejes = list()) {
+# Cuatro cuadrantes con el promedio de cada eje. `nombres` los describe en este orden: arriba a la izquierda, arriba a
+# la derecha, abajo a la izquierda y abajo a la derecha. `formatos` es el de los promedios de x y de y. `limites` deja
+# espacio arriba y abajo para que los nombres no tapen los círculos.
+.ana_cuadrantes <- function(x, y, nombres, formatos, limites = range(y[is.finite(y)])) {
+  medio <- c(mean(x[is.finite(x)]), mean(y[is.finite(y)]))
+  linea <- list(color = "#8A949E", width = 1, dash = "dash")
+  nota <- function(texto, ...) {
+    list(text = texto, showarrow = FALSE, bgcolor = "rgba(255,255,255,0.75)", font = list(size = 11, color = "#6B7280"),
+         ...)
+  }
+  esquina <- function(i) {
+    derecha <- i %in% c(2L, 4L)
+    arriba <- i < 3L
+    nota(paste0("<b>", nombres[i], "</b>"), xref = "paper", yref = "paper", x = as.numeric(derecha),
+         y = as.numeric(arriba), xanchor = if (derecha) "right" else "left", yanchor = if (arriba) "top" else "bottom")
+  }
+  promedio <- function(i) paste("Promedio:", .ana_texto(medio[i], formatos[i]))
+  list(shapes = list(list(type = "line", x0 = medio[1L], x1 = medio[1L], yref = "paper", y0 = 0, y1 = 1, line = linea),
+                     list(type = "line", y0 = medio[2L], y1 = medio[2L], xref = "paper", x0 = 0, x1 = 1, line = linea)),
+       annotations = c(lapply(1:4, esquina), list(
+         nota(promedio(1L), x = medio[1L], yref = "paper", y = 1, xanchor = "center", yanchor = "bottom"),
+         nota(promedio(2L), xref = "paper", x = 1, y = medio[2L], xanchor = "right", yanchor = "bottom"))),
+       rango = limites + c(-0.18, 0.18) * max(diff(limites), abs(medio[2L]) / 10, 1e-6))
+}
+
+# Dispersión de clientes o grupos, con el tamaño según una medida, un color por grupo y sus `cuadrantes`.
+.ana_dispersion <- function(d, x, y, tamano, grupo, colores, titulos, texto, cuadrantes, formas = NULL, notas = NULL,
+                            alto = 340, ejes = list()) {
   validate(need(any(is.finite(d[[x]]) & is.finite(d[[y]])), "Sin registros para graficar."))
   tope <- max(1e-9, abs(d[[tamano]]), na.rm = TRUE)
   p <- plotly::plot_ly(height = alto)
@@ -316,10 +333,11 @@
                     size = as.list(8 + 26 * sqrt(replace(abs(d[[tamano]][f]), is.na(d[[tamano]][f]), 0) / tope))))
   }
   eje <- function(titulo) list(title = list(text = titulo, standoff = 14L), automargin = TRUE)
-  .presupuesto_plot(p, utils::modifyList(list(hovermode = "closest", showlegend = length(colores) > 1L, shapes = formas,
-    margin = list(l = 70, r = 20, t = 10, b = 90),
+  .presupuesto_plot(p, utils::modifyList(list(hovermode = "closest", showlegend = length(colores) > 1L,
+    shapes = c(formas, cuadrantes$shapes), annotations = c(notas, cuadrantes$annotations),
+    margin = list(l = 70, r = 20, t = 30, b = 90),
     legend = list(orientation = "h", y = -95 / alto, traceorder = "normal", itemsizing = "constant"),
-    xaxis = eje(titulos[[1L]]), yaxis = eje(titulos[[2L]])), ejes))
+    xaxis = eje(titulos[[1L]]), yaxis = c(eje(titulos[[2L]]), list(range = cuadrantes$rango))), ejes))
 }
 
 # Líneas de una matriz de períodos por serie.

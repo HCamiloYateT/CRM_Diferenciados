@@ -1,6 +1,5 @@
 # Eficiencia por canal de adquisición ----
 
-.cnl_dimensiones <- c("Canal" = "origen", .ana_dimensiones, "Segmento RFMV" = "Segmento")
 .cnl_horizontes <- c("Hasta la fecha de corte" = "0", "30 días" = "30", "60 días" = "60", "90 días" = "90",
                      "180 días" = "180", "365 días" = "365")
 .cnl_hitos <- c("Hasta el primer pedido" = "CLIENTE", "Hasta la primera compra" = "Compra1",
@@ -14,11 +13,11 @@
   Descarte = "Descarte", Dias = "Días al primer pedido, mediana", DiasCompra = "Días a la primera compra, mediana",
   Recurrencia = "Recurrencia", Sacos = "Sacos", Margen = "Margen", MargenContacto = "Margen por contacto",
   MargenCliente = "Margen por cliente", SacosContacto = "Sacos por contacto", SacosCliente = "Sacos por cliente",
-  MargenSaco = "Margen por saco")
+  MargenLibra = "Margen US¢/lb")
 .cnl_formatos <- c(Contactos = "entero", Clientes = "entero", Conversion = "percent", Activacion = "percent",
   Economica = "percent", Descarte = "percent", Dias = "entero", DiasCompra = "entero", Recurrencia = "percent",
   Sacos = "entero", Margen = "moneda_entera", MargenContacto = "moneda_entera", MargenCliente = "moneda_entera",
-  SacosContacto = "decimal", SacosCliente = "decimal", MargenSaco = "moneda_entera")
+  SacosContacto = "decimal", SacosCliente = "decimal", MargenLibra = "unit")
 .cnl_cajas <- c(Contactos = "address-card", `Clientes adquiridos` = "handshake", Conversión = "filter",
                 Descarte = "user-xmark", `Días al primer pedido` = "stopwatch", Sacos = "weight-hanging",
                 Margen = "coins", `Costo por cliente (CAC)` = "scale-balanced")
@@ -34,6 +33,8 @@
   .concepto("Recurrencia", "Compradores con dos o más días de compra ÷ compradores."),
   .concepto("Sacos y margen", "Cierres del PyG desde el registro del contacto. El margen por contacto reparte entre",
             "todos, incluso los que no compraron."),
+  .concepto("Margen US¢/lb", "MNFCC ÷ (sacos × tasa de la factura × 1,54322), en centavos de dólar por libra, como en",
+            "Presupuesto."),
   .concepto("Incidencia acumulada", "Parte de los contactos que ya compró, o se descartó, tantos días después del",
             "registro (Aalen-Johansen). Los contactos abiertos cuentan hasta el corte y un descarte cierra la",
             "posibilidad de comprar."),
@@ -79,8 +80,8 @@
   i <- match(ventas$PerCod, d$PerCod)
   hasta <- if (horizonte > 0) d$ingreso_registro[i] + horizonte else rep(corte, length(i))
   dentro <- which(!is.na(i) & ventas$fecha >= d$ingreso_registro[i] & ventas$fecha <= hasta)
-  d$SacosPyG <- .ana_sumar(ventas$PerCod[dentro], ventas$sacos[dentro], d$PerCod)
-  d$MargenPyG <- .ana_sumar(ventas$PerCod[dentro], ventas$margen[dentro], d$PerCod)
+  d[c("SacosPyG", "MargenPyG", "cop", "base")] <- lapply(ventas[dentro, c("sacos", "margen", "cop", "base")],
+                                                         function(x) .ana_sumar(ventas$PerCod[dentro], x, d$PerCod))
   d
 }
 
@@ -100,7 +101,8 @@
     DiasCompra = mediana("Compra1"), Recurrencia = .presupuesto_razon(sum(!is.na(d$Compra2)), compradores),
     Sacos = sacos, Margen = margen, MargenContacto = .presupuesto_razon(margen, n),
     MargenCliente = .presupuesto_razon(margen, clientes), SacosContacto = .presupuesto_razon(sacos, n),
-    SacosCliente = .presupuesto_razon(sacos, clientes), MargenSaco = .presupuesto_razon(margen, sacos))
+    SacosCliente = .presupuesto_razon(sacos, clientes),
+    MargenLibra = .presupuesto_razon(sum(d$cop), sum(d$base)))
 }
 
 # Incidencia acumulada de un hito cuando el otro resultado impide que ocurra (Aalen-Johansen).
@@ -159,6 +161,7 @@ CanalesUI <- function(id) {
       .ana_mitad(.titulo_seccion("Contactos y conversión", lectura = list(
         .concepto("Derecha", "El canal trae más contactos."), .concepto("Arriba", "Convierte una parte mayor."),
         .concepto("Tamaño", "Clientes adquiridos."),
+        .concepto("Cuadrantes", "Los separa el promedio de los canales en cada eje."),
         .concepto("Cuidado", "Con pocos contactos la conversión cambia mucho; mire su rango en la tabla."))),
         .prosp_grafica_ui(ns("dispersion"), 320))),
     .titulo_seccion("Indicadores por canal", descripcion = "Haga clic en un canal para ver sus empresas."),
@@ -185,34 +188,33 @@ CanalesUI <- function(id) {
         .prosp_grafica_ui(ns("incidencia"), 360))))
   valor <- tagList(
     fluidRow(
-      .ana_mitad(.titulo_seccion("Volumen y margen por cliente", lectura = list(
+      .ana_mitad(.titulo_seccion("Volumen por cliente y margen", lectura = list(
         .concepto("Derecha", "Cada cliente del canal compra más sacos."),
-        .concepto("Arriba", "Cada cliente deja más margen."), .concepto("Tamaño", "Clientes adquiridos."),
-        .concepto("Margen por saco", "Está en el recuadro y en la tabla."))), .prosp_grafica_ui(ns("valor"), 380)),
+        .concepto("Arriba", "Cada libra deja más centavos de dólar."), .concepto("Tamaño", "Clientes adquiridos."),
+        .concepto("Cuadrantes", "Los separa el promedio de los canales en cada eje."))),
+        .prosp_grafica_ui(ns("valor"), 380)),
       .ana_mitad(.titulo_seccion("Segmentos RFMV por canal", descripcion = paste("Clientes con compras. Un canal",
         "reciente tiene menos historia; compare la antigüedad en la tabla.")), .prosp_grafica_ui(ns("rfmv"), 380))),
     .titulo_seccion("Concentración"), .prosp_tabla_ui(ns("concentracion"), searchable = FALSE))
   cohortes <- tagList(
-    fluidRow(.ana_elegir(ns, "canal", "Canal", NULL, empty_label = "Todos"),
-             .ana_elegir(ns, "medida_cohorte", "Medida", .cnl_medidas_cohorte, empty = FALSE)),
-    .titulo_seccion("Cohortes por mes de registro", descripcion = paste("Resultado a los mismos días de cada contacto.",
-      "Una celda vacía es N/D: el mes aún no cumple ese tiempo.")),
+    .titulo_seccion("Cohortes por mes de registro",
+                    .ana_control(ns, "medida_cohorte", NULL, .cnl_medidas_cohorte, empty = FALSE),
+                    paste("Resultado a los mismos días de cada contacto. Una celda vacía es N/D: el mes aún no cumple",
+                          "ese tiempo.")),
     .prosp_grafica_ui(ns("cohortes"), 420),
     fluidRow(.ana_mitad(.titulo_seccion("Por mes de registro"), .prosp_grafica_ui(ns("registro"), 300)),
              .ana_mitad(.titulo_seccion("Sacos por mes de compra"), .prosp_grafica_ui(ns("compra"), 300))))
   div(class = "crm-vista", .ana_encabezado(ns, .vistas[[id]]$titulo), .prosp_fuente_ui(ns),
       fluidRow(column(12, class = "col-lg-6", racafeForms::racafeInputDateRange("adquisicion", "Fechas de adquisición",
                  start = .ana_ventana(24L)(hoy) + 1, end = hoy, max = hoy, ns = ns)),
-               .ana_columna(racafeForms::racafeInputDate("corte", "Corte de seguimiento", value = hoy, max = hoy,
-                                                         ns = ns)),
-               .ana_elegir(ns, "horizonte", "Horizonte", .cnl_horizontes, empty = FALSE)),
-      .ana_filtros_ui(ns, .cnl_dimensiones), uiOutput(ns("estado")),
-      .titulo_seccion("Indicadores", metodologia = .cnl_metodologia, glosario = .cnl_glosario), uiOutput(ns("kpis")),
+               .ana_elegir(ns, "horizonte", "Horizonte", .cnl_horizontes, empty = FALSE),
+               .ana_filtro_ui(ns, "origen", "Canal")),
+      uiOutput(ns("estado")),
+      .titulo_seccion("Indicadores", .boton(ns("ver_todos"), "Ver empresas", "table-list"),
+                      metodologia = .cnl_metodologia, glosario = .cnl_glosario), uiOutput(ns("kpis")),
       racafeForms::racafeTabs(id = ns("seccion"), engine = "bs4dash", tabPanel("Canales", comparacion),
                               tabPanel("Embudo y tiempos", tiempos), tabPanel("Valor", valor),
                               tabPanel("Cohortes", cohortes)),
-      .titulo_seccion("Detalle de empresas"), uiOutput(ns("seleccion")),
-      .prosp_tabla_ui(ns("detalle"), texto = "Haga clic en una empresa para abrir su ficha."),
       .plegable_crm(ns("calidad"), "Calidad de la información", .prosp_tabla_ui(ns("tabla_calidad"),
                                                                               searchable = FALSE)))
 }
@@ -222,19 +224,13 @@ Canales <- function(id, datos, prosp, acciones) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     .prosp_fuente_server(input, output, session, prosp)
-    elegido <- .ana_seleccion(input, output, session, "empresa_id")
-    corte <- reactive({
-      fecha <- .dp_fecha(as.character(input$corte))
-      validate(need(length(fecha) == 1L && !is.na(fecha), "Elija el corte de seguimiento."))
-      min(fecha, prosp$fuente()$corte)
-    })
+    elegido <- .ana_modal(session, "Haga clic en una empresa para abrir su ficha.", "empresa_id")
+    corte <- reactive(prosp$fuente()$corte)
     horizonte <- reactive(as.numeric(req(input$horizonte)))
     observeEvent(input$restablecer, {
       hoy <- .HoyProductos()
       racafeForms::racafeUpdateDateRange(session, "adquisicion", start = .ana_ventana(24L)(hoy) + 1, end = hoy)
-      racafeForms::racafeUpdateDate(session, "corte", value = hoy)
       racafeForms::racafeUpdateSelect(session, "horizonte", selected = "0")
-      elegido$limpiar()
     })
     # Datos ----
     ventas <- reactive({
@@ -253,7 +249,7 @@ Canales <- function(id, datos, prosp, acciones) {
       d$Segmento[is.na(d$Segmento) | is.na(d$Compra1)] <- .rfmv_sin_compras
       d
     })
-    filtradas <- .ana_filtros(input, session, empresas, .cnl_dimensiones)
+    filtradas <- .ana_filtro(input, session, empresas, "origen")
     adquiridas <- reactive({
       rango <- input$adquisicion
       validate(need(length(rango) == 2L && !anyNA(rango) && rango[1L] <= rango[2L],
@@ -292,6 +288,7 @@ Canales <- function(id, datos, prosp, acciones) {
     }), c("Clientes adquiridos", "Descarte"), function(caja) {
       elegido$fijar(caja, d()$empresa_id[!is.na(d()[[if (caja == "Descarte") "Descarte" else "CLIENTE"]])])
     })
+    observeEvent(input$ver_todos, elegido$fijar("Empresas", d()$empresa_id))
     # Canales ----
     ver_canal <- function(canal) elegido$fijar(canal, d()$empresa_id[d()$origen == canal])
     output$canales <- plotly::renderPlotly({
@@ -301,24 +298,29 @@ Canales <- function(id, datos, prosp, acciones) {
                     ns("canales"))
     })
     .ana_clic(session, "canales", function(punto) ver_canal(punto$y))
-    burbujas <- function(x, y, titulos, campos, alto) {
+    burbujas <- function(x, y, titulos, campos, cuadrantes, alto) {
       a <- sin_total()
       a$Todos <- "Canal"
       textos <- lapply(campos, function(campo) {
         paste0(.cnl_etiquetas[[campo]], ": ", vapply(a[[campo]], .ana_texto, character(1), .cnl_formatos[[campo]]))
       })
       texto <- paste0("<b>", htmltools::htmlEscape(a$Grupo), "</b><br>", do.call(paste, c(textos, sep = "<br>")))
-      p <- .ana_dispersion(a, x, y, "Clientes", "Todos", c(Canal = .ana_colores[["rojo"]]), titulos, texto, alto = alto)
       validos <- is.finite(a[[x]]) & is.finite(a[[y]])
       # Los estilos ponen las etiquetas en mayúsculas: se anotan los nombres junto a cada círculo.
-      plotly::layout(p, annotations = lapply(which(validos), function(i) {
+      nombres <- lapply(which(validos), function(i) {
         list(x = a[[x]][i], y = a[[y]][i], text = htmltools::htmlEscape(a$Grupo[i]), showarrow = FALSE, yshift = 22,
              font = list(size = 11, color = "#48515A"))
-      }), margin = list(t = 35, b = 60))
+      })
+      .ana_dispersion(a, x, y, "Clientes", "Todos", c(Canal = .ana_colores[["rojo"]]), titulos, texto,
+                      .ana_cuadrantes(a[[x]], a[[y]], cuadrantes, .cnl_formatos[c(x, y)],
+                                      grDevices::extendrange(a[[y]][validos], f = 0.15)), notas = nombres,
+                      alto = alto, ejes = list(margin = list(b = 60)))
     }
     output$dispersion <- plotly::renderPlotly({
       p <- burbujas("Contactos", "Conversion", c("Contactos", "Conversión"),
-                    c("Contactos", "Clientes", "Conversion"), 320)
+                    c("Contactos", "Clientes", "Conversion"),
+                    c("Pocos contactos, convierte más", "Muchos contactos, convierte más",
+                      "Pocos contactos, convierte menos", "Muchos contactos, convierte menos"), 320)
       .ana_clicable(plotly::layout(p, yaxis = list(tickformat = ".0%")), ns("dispersion"))
     })
     .ana_clic(session, "dispersion", function(punto) ver_canal(unlist(punto$customdata)[1L]))
@@ -327,7 +329,7 @@ Canales <- function(id, datos, prosp, acciones) {
     observeEvent(tabla$seleccion(), {
       canal <- tabla$seleccion()$fila$Grupo
       tabla$limpiar()
-      if (canal != "TOTAL") ver_canal(canal)
+      if (canal == "TOTAL") elegido$fijar("Empresas", d()$empresa_id) else ver_canal(canal)
     })
     output$participacion <- plotly::renderPlotly({
       campos <- c("Contactos", "Clientes", "Sacos", "Margen")
@@ -389,8 +391,10 @@ Canales <- function(id, datos, prosp, acciones) {
     # Valor ----
     output$valor <- plotly::renderPlotly({
       validate(need(any(sin_total()$Clientes > 0L), "Sin clientes adquiridos."))
-      .ana_clicable(burbujas("SacosCliente", "MargenCliente", c("Sacos por cliente", "Margen por cliente (COP)"),
-                             c("SacosCliente", "MargenCliente", "MargenSaco"), 380), ns("valor"))
+      .ana_clicable(burbujas("SacosCliente", "MargenLibra", c("Sacos por cliente", "Margen (US¢/lb)"),
+                             c("SacosCliente", "MargenLibra", "MargenCliente"),
+                             c("Poco volumen, buen margen", "Alto volumen, buen margen", "Poco volumen, bajo margen",
+                               "Alto volumen, bajo margen"), 380), ns("valor"))
     })
     .ana_clic(session, "valor", function(punto) ver_canal(unlist(punto$customdata)[1L]))
     output$rfmv <- plotly::renderPlotly({
@@ -412,21 +416,9 @@ Canales <- function(id, datos, prosp, acciones) {
       c(Compradores = "entero", Principales = "percent", HHI = "unit", Mediana = "moneda_entera",
         Antiguedad = "entero"), searchable = FALSE, nombre_archivo = "canales_concentracion")
     # Cohortes ----
-    observe({
-      req(.visible_crm("kpis"))
-      opciones <- sort(unique(adquiridas()$origen))
-      racafeForms::racafeUpdateSelect(session, "canal", choices = opciones,
-                                      selected = intersect(isolate(input$canal), opciones))
-    })
-    cohorte <- reactive({
-      x <- adquiridas()
-      if (isTRUE(nzchar(input$canal))) x <- x[x$origen == input$canal, , drop = FALSE]
-      validate(need(nrow(x) > 0L, "Sin contactos de ese canal."))
-      x
-    })
     output$cohortes <- plotly::renderPlotly({
       medida <- req(input$medida_cohorte)
-      m <- .cnl_cohortes(cohorte(), ventas(), corte(), medida)
+      m <- .cnl_cohortes(adquiridas(), ventas(), corte(), medida)
       if (medida == "MargenContacto") m <- m / 1e6
       m <- m[seq_len(min(18L, nrow(m))), , drop = FALSE]
       .ana_mapa(m, c(x = "Desde el registro", y = "Mes"), if (medida == "Conversion") "percent" else "unit",
@@ -440,15 +432,15 @@ Canales <- function(id, datos, prosp, acciones) {
       format(rev(seq(final, by = "-1 month", length.out = 12L)), "%Y-%m")
     })
     output$registro <- plotly::renderPlotly({
-      x <- cohorte()
+      x <- adquiridas()
       m <- cbind(Contactos = por_mes(x$ingreso_registro, meses = meses()),
                  `Ya son clientes` = por_mes(x$ingreso_registro, !is.na(x$CLIENTE), meses()))
       rownames(m) <- .etiquetas_mes_crm(meses())
       .ana_lineas(m, c(Contactos = .ana_colores[["grafito"]], `Ya son clientes` = .ana_colores[["rojo"]]), "entero")
     })
     output$compra <- plotly::renderPlotly({
-      i <- match(ventas()$PerCod, cohorte()$PerCod)
-      v <- ventas()[which(ventas()$fecha >= cohorte()$ingreso_registro[i]), , drop = FALSE]
+      i <- match(ventas()$PerCod, adquiridas()$PerCod)
+      v <- ventas()[which(ventas()$fecha >= adquiridas()$ingreso_registro[i]), , drop = FALSE]
       m <- matrix(por_mes(v$fecha, v$sacos, meses()), dimnames = list(.etiquetas_mes_crm(meses()), "Sacos"))
       .ana_apiladas(m, c(Sacos = .ana_colores[["rojo"]]))
     })
@@ -460,7 +452,7 @@ Canales <- function(id, datos, prosp, acciones) {
       x[order(-x$MargenPyG, x$ingreso_registro), , drop = FALSE]
     })
     empresa <- .ana_tabla("detalle", detalle, c(empresa = "Empresa", PerCod = "Código", origen = "Canal",
-      Responsable = "Responsable", pais = "País", Actual = "Etapa", ingreso_registro = "Contacto",
+      Responsable = "Asesor", region = "Región", Actual = "Etapa", ingreso_registro = "Contacto",
       PROSPECTO = "Prospecto", LEAD = "Lead", CLIENTE = "Primer pedido", Compra1 = "Primera compra",
       Compra2 = "Segunda compra", Descarte = "Descarte", DiasCliente = "Días al primer pedido",
       exposicion = "Días observados", SacosPyG = "Sacos", MargenPyG = "Margen", Segmento = "Segmento RFMV"),

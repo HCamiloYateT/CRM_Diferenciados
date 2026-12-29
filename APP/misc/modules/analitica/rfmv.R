@@ -12,7 +12,40 @@
              "Fortalecer la relación comercial", "Incrementar la frecuencia y el volumen", "Buscar la segunda compra",
              "Contactar con prioridad", "Recuperar la rentabilidad", "Recuperar el volumen",
              "Reactivar la relación comercial", "Revisar las condiciones comerciales",
-             "Evaluar el potencial de recuperación", "Recuperar o descartar"))
+             "Evaluar el potencial de recuperación", "Recuperar o descartar"),
+  Definicion = c(
+    paste("Sostienen el negocio: compran mucho, dejan buen margen y lo hacen con regularidad. Perder uno se nota en el",
+          "resultado del año."),
+    paste("Dejan buen margen con pocos sacos. Ya aceptan el precio; falta que nos compren una parte mayor de su café."),
+    paste("Mueven muchos sacos, pero dejan menos margen que los demás. Ocupan operación y capital sin aportar en la",
+          "misma medida."),
+    paste("Compran seguido, con volumen y margen medios o bajos. Son estables y es más fácil crecer con ellos que",
+          "conseguir a uno nuevo."),
+    paste("Compran de vez en cuando y todavía no se destacan en frecuencia, margen ni volumen. También están aquí los",
+          "de compras grandes, pero muy espaciadas."),
+    paste("Han comprado un solo día y fue hace poco. La segunda compra define si se quedan."),
+    paste("Fueron de los más valiosos, en margen y en volumen, y ya pasó la fecha en la que solían volver. Son la",
+          "recuperación más urgente."),
+    paste("Dejaban buen margen, sin gran volumen, y se están alejando: llevan más tiempo sin comprar del habitual."),
+    paste("Movían muchos sacos con margen medio o bajo y se están alejando. Antes de recuperarlos conviene revisar si",
+          "el precio era rentable."),
+    paste("Compraban seguido, sin destacarse en margen ni volumen, y dejaron de hacerlo a su ritmo."),
+    paste("Han dejado pérdida: su margen acumulado es negativo. Cada saco adicional en las mismas condiciones la",
+          "aumenta."),
+    paste("Compraron un solo día, hace tiempo, y no volvieron. No alcanzaron a tener una relación con la empresa."),
+    paste("Dejaron de comprar hace más de un año, o se alejaron sin haber tenido margen, volumen ni frecuencia",
+          "altos.")),
+  Regla = c(
+    "M y V de 4 o 5, con F de 3 o más.", "M de 4 o 5, con V de 1 a 3.", "V de 4 o 5, con M de 1 a 3.",
+    "F de 3 o más, con M y V de 1 a 3.", "Los demás con compras recientes o dentro de su ciclo.",
+    "Un solo día con compra y R de 3 o más.",
+    "R de 1 o 2, ya pasó su ciclo de compra y en su referencia histórica tenía M y V de 4 o 5.",
+    "R de 1 o 2, ya pasó su ciclo y solo tenía alto el M.", "R de 1 o 2, ya pasó su ciclo y solo tenía alto el V.",
+    "R de 1 o 2, ya pasó su ciclo y solo tenía alta la F.",
+    "Margen negativo en su referencia histórica, sin importar los demás puntajes.",
+    "Un solo día con compra y R de 1 o 2.",
+    paste("Más tiempo sin comprar que la ventana y nunca menos de 12 meses, o R de 1 o 2 sin haber tenido M, V ni F",
+          "altos.")))
 .rfmv_sin_compras <- "Sin compras"
 .rfmv_familias <- c(`Alto valor` = "#DA291C", `Por desarrollar` = "#D8A145", `En riesgo` = "#48515A",
                     `Bajo valor o inactivos` = "#C3C9CF")
@@ -25,14 +58,16 @@
                        "Sin inactivos ni descartados" = "vigentes", "Solo descartados" = "descartados")
 .rfmv_medidas <- c("Clientes" = "Clientes", "% de clientes" = "ParteClientes", "Sacos" = "Sacos",
                    "% de sacos" = "ParteSacos", "Margen (COP)" = "Margen", "% del margen" = "ParteMargen",
-                   "Margen por saco (COP)" = "MargenSaco")
+                   "Margen (US¢/lb)" = "MargenLibra")
 .rfmv_formatos <- c(Clientes = "entero", ParteClientes = "percent", Sacos = "entero", ParteSacos = "percent",
-                    Margen = "moneda_entera", ParteMargen = "percent", MargenSaco = "moneda_entera",
+                    Margen = "moneda_entera", ParteMargen = "percent", MargenLibra = "unit",
                     Recencia = "entero", Frecuencia = "decimal", R = "decimal", F = "decimal", M = "decimal",
-                    V = "decimal")
+                    V = "decimal", Definicion = "texto")
 .rfmv_celdas <- c("Clientes" = "clientes", "Sacos" = "sacos", "Margen (COP millones)" = "margen")
+# En las matrices el margen es el de la celda en US¢/lb; en la migración y la evolución, la suma de sus clientes.
+.rfmv_celdas_matriz <- c(.rfmv_celdas[1:2], "Margen (US¢/lb)" = "centavos")
 .rfmv_cajas <- c(`Clientes analizados` = "users", Sacos = "weight-hanging", `Margen acumulado` = "coins",
-                 `Margen por saco` = "scale-balanced", `Clientes estratégicos` = "medal",
+                 `Margen US¢/lb` = "scale-balanced", `Clientes estratégicos` = "medal",
                  `Clientes en riesgo` = "triangle-exclamation", `Compra única` = "1",
                  `Cambiaron de segmento` = "right-left")
 
@@ -45,24 +80,16 @@
             "actual; valores iguales reciben el mismo puntaje."),
   .concepto("Fechas anteriores", "Se calculan solo con las compras conocidas a esa fecha y con los límites actuales,",
             "para que un cambio de segmento no se deba a que se movieron los límites."),
-  .concepto("Margen por saco", "Margen ÷ sacos. Es complementario: no es una quinta dimensión."),
+  .concepto("Margen US¢/lb", "MNFCC ÷ (sacos × tasa de la factura × 1,54322), en centavos de dólar por libra y sumando",
+            "antes de dividir, como en Presupuesto. Solo usa cierres con peso y tasa. No es una quinta dimensión."),
   .concepto("Referencia histórica", "Los mismos valores en una ventana igual que termina en la última compra del",
             "cliente. Dice cuánto valía antes de alejarse."),
-  .concepto("Filtros", "Limitan los clientes que se muestran, sin cambiar sus puntajes."))
+  .concepto("Población y filtros", "Limitan los clientes que se muestran, sin cambiar sus puntajes."))
 .rfmv_glosario <- list(
   .concepto("Compra", "Día con sacos cerrados mayores que cero en el PyG, hasta la fecha de corte."),
   .concepto("Alto", "Puntaje de 4 o 5."),
-  .concepto("Compra única", "Un solo día con compra. Reciente con R de 3 o más; antigua en los demás casos."),
-  .concepto("Inactivos", "Más tiempo sin comprar que la ventana y nunca menos de 12 meses. También quienes están en",
-            "deterioro sin haber tenido margen, volumen ni frecuencia altos."),
-  .concepto("Destructores de valor", "Margen acumulado negativo en su referencia histórica."),
-  .concepto("En riesgo", "R de 1 o 2 y ya pasó su ciclo habitual de compra. Se separan por lo que tenían alto en su",
-            "referencia histórica: margen y volumen, solo margen, solo volumen o solo frecuencia."),
-  .concepto("Estratégicos", "M y V altos, con F de 3 o más."),
-  .concepto("Rentables con potencial", "M alto y V de 1 a 3."),
-  .concepto("Intensivos en volumen", "V alto y M de 1 a 3."),
-  .concepto("Leales de valor intermedio", "F de 3 o más, sin M ni V altos."),
-  .concepto("En desarrollo", "Los demás con compras; entre ellos, los de M y V altos que compran pocas veces."),
+  .concepto("En riesgo", "Reúne los cuatro segmentos de clientes que se están alejando."),
+  .concepto("Segmentos", "Su definición y su regla están junto al título de la tabla de segmentos."),
   .concepto("Descartado", "Es un dato aparte del segmento: viene de Prospección."),
   .concepto("Umbrales", "Son la propuesta inicial; falta validarlos con el área comercial."))
 
@@ -90,15 +117,16 @@
     }
     a <- dentro(compras)
     b <- dentro(v)
-    data.frame(F = .ana_sumar(compras$PerCod[a], rep(1, length(a)), codigos),
-               M = .ana_sumar(v$PerCod[b], v$margen[b], codigos), V = .ana_sumar(v$PerCod[b], v$sacos[b], codigos))
+    sumar <- function(campo) .ana_sumar(v$PerCod[b], v[[campo]][b], codigos)
+    data.frame(F = .ana_sumar(compras$PerCod[a], rep(1, length(a)), codigos), M = sumar("margen"), V = sumar("sacos"),
+               cop = sumar("cop"), base = sumar("base"))
   }
   actual <- medir(restar(corte), corte)
   previa <- medir(restar(restar(corte)), restar(corte))
   referencia <- if (length(codigos)) medir(restar(d$Ultima), d$Ultima) else actual
-  d[c("Frecuencia", "Margen", "Sacos")] <- actual
-  d[c("FrecuenciaPrevia", "MargenPrevio", "SacosPrevios")] <- previa
-  d[c("FrecuenciaRef", "MargenRef", "SacosRef")] <- referencia
+  d[c("Frecuencia", "Margen", "Sacos", "cop", "base")] <- actual
+  d[c("FrecuenciaPrevia", "MargenPrevio", "SacosPrevios")] <- previa[1:3]
+  d[c("FrecuenciaRef", "MargenRef", "SacosRef")] <- referencia[1:3]
   d
 }
 
@@ -161,7 +189,7 @@
   d$Familia <- .rfmv_segmentos$Familia[i]
   d$Accion <- .rfmv_segmentos$Accion[i]
   d$Codigo <- paste(d$R, d$F, d$M, d$V, sep = "-")
-  d$MargenSaco <- .presupuesto_razon(d$Margen, d$Sacos)
+  d$MargenLibra <- .presupuesto_razon(d$cop, d$base)
   attr(d, "limites") <- limites
   attr(d, "dias") <- dias
   d
@@ -182,13 +210,14 @@
     data.frame(Clientes = nrow(x), ParteClientes = .presupuesto_razon(nrow(x), nrow(d)), Sacos = sum(x$Sacos),
                ParteSacos = .presupuesto_razon(sum(x$Sacos), sum(d$Sacos)), Margen = sum(x$Margen),
                ParteMargen = .presupuesto_razon(sum(x$Margen), sum(d$Margen)),
-               MargenSaco = .presupuesto_razon(sum(x$Margen), sum(x$Sacos)), Recencia = stats::median(x$Dias),
+               MargenLibra = .presupuesto_razon(sum(x$cop), sum(x$base)), Recencia = stats::median(x$Dias),
                Frecuencia = stats::median(x$Frecuencia), R = mean(x$R), F = mean(x$F), M = mean(x$M), V = mean(x$V))
   }
   presentes <- .rfmv_segmentos$Segmento[.rfmv_segmentos$Segmento %in% d$Segmento]
   filas <- lapply(presentes, function(segmento) medir(d[d$Segmento == segmento, , drop = FALSE]))
   data.frame(Grupo = c(presentes, "TOTAL"), do.call(rbind, c(filas, list(medir(d)))),
-             Accion = c(.rfmv_segmentos$Accion[match(presentes, .rfmv_segmentos$Segmento)], ""))
+             .rfmv_segmentos[match(c(presentes, NA), .rfmv_segmentos$Segmento), c("Definicion", "Accion")],
+             row.names = NULL)
 }
 
 # Lo que valían y lo que valen hoy los segmentos en riesgo.
@@ -213,11 +242,11 @@
   riesgo <- d[d$Familia == "En riesgo", , drop = FALSE]
   unicas <- sum(d$ComprasTotal == 1L)
   list(c(n(nrow(d)), n(sum(d$Sacos)), .ana_millones(sum(d$Margen)),
-         .presupuesto_formato(.presupuesto_razon(sum(d$Margen), sum(d$Sacos)), "moneda_entera"),
+         .presupuesto_formato(.presupuesto_razon(sum(d$cop), sum(d$base)), "unit"),
          n(nrow(estrategicos)), n(nrow(riesgo)), n(unicas), n(sum(d$Cambio %in% c("Favorable", "Desfavorable")))),
        c(paste0(p(nrow(d), nrow(d) + sin_compras), " de la población. Sin compras: ", n(sin_compras)),
          variacion(sum(d$Sacos), sum(d$SacosPrevios)), variacion(sum(d$Margen), sum(d$MargenPrevio)),
-         "COP por saco de 70 kg",
+         "Centavos de dólar por libra",
          paste(p(sum(estrategicos$Margen), sum(d$Margen)), "del margen y",
                p(sum(estrategicos$Sacos), sum(d$Sacos)), "de los sacos"),
          paste("Valían", .ana_millones(sum(riesgo$MargenRef)), "y", n(sum(riesgo$SacosRef)), "sacos"),
@@ -237,22 +266,27 @@ RfmvUI <- function(id) {
                .prosp_grafica_ui(ns(paste0("mapa_", n)), 320))
   }
   segmentos <- tagList(
-    .titulo_seccion("Tabla de segmentos", descripcion = "Haga clic en un segmento para ver sus clientes."),
+    .titulo_seccion("Tabla de segmentos", descripcion = "Haga clic en un segmento para ver sus clientes.",
+                    glosario = lapply(seq_len(nrow(.rfmv_segmentos)), function(i) {
+                      .concepto(.rfmv_segmentos$Segmento[i], .rfmv_segmentos$Definicion[i], tags$em("Regla:"),
+                                .rfmv_segmentos$Regla[i])
+                    })),
     .prosp_tabla_ui(ns("segmentos"), searchable = FALSE),
     .titulo_seccion("Comparación de segmentos",
                     .ana_control(ns, "medida", NULL, .rfmv_medidas, empty = FALSE)),
     .prosp_grafica_ui(ns("barras"), 398))
   dimensiones <- tagList(
-    fluidRow(.ana_elegir(ns, "celda", "Medida de las matrices", .rfmv_celdas, empty = FALSE)),
+    fluidRow(.ana_elegir(ns, "celda", "Medida de las matrices", .rfmv_celdas_matriz, empty = FALSE)),
     fluidRow(matriz(1L, "RF"), matriz(2L, "VM")),
     .nota_pie_crm(list("Haga clic en una celda para ver sus clientes.",
                        paste("En volumen × margen: arriba a la derecha, estratégicos; arriba a la izquierda, rentables",
                              "con potencial; abajo a la derecha, intensivos en volumen."))),
-    .titulo_seccion("Volumen y rentabilidad por saco", lectura = list(
-      .concepto("Cada punto", "Un cliente con sacos en la ventana. A la derecha, más volumen; arriba, más margen por",
-                "saco."),
+    .titulo_seccion("Volumen y margen por libra", lectura = list(
+      .concepto("Cada punto", "Un cliente con sacos en la ventana. A la derecha, más volumen; arriba, más centavos de",
+                "dólar por libra."),
+      .concepto("Cuadrantes", "Los separan el promedio de sacos y el promedio de margen de los clientes graficados."),
       .concepto("Tamaño", "Valor absoluto del margen acumulado."),
-      .concepto("Línea en cero", "Los clientes por debajo dejan pérdida en cada saco."))),
+      .concepto("Línea en cero", "Los clientes por debajo dejan pérdida en cada libra."))),
     .prosp_grafica_ui(ns("dispersion"), 780))
   dinamica <- tagList(
     .titulo_seccion("Migración de segmentos",
@@ -280,7 +314,6 @@ RfmvUI <- function(id) {
                .ana_elegir(ns, "meses", "Comparar con hace", c("3 meses" = "3", "6 meses" = "6", "12 meses" = "12",
                                                                "24 meses" = "24"), selected = "6", empty = FALSE),
                .ana_elegir(ns, "poblacion", "Población", .rfmv_poblaciones, empty = FALSE)),
-      .ana_filtros_ui(ns),
       uiOutput(ns("estado")),
       .titulo_seccion("Indicadores", .boton(ns("ver_todos"), "Ver clientes", "table-list"),
                       metodologia = .rfmv_metodologia, glosario = .rfmv_glosario),
@@ -294,9 +327,8 @@ Rfmv <- function(id, datos, consultar) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     elegido <- .ana_modal(session)
-    filtrados <- .ana_filtros(input, session, datos$clientes)
     clientes <- reactive({
-      d <- filtrados()
+      d <- datos$clientes()
       switch(req(input$poblacion), activos = , vigentes = d[!d$descartado, , drop = FALSE],
              descartados = d[d$descartado, , drop = FALSE], d)
     })
@@ -349,12 +381,11 @@ Rfmv <- function(id, datos, consultar) {
                })
     # Segmentos ----
     resumen <- reactive(.rfmv_resumen(d()))
-    tabla <- .ana_tabla("segmentos", resumen, c(Grupo = "Segmento", Clientes = "Clientes",
-      ParteClientes = "% clientes", Sacos = "Sacos", ParteSacos = "% sacos", Margen = "Margen",
-              ParteMargen = "% margen",
-      MargenSaco = "Margen por saco", Recencia = "Días sin compra", Frecuencia = "Días con compra", R = "R", F = "F",
-      M = "M", V = "V", Accion = "Acción sugerida"), .rfmv_formatos, modo_seleccion = "fila", searchable = FALSE,
-      nombre_archivo = "rfmv_segmentos")
+    tabla <- .ana_tabla("segmentos", resumen, c(Grupo = "Segmento", Definicion = "Definición",
+      Clientes = "Clientes", ParteClientes = "% clientes", Sacos = "Sacos", ParteSacos = "% sacos", Margen = "Margen",
+      ParteMargen = "% margen", MargenLibra = "Margen US¢/lb", Recencia = "Días sin compra",
+      Frecuencia = "Días con compra", R = "R", F = "F", M = "M", V = "V", Accion = "Acción sugerida"),
+      .rfmv_formatos, modo_seleccion = "fila", searchable = FALSE, nombre_archivo = "rfmv_segmentos")
     observeEvent(tabla$seleccion(), {
       segmento <- tabla$seleccion()$fila$Grupo
       tabla$limpiar()
@@ -372,17 +403,20 @@ Rfmv <- function(id, datos, consultar) {
     valor <- function(x, medida) {
       switch(medida, sacos = x$Sacos, margen = x$Margen / 1e6, rep(1, nrow(x)))
     }
-    etiqueta <- function(medida) paste0(names(.rfmv_celdas)[.rfmv_celdas == medida], ":")
+    etiqueta <- function(medida, celdas = .rfmv_celdas) paste0(names(celdas)[celdas == medida], ":")
     for (n in 1:2) local({
       mapa <- paste0("mapa_", n)
       selector <- paste0("matriz_", n)
       ejes <- reactive(strsplit(req(input[[selector]]), "")[[1L]])
       output[[mapa]] <- plotly::renderPlotly({
-        celdas <- tapply(valor(d(), req(input$celda)),
-                         list(factor(d()[[ejes()[2L]]], 5:1), factor(d()[[ejes()[1L]]], 1:5)), sum)
-        celdas[is.na(celdas)] <- 0
+        centavos <- req(input$celda) == "centavos"
+        cruzar <- function(x) tapply(x, list(factor(d()[[ejes()[2L]]], 5:1), factor(d()[[ejes()[1L]]], 1:5)), sum)
+        celdas <- if (centavos) .presupuesto_razon(cruzar(d()$cop), cruzar(d()$base)) else
+          cruzar(valor(d(), input$celda))
+        if (!centavos) celdas[is.na(celdas)] <- 0
         titulos <- stats::setNames(.rfmv_puntajes[ejes()], c("x", "y"))
-        .ana_clicable(.ana_mapa(celdas, titulos, "entero", etiqueta(input$celda)), ns(mapa))
+        .ana_clicable(.ana_mapa(celdas, titulos, if (centavos) "unit" else "entero",
+                                etiqueta(input$celda, .rfmv_celdas_matriz)), ns(mapa))
       })
       .ana_clic(session, mapa, function(punto) {
         filas <- d()[[ejes()[1L]]] == as.numeric(punto$x) & d()[[ejes()[2L]]] == as.numeric(punto$y)
@@ -391,14 +425,16 @@ Rfmv <- function(id, datos, consultar) {
       })
     })
     output$dispersion <- plotly::renderPlotly({
-      x <- d()[d()$Sacos > 0, , drop = FALSE]
+      x <- d()[which(d()$Sacos > 0 & is.finite(d()$MargenLibra)), , drop = FALSE]
       f <- function(campo, tipo) vapply(x[[campo]], .ana_texto, character(1), tipo)
-      texto <- paste0("<b>", htmltools::htmlEscape(x$Cliente), "</b><br>", htmltools::htmlEscape(x$Responsable),
+      texto <- paste0("<b>", htmltools::htmlEscape(x$Cliente), "</b><br>", htmltools::htmlEscape(x$region),
                       "<br><b>Sacos</b> ", f("Sacos", "entero"), "<br><b>Margen</b> ", f("Margen", "moneda_entera"),
-                      "<br><b>Margen por saco</b> ", f("MargenSaco", "moneda_entera"), "<br><b>Días sin compra</b> ",
+                      "<br><b>Margen US¢/lb</b> ", f("MargenLibra", "unit"), "<br><b>Días sin compra</b> ",
                       x$Dias, "<br><b>Días con compra</b> ", x$Frecuencia, "<br><b>Segmento</b> ", x$Segmento)
-      p <- .ana_dispersion(x, "Sacos", "MargenSaco", "Margen", "Familia", .rfmv_familias,
-        c("Sacos de la ventana", "Margen por saco (COP)"), texto, alto = 780,
+      p <- .ana_dispersion(x, "Sacos", "MargenLibra", "Margen", "Familia", .rfmv_familias,
+        c("Sacos de la ventana", "Margen (US¢/lb)"), texto, alto = 780,
+        cuadrantes = .ana_cuadrantes(x$Sacos, x$MargenLibra, c("Poco volumen, buen margen", "Alto volumen, buen margen",
+          "Poco volumen, bajo margen", "Alto volumen, bajo margen"), c("entero", "unit")),
         formas = list(list(type = "line", x0 = 0, x1 = 1, xref = "paper", y0 = 0, y1 = 0,
                            line = list(color = "#6B7280", dash = "dot"))))
       .ana_clicable(p, ns("dispersion"))
@@ -415,7 +451,8 @@ Rfmv <- function(id, datos, consultar) {
                                                              factor(d()$Segmento, .rfmv_segmentos$Segmento)), sum)
       celdas[is.na(celdas)] <- 0
       dimnames(celdas) <- list(cortos(niveles), sub(" ", "<br>", .rfmv_segmentos$Corto))
-      .ana_clicable(.ana_mapa(celdas, c(x = "Actual", y = "Anterior"), "entero", etiqueta(input$migracion), 470),
+      antes <- .ana_ventana(as.integer(input$meses))(corte())
+      .ana_clicable(.ana_mapa(celdas, .ana_ejes_cambio(corte(), antes), "entero", etiqueta(input$migracion), 470),
                     ns("cambios"))
     })
     .ana_clic(session, "cambios", function(punto) {
@@ -473,15 +510,16 @@ Rfmv <- function(id, datos, consultar) {
       x$Descartado <- ifelse(x$descartado, "Sí", "No")
       x
     })
-    lista <- .ana_tabla("detalle", detalle, c(PerCod = "Código", Cliente = "Cliente", Responsable = "Responsable",
-      comprador = "Tipo de comprador", Estado = "Estado", Descartado = "Descartado", Incorporacion = "Incorporación",
-      Ultima = "Última compra", Dias = "Días sin compra", R = "R", Frecuencia = "Días con compra",
-      Ciclo = "Ciclo (días)", F = "F", Margen = "Margen", MargenRef = "Margen histórico", M = "M", Sacos = "Sacos",
-      SacosRef = "Sacos históricos", V = "V", MargenSaco = "Margen por saco", Codigo = "R-F-M-V",
+    lista <- .ana_tabla("detalle", detalle, c(PerCod = "Código", Cliente = "Cliente", Responsable = "Asesor",
+      region = "Región", comprador = "Tipo de comprador", Estado = "Estado", Descartado = "Descartado",
+      Incorporacion = "Incorporación", Ultima = "Última compra", Dias = "Días sin compra", R = "R",
+      Frecuencia = "Días con compra", Ciclo = "Ciclo (días)", F = "F", Margen = "Margen",
+      MargenRef = "Margen histórico", M = "M", Sacos = "Sacos", SacosRef = "Sacos históricos", V = "V",
+      MargenLibra = "Margen US¢/lb", Codigo = "R-F-M-V",
       Anterior = "Segmento anterior", Segmento = "Segmento", Cambio = "Cambio", Accion = "Acción sugerida"),
       c(Incorporacion = "fecha", Ultima = "fecha", Dias = "entero", R = "entero", F = "entero", M = "entero",
         V = "entero", Frecuencia = "entero", Ciclo = "entero", Margen = "moneda_entera", MargenRef = "moneda_entera",
-        Sacos = "entero", SacosRef = "entero", MargenSaco = "moneda_entera"),
+        Sacos = "entero", SacosRef = "entero", MargenLibra = "unit"),
       id_col = "PerCod", modo_seleccion = "fila", nombre_archivo = "rfmv_clientes")
     observeEvent(lista$seleccion(), {
       codigo <- lista$seleccion()$fila$PerCod
@@ -502,7 +540,7 @@ Rfmv <- function(id, datos, consultar) {
           dato("Acción sugerida", x$Accion),
           dato("Última compra", .formato_fecha_crm(x$Ultima)), dato("Días sin compra", x$Dias),
           dato("Ciclo habitual", if (is.na(x$Ciclo)) NA else paste(.ana_texto(x$Ciclo, "entero"), "días")),
-          dato("Margen por saco", .ana_texto(x$MargenSaco, "moneda_entera"))),
+          dato("Margen US¢/lb", .ana_texto(x$MargenLibra, "unit"))),
         .titulo_seccion("Evolución de los puntajes", descripcion = "Últimos 12 cierres de mes, de 1 a 5."),
         .prosp_grafica_ui(ns("ficha_puntajes"), 220),
         .titulo_seccion("Sacos y margen de cada ventana"), .prosp_tabla_ui(ns("ficha_tabla"), searchable = FALSE),

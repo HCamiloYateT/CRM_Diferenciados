@@ -1,15 +1,14 @@
 # Canasta de productos: vista ----
 
-.can_dimensiones <- c(.ana_dimensiones, "Segmento RFMV" = "Segmento")
 .can_medidas_producto <- c("Clientes" = "Clientes", "% de clientes" = "Parte", "Canastas" = "Canastas",
-                           "Sacos" = "Sacos", "Margen (COP)" = "Margen", "Margen por saco (COP)" = "MargenSaco")
+                           "Sacos" = "Sacos", "Margen (COP)" = "Margen", "Margen (US¢/lb)" = "MargenLibra")
 .can_matrices <- c("Elevación" = "Lift", "Confianza (fila → columna)" = "Confianza", "Canastas conjuntas" = "Canastas",
                    "Clientes conjuntos" = "Clientes", "Soporte" = "Soporte", "Sacos conjuntos" = "Sacos",
                    "Margen conjunto (COP millones)" = "Margen")
 .can_formatos <- c(Clientes = "entero", Canastas = "entero", Soporte = "percent", Confianza = "percent",
                    Lift = "unit", LiftMinimo = "unit", LiftPrevio = "unit", Leverage = "percent", ValorQ = "unit",
                    Sacos = "entero", SacosA = "entero", SacosB = "entero", Margen = "moneda_entera",
-                   MargenA = "moneda_entera", MargenB = "moneda_entera", MargenSaco = "moneda_entera",
+                   MargenA = "moneda_entera", MargenB = "moneda_entera", MargenLibra = "unit",
                    Relacion = "unit", Potenciales = "entero", Parte = "percent", Productos = "entero",
                    Nunca = "entero", SacosOrigen = "entero", MargenOrigen = "moneda_entera", SacosRef = "entero",
                    MargenRef = "moneda_entera", Ultima = "fecha")
@@ -22,6 +21,20 @@
   `Leales de valor intermedio` = "Ampliar el portafolio", `En desarrollo` = "Aumentar diversificación y frecuencia",
   `Compra única reciente` = "Favorecer la segunda compra", `Destructores de valor` = "Mejorar la rentabilidad")
 
+# Valores iniciales de los parámetros de las reglas.
+.can_parametros <- c(soporte = 1, confianza = 20, lift = 1, canastas = 10, clientes = 5, adopcion = 25)
+
+.can_introduccion <- list(
+  .concepto("De qué se trata", "Busca qué productos suelen comprar juntos los clientes, para saber qué ofrecerle a",
+            "quien ya compra uno y todavía no el otro. En inglés se conoce como market basket."),
+  .concepto("Cómo se hace", "Las compras de cada cliente se reúnen en canastas, por ejemplo las de un mes. Luego se",
+            "cuenta en cuántas canastas aparece cada producto y en cuántas coinciden dos o más."),
+  .concepto("Qué entrega", "Reglas del tipo «si compra A, también compra B», con su soporte (qué tan común es), su",
+            "confianza (qué tan seguido se cumple) y su elevación (cuánto más de lo que se esperaría por casualidad)."),
+  .concepto("Cómo usarlo", "En Portafolio, vea qué compran y qué tan diversificados están. En Asociaciones, qué se",
+            "compra junto. En Evolución, si la relación se mantiene. En Oportunidades, a qué clientes ofrecerles qué."),
+  .concepto("Qué no dice", "No prueba que un producto cause la compra del otro ni asegura la venta. Con pocas canastas",
+            "la relación puede ser casualidad: para eso están los mínimos de los parámetros."))
 .can_metodologia <- list(
   .concepto("Canasta", "Productos con sacos netos positivos en la unidad elegida. Por factura se usan los cierres del",
             "PyG y su fecha; en las demás, los pedidos vigentes y su fecha de creación."),
@@ -36,9 +49,11 @@
   .concepto("Elevación anterior", "El mismo cálculo en el período anterior de igual duración."),
   .concepto("Relación de volumen", "Sacos de B ÷ sacos de A, solo en las canastas que tienen los dos."),
   .concepto("Sacos de referencia", "Sacos de A del cliente × relación de volumen × factor de adopción."),
-  .concepto("Margen de referencia", "Sacos de referencia × margen por saco de B en el período."),
-  .concepto("Margen", "Suma del MNFCC de los cierres del PyG. El margen por saco solo usa los sacos ya cerrados."),
-  .concepto("Filtros", "Cambian la población: con un segmento elegido, las reglas se calculan solo con él."))
+  .concepto("Margen de referencia", "Sacos de referencia × lo que dejó en promedio cada saco cerrado de B, en COP."),
+  .concepto("Margen", "Suma del MNFCC de los cierres del PyG."),
+  .concepto("Margen US¢/lb", "MNFCC ÷ (sacos × tasa de la factura × 1,54322), en centavos de dólar por libra, como en",
+            "Presupuesto. Solo usa cierres con peso y tasa."),
+  .concepto("Filtros", "Cambian la población: con una región o un segmento elegidos, las reglas salen solo de ellos."))
 .can_glosario <- list(
   .concepto("Producto", "La marca o el nombre comercial de la línea, según el nivel elegido, sin homologar."),
   .concepto("Regla A → B", "Quien compra A también suele comprar B. No indica causa ni orden de compra."),
@@ -89,8 +104,9 @@
 CanastaUI <- function(id) {
   ns <- NS(id)
   hoy <- .HoyProductos()
-  numero <- function(campo, etiqueta, valor, ...) {
-    .ana_columna(racafeForms::racafeInputNumeric(campo, etiqueta, value = valor, min = 0, ns = ns, ...))
+  numero <- function(campo, etiqueta, ...) {
+    .ana_columna(racafeForms::racafeInputNumeric(campo, etiqueta, value = .can_parametros[[campo]], min = 0, ns = ns,
+                                                 ...))
   }
   portafolio <- tagList(
     fluidRow(
@@ -121,6 +137,7 @@ CanastaUI <- function(id) {
         lectura = list(
           .concepto("Derecha", "La combinación aparece en más canastas."),
           .concepto("Arriba", "Quien compra el primero compra más veces el segundo."),
+          .concepto("Cuadrantes", "Los separan el soporte y la confianza promedio de las reglas."),
           .concepto("Color", "Entre más rojo, mayor elevación."))),
         .prosp_grafica_ui(ns("dispersion"), 420)),
       .ana_mitad(.titulo_seccion("Red de productos",
@@ -147,17 +164,17 @@ CanastaUI <- function(id) {
     .titulo_seccion("Oportunidades por segmento RFMV"), .prosp_tabla_ui(ns("por_segmento"), searchable = FALSE),
     .nota_pie_crm(paste("Los sacos y el margen de referencia son un escenario con el factor de adopción elegido. No",
                         "son una venta esperada, y la confianza de una regla no es la probabilidad de vender.")))
-  div(class = "crm-vista", .ana_encabezado(ns, .vistas[[id]]$titulo),
-      fluidRow(column(12, class = "col-lg-6", racafeForms::racafeInputDateRange("periodo", "Período de observación",
+  div(class = "crm-vista", .ana_encabezado(ns, .vistas[[id]]$titulo, metodologia = .can_introduccion),
+      fluidRow(.ana_columna(racafeForms::racafeInputDateRange("periodo", "Período de observación",
                  start = .ana_ventana(12L)(hoy) + 1, end = hoy, max = hoy, ns = ns)),
                .ana_elegir(ns, "unidad", "Unidad de análisis", .can_unidades, empty = FALSE),
-               .ana_elegir(ns, "nivel", "Producto", c("Nombre comercial", "Marca"), empty = FALSE)),
-      .ana_filtros_ui(ns, .can_dimensiones),
+               .ana_elegir(ns, "nivel", "Producto", c("Nombre comercial", "Marca"), empty = FALSE),
+               .ana_filtro_ui(ns, "Segmento", "Segmento RFMV")),
       .plegable_crm(ns("parametros"), "Parámetros de las reglas", fluidRow(
-        numero("soporte", "Soporte mínimo", 1, suffix = "%", max = 100),
-        numero("confianza", "Confianza mínima", 20, suffix = "%", max = 100), numero("lift", "Elevación mayor que", 1),
-        numero("canastas", "Canastas conjuntas, mínimo", 10), numero("clientes", "Clientes conjuntos, mínimo", 5),
-        numero("adopcion", "Factor de adopción", 25, suffix = "%", max = 100),
+        numero("soporte", "Soporte mínimo", suffix = "%", max = 100),
+        numero("confianza", "Confianza mínima", suffix = "%", max = 100), numero("lift", "Elevación mayor que"),
+        numero("canastas", "Canastas conjuntas, mínimo"), numero("clientes", "Clientes conjuntos, mínimo"),
+        numero("adopcion", "Factor de adopción", suffix = "%", max = 100),
         .ana_elegir(ns, "antecedente", "Producto de origen", NULL, multiple = TRUE, empty_label = "Todos"),
         .ana_elegir(ns, "consecuente", "Producto asociado", NULL, multiple = TRUE, empty_label = "Todos"))),
       uiOutput(ns("estado")),
@@ -181,7 +198,17 @@ Canasta <- function(id, datos, consultar) {
       d$gestionable <- d$Estado %in% .etapas_crm[c("CLIENTE_NUEVO", "CLIENTE_ACTIVO")]
       d
     })
-    clientes <- .ana_filtros(input, session, base, .can_dimensiones)
+    clientes <- .ana_filtro(input, session, base, "Segmento")
+    observeEvent(input$restablecer, {
+      hoy <- .HoyProductos()
+      racafeForms::racafeUpdateDateRange(session, "periodo", start = .ana_ventana(12L)(hoy) + 1, end = hoy)
+      iniciales <- list(unidad = "mes", nivel = "Nombre comercial", antecedente = character(),
+                        consecuente = character())
+      for (campo in names(iniciales)) racafeForms::racafeUpdateSelect(session, campo, selected = iniciales[[campo]])
+      for (campo in names(.can_parametros)) {
+        racafeForms::racafeUpdateNumeric(session, campo, value = .can_parametros[[campo]])
+      }
+    })
     # Parámetros ----
     fechas <- reactive({
       rango <- input$periodo
@@ -309,8 +336,8 @@ Canasta <- function(id, datos, consultar) {
       elegido$fijar(paste("Diversificación:", punto$y), por_cliente()$PerCod[por_cliente()$Diversidad == punto$y])
     })
     .ana_tabla("grupos", grupos, c(Grupo = "Diversificación", Clientes = "Clientes", Parte = "% clientes",
-      Sacos = "Sacos", Margen = "Margen", MargenSaco = "Margen por saco", Canastas = "Canastas por cliente"),
-      c(.can_formatos[c("Clientes", "Parte", "Sacos", "Margen", "MargenSaco")], Canastas = "decimal"),
+      Sacos = "Sacos", Margen = "Margen", MargenLibra = "Margen US¢/lb", Canastas = "Canastas por cliente"),
+      c(.can_formatos[c("Clientes", "Parte", "Sacos", "Margen", "MargenLibra")], Canastas = "decimal"),
       searchable = FALSE, nombre_archivo = "canasta_diversificacion")
     # Asociaciones ----
     tabla <- .ana_tabla("reglas", con_reglas, c(Antecedente = "Si compra", Consecuente = "También compra",
@@ -319,7 +346,7 @@ Canasta <- function(id, datos, consultar) {
       Leverage = "Exceso sobre lo esperado",
       ValorQ = "Valor q", SacosA = "Sacos A", SacosB = "Sacos B", Sacos = "Sacos conjuntos",
       Relacion = "Relación B/A", MargenA = "Margen A", MargenB = "Margen B", Margen = "Margen conjunto",
-      MargenSaco = "Margen por saco", Potenciales = "Clientes potenciales"), .can_formatos, id_col = "Regla",
+      MargenLibra = "Margen US¢/lb", Potenciales = "Clientes potenciales"), .can_formatos, id_col = "Regla",
       modo_seleccion = "fila", nombre_archivo = "canasta_reglas")
     ver_regla <- function(regla) {
       r <- con_reglas()[con_reglas()$Regla == regla, , drop = FALSE]
@@ -379,8 +406,14 @@ Canasta <- function(id, datos, consultar) {
                       colorbar = list(title = "Elevación", thickness = 10, len = 0.6), opacity = 0.85,
                       line = list(color = "#FFFFFF", width = 1)))
       eje <- function(titulo) list(title = list(text = titulo, standoff = 12), tickformat = ".1%", automargin = TRUE)
-      .ana_clicable(.presupuesto_plot(p, list(hovermode = "closest", showlegend = FALSE, margin = list(l = 60, b = 60),
-                                              xaxis = eje("Soporte"), yaxis = eje("Confianza"))), ns("dispersion"))
+      cuadrantes <- .ana_cuadrantes(r$Soporte, r$Confianza, c("Poco común, se cumple más", "Común, se cumple más",
+        "Poco común, se cumple menos", "Común, se cumple menos"), c("percent", "percent"))
+      .ana_clicable(.presupuesto_plot(p, list(hovermode = "closest", showlegend = FALSE,
+                                              margin = list(l = 60, t = 30, b = 60), shapes = cuadrantes$shapes,
+                                              annotations = cuadrantes$annotations,
+                                              xaxis = eje("Soporte"),
+                                              yaxis = c(eje("Confianza"), list(range = cuadrantes$rango)))),
+                    ns("dispersion"))
     })
     .ana_clic(session, "dispersion", function(punto) ver_regla(unlist(punto$customdata)[1L]))
     output$red <- plotly::renderPlotly(.can_red(con_reglas(), productos(), req(input$nodo)))
@@ -453,20 +486,20 @@ Canasta <- function(id, datos, consultar) {
     detalle <- reactive({
       x <- elegido$aplicar(por_cliente())
       ficha <- clientes()[match(x$PerCod, clientes()$PerCod), , drop = FALSE]
-      x[c("Cliente", "Responsable", "pais", "comprador", "Segmento")] <-
-        ficha[c("Cliente", "Responsable", "pais", "comprador", "Segmento")]
+      propios <- c("Cliente", "Responsable", "region", "comprador", "Segmento")
+      x[propios] <- ficha[propios]
       o <- oportunidades()
-      campos <- c("Recomendado", "Origen", "Historia", "MismoPais", "Soporte", "Confianza", "Lift", "SacosRef",
+      campos <- c("Recomendado", "Origen", "Historia", "MismaRegion", "Soporte", "Confianza", "Lift", "SacosRef",
                   "MargenRef")
       x[campos] <- if (is.null(o)) NA else o[match(x$PerCod, o$PerCod), campos]
       x$Accion <- ifelse(is.na(x$Recomendado), NA, .can_accion(x$Segmento))
       x[order(is.na(x$Recomendado), -x$Sacos), , drop = FALSE]
     })
     tabla_clientes <- .ana_tabla("detalle", detalle, c(PerCod = "Código", Cliente = "Cliente",
-      Responsable = "Responsable", pais = "País", comprador = "Tipo de comprador", Segmento = "Segmento RFMV",
+      Responsable = "Asesor", region = "Región", comprador = "Tipo de comprador", Segmento = "Segmento RFMV",
       Productos = "Productos", Portafolio = "Portafolio", Ultima = "Última compra", Canastas = "Canastas",
-      Sacos = "Sacos", Margen = "Margen", MargenSaco = "Margen por saco", Recomendado = "Producto recomendado",
-      Origen = "Porque compra", Historia = "Relación con el producto", MismoPais = "Se vende en su país",
+      Sacos = "Sacos", Margen = "Margen", MargenLibra = "Margen US¢/lb", Recomendado = "Producto recomendado",
+      Origen = "Porque compra", Historia = "Relación con el producto", MismaRegion = "Se vende en su región",
       Soporte = "Soporte", Confianza = "Confianza", Lift = "Elevación", SacosRef = "Sacos de referencia",
       MargenRef = "Margen de referencia", Accion = "Acción sugerida"), .can_formatos, id_col = "PerCod",
       modo_seleccion = "fila", nombre_archivo = "canasta_clientes")
