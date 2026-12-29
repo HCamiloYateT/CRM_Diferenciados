@@ -303,7 +303,6 @@
       seleccion$embarque <- NULL
       seleccion$periodo <- NULL
       operativo <- .filtrar_operacional(pub, seleccion)
-      operativo$destino_filtrado <- length(seleccion$destino) > 0L
       contratos <- .presupuesto_contratos(operativo, corte(), pub$operacional$tablas)
       req(!is.null(contratos))
       original <- .tabla_fuente(pub, "lineas_pedido")
@@ -344,7 +343,7 @@
       d <- oficial()
       if (is.null(d)) return(NULL)
       sel <- filtros()
-      restringido <- any(lengths(sel[c("estado", "destino", "creador")]))
+      restringido <- any(lengths(sel[c("estado", "destino", "creador", "marca", "nombre")]))
       if (restringido || (!is.null(dimension) && !dimension %in% c("Cliente", "Segmento", "Asesor"))) {
         return(d[FALSE, , drop = FALSE])
       }

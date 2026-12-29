@@ -44,7 +44,7 @@
 }
 
 # Clientes que dejan los filtros globales, con los datos que comparten todas las vistas.
-.AnaliticaDatos <- function(publicaciones, operativo, prosp) {
+.AnaliticaDatos <- function(publicaciones, operativo, filtros, prosp) {
   corte <- reactive(.presupuesto_corte(publicaciones()))
   clientes <- reactive({
     d <- operativo()$clientes
@@ -72,11 +72,20 @@
     x <- rfmv()$Segmento[match(codigos, rfmv()$PerCod)]
     replace(x, is.na(x), .rfmv_sin_compras)
   }
-  list(corte = corte, clientes = clientes, ventas = ventas, rfmv = rfmv, segmento = segmento,
-       base = reactive({
-         req(!is.null(operativo()$lineas_pedido))
-         .presupuesto_base(publicaciones(), operativo())
-       }))
+  base <- reactive({
+    req(!is.null(operativo()$lineas_pedido))
+    .presupuesto_base(publicaciones(), operativo())
+  })
+  # Las canastas de quienes compran la marca o el nombre elegidos conservan todos sus productos.
+  base_canastas <- reactive({
+    sel <- filtros()
+    if (!length(c(sel$marca, sel$nombre))) return(base())
+    sel$marca <- sel$nombre <- NULL
+    sel$cliente <- c("", clientes()$PerCod)
+    .presupuesto_base(publicaciones(), .filtrar_operacional(publicaciones(), sel))
+  })
+  list(corte = corte, clientes = clientes, ventas = ventas, rfmv = rfmv, segmento = segmento, base = base,
+       base_canastas = base_canastas)
 }
 
 # Filtros ----

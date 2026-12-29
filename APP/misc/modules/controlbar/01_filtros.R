@@ -1,41 +1,38 @@
 # Filtros globales ----
 
+# Los filtros van de quién compra a qué compra y cuándo. Las fechas solo aparecen al dejar de incluirlas todas.
 FiltrosUI <- function(id) {
   ns <- NS(id)
+  elegir <- function(campo, etiqueta, opciones = NULL, vacio = "Todos") {
+    racafeForms::racafeInputSelect(ns(paste0("filtro_", campo)), etiqueta, opciones, multiple = TRUE,
+                                   empty_label = vacio, uppercase = FALSE)
+  }
+  fila <- function(...) racafeForms::racafeFormRow(..., responsive = "fixed")
   racafeForms::racafeForm(
     racafeForms::racafeFormGroup(
-      racafeForms::racafeFormRow(
-        racafeForms::racafeInputDate(ns("creacion_desde"), "Creación desde"),
-        racafeForms::racafeInputDate(ns("creacion_hasta"), "Creación hasta"),
-        responsive = "fixed"
-      ),
-      racafeForms::racafeInputSwitch(ns("creacion_todas"), "Todas", value = TRUE)
+      title = "Cliente",
+      fila(elegir("asesor", "Asesor"), elegir("region", "Región", names(.prosp_regiones), "Todas")),
+      fila(elegir("comprador", "Tipo de comprador", .prosp_compradores), elegir("foco", "Foco", .prosp_focos))
     ),
     racafeForms::racafeFormGroup(
-      uiOutput(ns("rango_embarque")),
-      racafeForms::racafeInputSwitch(ns("embarque_todos"), "Todos", value = TRUE)
+      title = "Producto",
+      fila(elegir("marca", "Marca", vacio = "Todas"), elegir("nombre", "Nombre comercial"))
     ),
     racafeForms::racafeFormGroup(
-      racafeForms::racafeFormRow(
-        uiOutput(ns("creador_pedido")),
-        uiOutput(ns("asesor_cliente")),
-        responsive = "fixed"
+      title = "Pedido",
+      elegir("creador", "Usuario que creó el pedido"),
+      racafeForms::racafeInputSwitch(ns("creacion_todas"), "Todas las fechas de creación", value = TRUE),
+      conditionalPanel(
+        "!input.creacion_todas", ns = ns,
+        fila(racafeForms::racafeInputDate(ns("creacion_desde"), "Creación desde",
+                                          value = as.Date(format(.HoyProductos(), "%Y-01-01"))),
+             racafeForms::racafeInputDate(ns("creacion_hasta"), "Creación hasta", value = .HoyProductos()))
       ),
-      racafeForms::racafeFormRow(
-        racafeForms::racafeInputSelect(ns("filtro_region"), "Región", names(.prosp_regiones), multiple = TRUE,
-                                       empty_label = "Todas", uppercase = FALSE),
-        racafeForms::racafeInputSelect(ns("filtro_comprador"), "Tipo de comprador", .prosp_compradores,
-                                       multiple = TRUE, empty_label = "Todos", uppercase = FALSE),
-        responsive = "fixed"
-      ),
-      racafeForms::racafeFormRow(
-        racafeForms::racafeInputSelect(ns("filtro_foco"), "Foco", .prosp_focos, multiple = TRUE, empty_label = "Todos",
-                                       uppercase = FALSE),
-        racafeForms::racafeInputSelect(ns("filtro_producto"), "Marca o nombre", c("Pendiente" = ""), disabled = TRUE),
-        responsive = "fixed"
-      )
+      racafeForms::racafeInputSwitch(ns("embarque_todos"), "Todos los meses de embarque", value = TRUE),
+      conditionalPanel("!input.embarque_todos", ns = ns, uiOutput(ns("rango_embarque")))
     ),
     racafeForms::racafeFormFooter(
+      racafeForms::racafeButton(ns("limpiar_filtros"), "Limpiar", icon = "rotate-left", variant = "secondary"),
       racafeForms::racafeButton(ns("aplicar_filtros"), "Aplicar filtros", icon = "check", variant = "primary")
     ),
     size = "compact", variant = "plain"
@@ -66,8 +63,24 @@ Filtros <- function(id, publicaciones, perfiles) {
       }
       filtros(list(periodo = if (limitar_creacion) periodo, embarque = embarque,
                    creador = input$filtro_creador, asesor = input$filtro_asesor, region = input$filtro_region,
-                   comprador = input$filtro_comprador, foco = input$filtro_foco, percod = ""))
+                   comprador = input$filtro_comprador, foco = input$filtro_foco, marca = input$filtro_marca,
+                   nombre = input$filtro_nombre, percod = ""))
     })
+    observeEvent(input$limpiar_filtros, {
+      for (campo in c("asesor", "region", "comprador", "foco", "marca", "nombre", "creador")) {
+        racafeForms::racafeUpdateSelect(session, paste0("filtro_", campo), selected = character())
+      }
+      for (campo in c("creacion_todas", "embarque_todos")) {
+        racafeForms::racafeUpdateSwitch(session, campo, value = TRUE)
+      }
+      filtros(list(percod = ""))
+    })
+    # Las opciones salen de los datos y lo elegido se conserva si existe.
+    ofrecer <- function(campo, opciones) {
+      entrada <- paste0("filtro_", campo)
+      racafeForms::racafeUpdateSelect(session, entrada, choices = opciones,
+                                      selected = intersect(isolate(input[[entrada]]), opciones))
+    }
 
     output$rango_embarque <- renderUI({
       pedidos <- .tabla_fuente(publicaciones(), "pedidos")
@@ -90,27 +103,23 @@ Filtros <- function(id, publicaciones, perfiles) {
       activos <- .asesores_catalogo(publicaciones()$crm$tablas, solo_activos = TRUE)$usuario
       claves[!is.na(claves) & nzchar(claves) & claves %in% activos]
     })
-    output$creador_pedido <- renderUI({
-      catalogo <- .asesores_catalogo(publicaciones()$crm$tablas, incluir_retirados = TRUE)
-      claves <- creadores()
-      nombres <- .asesor_nombre(claves, catalogo)
-      opciones <- stats::setNames(claves, nombres)
-      opciones <- opciones[order(names(opciones), opciones)]
-      racafeForms::racafeInputSelect(ns("filtro_creador"), "Usuario que creó el pedido", opciones, multiple = TRUE,
-                                     selected = intersect(isolate(input$filtro_creador), claves),
-                                     empty_label = "Todos", uppercase = FALSE)
+    observe({
+      nombres <- .asesor_nombre(creadores(), .asesores_catalogo(publicaciones()$crm$tablas, incluir_retirados = TRUE))
+      opciones <- stats::setNames(creadores(), nombres)
+      ofrecer("creador", opciones[order(names(opciones), opciones)])
     })
     asesores <- reactive({
       activos <- .asesores_catalogo(publicaciones()$crm$tablas, solo_activos = TRUE)$usuario
       intersect(c(.asesor_provisional, perfiles()$responsable), activos)
     })
-    output$asesor_cliente <- renderUI({
-      catalogo <- .asesores_catalogo(publicaciones()$crm$tablas)
-      nombre <- .asesor_nombre(asesores(), catalogo)
-      opciones <- stats::setNames(asesores(), nombre)
-      racafeForms::racafeInputSelect(ns("filtro_asesor"), "Asesor", opciones, multiple = TRUE,
-                                     selected = intersect(isolate(input$filtro_asesor), asesores()),
-                                     empty_label = "Todos", uppercase = FALSE)
+    observe({
+      nombres <- .asesor_nombre(asesores(), .asesores_catalogo(publicaciones()$crm$tablas))
+      ofrecer("asesor", stats::setNames(asesores(), nombres))
+    })
+    observe({
+      lineas <- .tabla_fuente(publicaciones(), "lineas_pedido")
+      ofrecer("marca", .comercial_vendidos(lineas, "MrcNom"))
+      ofrecer("nombre", .comercial_vendidos(lineas, "MCNom"))
     })
 
     reactive({

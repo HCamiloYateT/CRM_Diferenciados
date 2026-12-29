@@ -85,7 +85,7 @@
     unidad = .presupuesto_texto(d, "unidad_presentacion"), factor = .presupuesto_numero(d, "factor_kg"),
     check.names = FALSE)
   # El saldo sin reparto conserva la cabecera y evita atribuir volumen a una línea arbitraria.
-  if (length(sin_peso) && !isTRUE(operativo$destino_filtrado)) {
+  if (length(sin_peso) && !isTRUE(operativo$por_linea)) {
     saldo <- salida[sin_peso, , drop = FALSE]
     for (campo in c("linea", "País", "Marca", "Nombre comercial", "Preparación")) {
       saldo[[campo]] <- NA_character_

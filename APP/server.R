@@ -128,7 +128,7 @@ server <- function(input, output, session) {
 
   ### Analítica comercial ----
   Cohortes("cohortes", prospeccion, acciones_prospeccion, publicaciones)
-  analitica <- .AnaliticaDatos(publicaciones, operativo, prospeccion)
+  analitica <- .AnaliticaDatos(publicaciones, operativo, filtros, prospeccion)
   Rfmv("analitica_rfm", analitica, consultar_cliente)
   Canasta("analitica_canasta", analitica, consultar_cliente)
   Canales("analitica_canales", analitica, prospeccion, acciones_prospeccion)

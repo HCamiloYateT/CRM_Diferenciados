@@ -226,7 +226,7 @@ Canasta <- function(id, datos, consultar) {
     })
     # Canastas ----
     movimientos <- reactive({
-      x <- .can_movimientos(datos$base(), req(input$unidad), req(input$nivel))
+      x <- .can_movimientos(datos$base_canastas(), req(input$unidad), req(input$nivel))
       validate(need(!is.null(x), "Pendiente de pedidos o de cierres del PyG."))
       x[x$PerCod %in% clientes()$PerCod, , drop = FALSE]
     })
