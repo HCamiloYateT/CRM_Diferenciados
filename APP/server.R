@@ -110,7 +110,7 @@ server <- function(input, output, session) {
                                               consultar_cliente)
   ProspeccionKanban("kanban", prospeccion, acciones_prospeccion)
   for (id in names(.prosp_vistas)) ProspeccionEtapa(id, prospeccion, acciones_prospeccion)
-  Conversion("conversiones", prospeccion)
+  Conversion("conversiones", prospeccion, acciones_prospeccion)
 
   ### Analítica comercial ----
   Rfm("analitica_rfm", publicaciones, operativo, consultar_cliente)

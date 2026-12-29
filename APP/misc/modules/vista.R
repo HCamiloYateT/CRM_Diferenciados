@@ -59,7 +59,7 @@ VistaServer <- function(id, vista, publicaciones, operativo, filtros, abrir_acci
         estado <- .estado_fuente(publicaciones(), unname(fuentes[i]))
         tags$li(strong(names(fuentes)[i]), paste("·", estado))
       })
-      tags$details(class = "crm-panel", tags$summary("Disponibilidad de componentes"), tags$ul(filas))
+      .plegable_crm(session$ns("componentes"), "Disponibilidad de componentes", tags$ul(filas))
     })
     output$nota <- renderUI(if (!is.null(vista$nota)) .nota(vista$nota))
     .tabla_server("tabla", reactive(.etiquetar_clientes(datos(), operativo()$clientes)), output)

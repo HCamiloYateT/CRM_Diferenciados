@@ -1,17 +1,29 @@
 # Prospección: etapas, reglas y operaciones ----
 
-.prosp_compradores <- c("Importador", "Tostador", "Distribuidor", "Cadena")
+.prosp_compradores <- c("Roaster", "Distributor", "Trading House")
+# Tipos de la lista anterior con un equivalente claro; los demás se leen como están hasta que se editen.
+.prosp_equivalencias <- c(Tostador = "Roaster", Distribuidor = "Distributor")
+.prosp_focos <- c("Strategic", "Liquidity", "Value added", "Low focus", "Potential")
+# Región de la ubicación del cliente, no del destino de la carga, según el código ISO de su país.
+.prosp_regiones <- lapply(c(
+  NAM = "US CA BM GL PM",
+  `Eur-UE` = "AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK AX",
+  `Eur-Non EU` = "AD AL BA BY CH FO GB GG GI IM IS JE LI MC MD ME MK NO RS RU SJ SM UA VA XK",
+  `Middle East & Africa` = paste("AE AM AO AZ BF BH BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GE GH GM GN GQ",
+    "GW IL IO IQ IR JO KE KM KW LB LR LS LY MA MG ML MR MU MW MZ NA NE NG OM PS QA RE RW SA SC SD SH SL SN SO SS ST",
+    "SY SZ TD TF TG TN TR TZ UG YE YT ZA ZM ZW"),
+  `Asia & Oceania` = paste("AF AS AU BD BN BT CC CK CN CX FJ FM GU HK HM ID IN JP KG KH KI KP KR KZ LA LK MH MM MN",
+    "MO MP MV MY NC NF NP NR NU NZ PF PG PH PK PN PW SB SG TH TJ TK TL TM TO TV TW UM UZ VN VU WF WS"),
+  Latam = paste("AG AI AR AW BB BL BO BQ BR BS BV BZ CL CO CR CU CW DM DO EC FK GD GF GP GS GT GY HN HT JM KN KY LC",
+    "MF MQ MS MX NI PA PE PR PY SR SV SX TC TT UY VC VE VG VI")), function(x) strsplit(x, " ")[[1L]])
 .prosp_origenes <- c("Feria", "Referencia", "Visita", "Correo", "Redes sociales", "Otro canal")
 # Origen de los clientes que ya compraban al iniciar el registro de prospección. No se puede elegir a mano.
 .prosp_carga <- list(origen = "Carga inicial", hasta = as.Date("2026-12-31"))
-.prosp_medios <- c("Llamada", "Correo", "Reunión", "Visita", "Feria", "Otro")
+.prosp_medios <- c("Comentario", "Llamada", "Visita", "Reunión", "Correo", "Feria", "Otro")
+.prosp_canales <- c("Correo", "Llamada", "WhatsApp", "Reunión", "Visita")
 .prosp_motivos <- c("No cumple el volumen mínimo", "Margen no viable", "Sin interés comercial", "Sin respuesta",
   "Compra a otro proveedor", "Precio no competitivo", "Calidad o certificación no disponible",
   "Riesgo de pago o de crédito", "Dejó de comprar café diferenciado", "Datos inválidos o duplicados", "Otro")
-.prosp_si_no <- c("Sí", "No")
-.prosp_tipos_compra <- c("Verde", "Tostado", "Ambos")
-.prosp_frecuencias <- c("Semanal", "Quincenal", "Mensual", "Trimestral", "Esporádica")
-.prosp_certificaciones <- c("Orgánico", "Rainforest Alliance", "Fair Trade", "UTZ", "Ninguna")
 .prosp_previas <- c("CONTACTO", "PROSPECTO", "LEAD")
 .prosp_clientes <- c("CLIENTE_NUEVO", "CLIENTE_ACTIVO", "A_RECUPERAR")
 # Días sin gestión desde los que una tarjeta se marca en amarillo y en rojo.
@@ -36,6 +48,7 @@
   .concepto("Cliente nuevo", "Tiene pedidos vigentes en una sola fecha."),
   .concepto("Cliente activo", "Tiene pedidos vigentes en dos o más fechas y sigue dentro de su ventana de compra."),
   .concepto("Por recuperar", "Cliente que superó su ventana de compra sin un pedido nuevo."),
+  .concepto("Región", "Ubicación del cliente, no el destino de la carga. Sale de su país y se puede corregir a mano."),
   .concepto("Descartado", "Se cerró a mano, con un motivo. Un pedido posterior lo devuelve a cliente."),
   .concepto("Pedido vigente", "Pedido en estado A del sistema central. No se espera la factura."),
   .concepto(paste0("Origen «", .prosp_carga$origen, "»"), paste0("Cliente que ya compraba al ",
@@ -47,6 +60,18 @@
 .prosp_destinos <- function(etapa, previa = NA_character_) {
   switch(etapa, CONTACTO = c("PROSPECTO", "LEAD", "DESCARTADO"), PROSPECTO = c("LEAD", "DESCARTADO"),
          LEAD = , A_RECUPERAR = "DESCARTADO", DESCARTADO = if (is.na(previa)) "CONTACTO" else previa, character())
+}
+
+# Países del catálogo con código ISO: el nombre es el del sistema central y el valor, su código de dos letras.
+.prosp_paises <- function(catalogo) {
+  validos <- which(catalogo$iso2 %in% substr(.conversion_iso, 1L, 2L) & !is.na(catalogo$PaiNom))
+  paises <- stats::setNames(as.character(catalogo$iso2[validos]), toupper(trimws(catalogo$PaiNom[validos])))
+  paises[!duplicated(names(paises))]
+}
+
+.prosp_region <- function(iso2) {
+  regiones <- utils::stack(.prosp_regiones)
+  as.character(regiones$ind)[match(iso2, regiones$values)]
 }
 
 .prosp_dia <- function(x) as.Date(x, tz = "America/Bogota")
@@ -77,6 +102,8 @@
   do.call(rbind, c(list(vacia), unname(filas)))
 }
 
+.prosp_tipo <- function(x) unname(ifelse(x %in% names(.prosp_equivalencias), .prosp_equivalencias[x], x))
+
 # Una fila por entidad: los registros de prospección y los clientes con pedidos que nunca se registraron.
 .prosp_base <- function(tablas, operacional, corte, hoy = .HoyProductos()) {
   d <- .gestion_filas(tablas, "empresas")
@@ -96,7 +123,18 @@
   nombre <- .prod_texto(clientes, "PerRazSoc")[i]
   d$empresa <- ifelse(is.na(nombre), ifelse(is.na(d$empresa), d$PerCod, d$empresa), nombre)
   pais <- .prod_texto(clientes, "pais")[i]
-  d$pais <- ifelse(is.na(d$pais), pais, d$pais)
+  propio <- !is.na(d$pais)
+  d$pais <- ifelse(propio, d$pais, pais)
+  # Con el país del sistema central, su código ISO tiene prioridad sobre el que se busca por nombre.
+  d$iso2 <- unname(.prosp_paises(operacional$paises_syscafe)[toupper(trimws(d$pais))])
+  oficial <- .prod_texto(clientes, "iso2")[i]
+  oficial[propio | !oficial %in% substr(.conversion_iso, 1L, 2L)] <- NA
+  d$iso2 <- ifelse(is.na(oficial), d$iso2, oficial)
+  d$comprador <- .prosp_tipo(d$comprador)
+  segmento <- .gestion_filas(tablas, "empresa_segmento")
+  segmento <- segmento[match(d$empresa_id, segmento$empresa_id), , drop = FALSE]
+  d$foco <- segmento$foco
+  d$region <- ifelse(is.na(segmento$region), .prosp_region(d$iso2), segmento$region)
   # Último cambio de etapa y última gestión de cada registro.
   eventos <- .gestion_filas(tablas, "empresa_eventos")
   eventos <- eventos[order(eventos$fecha), , drop = FALSE]
@@ -167,10 +205,22 @@
   list(tablas = t, fila = fila)
 }
 
-# Crea un contacto o edita los datos de un registro que aún no es cliente.
+.prosp_opcion <- function(valor, opciones) {
+  if (is.na(.gestion_texto(valor))) NA_character_ else .gestion_dominio(valor, opciones)
+}
+
+# Todo país guardado debe tener código ISO, porque de él salen el mapa y la región.
+.prosp_pais <- function(pais, operacional) {
+  pais <- toupper(.gestion_campo(pais, "país"))
+  if (!pais %in% names(.prosp_paises(operacional$paises_syscafe))) {
+    stop("El país no tiene código ISO en el catálogo del sistema central.", call. = FALSE)
+  }
+  pais
+}
+
+# Crea un contacto o edita la identificación de un registro que aún no es cliente. Al editar, la persona de contacto
+# se cambia en Directorio; el país y el tipo, en Segmentación, y el volumen y el margen, en Potencial.
 .prosp_guardar <- function(t, operacional, campos, id, esperado, usuario) {
-  opcion <- function(valor, opciones) if (is.na(.gestion_texto(valor))) NA_character_ else
-    .gestion_dominio(valor, opciones)
   cliente <- function(valor, etiqueta) {
     valor <- .gestion_texto(valor)
     if (!is.na(valor) && !valor %in% operacional$clientes$PerCod) stop(etiqueta, " no existe.", call. = FALSE)
@@ -184,28 +234,31 @@
     }
   }
   empresa <- .gestion_campo(campos$empresa, "empresa")
-  correo <- .gestion_texto(campos$correo)
-  if (!is.na(correo) && !.asesor_correo_valido(correo)) stop("Escriba un correo válido.", call. = FALSE)
   otras <- t$empresas[!t$empresas$empresa_id %in% id, , drop = FALSE]
   if (toupper(empresa) %in% toupper(trimws(otras$empresa))) stop("Esa empresa ya está registrada.", call. = FALSE)
   percod <- if (nuevo) NA_character_ else cliente(campos$PerCod, "El cliente del sistema central")
   if (!is.na(percod) && percod %in% otras$PerCod) stop("Ese cliente ya está vinculado a otro registro.", call. = FALSE)
   ahora <- Sys.time()
-  fila <- data.frame(empresa_id = if (nuevo) basename(tempfile("empresa-")) else id, PerCod = percod,
-    empresa = empresa, comprador = opcion(campos$comprador, .prosp_compradores),
-    pais = .gestion_campo(campos$pais, "país"), origen = .gestion_dominio(campos$origen, .prosp_origenes),
-    contacto = .gestion_campo(campos$contacto, "persona de contacto"), correo = correo,
-    telefono = .gestion_texto(campos$telefono),
-    # Al editar, el volumen y el margen se cambian en Potencial.
-    sacos = if (nuevo) .gestion_numero(campos$sacos, "volumen potencial", TRUE) else actual$sacos,
-    margen = if (nuevo) .gestion_numero(campos$margen, "margen esperado", TRUE) else actual$margen,
-    referido = cliente(campos$referido, "El cliente de referencia"),
-    responsable = .asesor_asignado(t, usuario, campos$responsable %||% ""),
-    etapa = if (nuevo) "CONTACTO" else actual$etapa, creada = if (nuevo) ahora else actual$creada, actualizada = ahora)
-  if (!nuevo && actual$etapa != "CONTACTO") .prosp_criterios(fila)
+  fila <- if (nuevo) data.frame(empresa_id = basename(tempfile("empresa-")),
+    comprador = .prosp_opcion(campos$comprador, .prosp_compradores), pais = .prosp_pais(campos$pais, operacional),
+    contacto = .gestion_campo(campos$contacto, "persona de contacto"), correo = .prosp_correo(campos$correo),
+    telefono = .gestion_texto(campos$telefono), sacos = .gestion_numero(campos$sacos, "volumen potencial", TRUE),
+    margen = .gestion_numero(campos$margen, "margen esperado", TRUE), etapa = "CONTACTO", creada = ahora) else actual
+  fila$PerCod <- percod
+  fila$empresa <- empresa
+  fila$origen <- .gestion_dominio(campos$origen, .prosp_origenes)
+  fila$referido <- cliente(campos$referido, "El cliente de referencia")
+  fila$responsable <- .asesor_asignado(t, usuario, campos$responsable %||% "")
+  fila$actualizada <- ahora
   t$empresas <- .gestion_upsert(t$empresas, fila[names(t$empresas)], "empresa_id")
   if (nuevo) t <- .prosp_evento(t, fila$empresa_id, "REGISTRO", usuario, hacia = "CONTACTO", motivo = campos$origen)
   t
+}
+
+.prosp_correo <- function(valor) {
+  correo <- .gestion_texto(valor)
+  if (!is.na(correo) && !.asesor_correo_valido(correo)) stop("Escriba un correo válido.", call. = FALSE)
+  correo
 }
 
 .prosp_criterios <- function(fila) {
@@ -245,92 +298,169 @@
                 detalle = .gestion_campo(campos$detalle, "resultado de la gestión"))
 }
 
+# Recordatorios ----
+
+# Programa un recordatorio como una tarea, para que también quede en Notas y tareas.
+.prosp_recordar <- function(t, operacional, corte, id, campos, usuario, tarea = basename(tempfile("tarea-"))) {
+  tomada <- .prosp_tomar(t, operacional, corte, id)
+  t <- tomada$tablas
+  ahora <- Sys.time()
+  canal <- .gestion_dominio(.gestion_campo(campos$canal, "canal"), .prosp_canales)
+  fecha <- as.POSIXct(campos$fecha %||% NA)
+  if (length(fecha) != 1L || is.na(fecha) || fecha <= ahora) stop("Elija una fecha y hora futura.", call. = FALSE)
+  tarea <- data.frame(tarea_id = tarea, PerCod = tomada$fila$PerCod)
+  sumar <- function(tabla, ...) t[[tabla]] <<- rbind(.gestion_filas(t, tabla), data.frame(...))
+  sumar("tareas", tarea, tipo = "SEGUIMIENTO", asunto = paste(canal, "·", tomada$fila$empresa),
+        resultado = .gestion_campo(campos$mensaje, "mensaje"), fecha = .prosp_dia(ahora),
+        seguimiento = .prosp_dia(fecha), estado = "PENDIENTE", oportunidad_id = NA_character_,
+        muestra_id = NA_character_, responsable = .asesor_asignado(t, usuario, campos$asesor %||% ""),
+        actualizada = ahora)
+  sumar("tarea_creacion", tarea["tarea_id"], autor = usuario, fecha = ahora)
+  sumar("tarea_prioridad", tarea, prioridad = "MEDIA")
+  sumar("empresa_recordatorios", tarea["tarea_id"], empresa_id = id, canal = canal,
+        hora = format(fecha, "%H:%M", tz = "America/Bogota"))
+  t
+}
+
+# Recordatorios de una entidad. Todo sale de su tarea, salvo el canal y la hora: lo que cambie en el tablero se ve aquí.
+.prosp_recordatorios <- function(tablas, id) {
+  d <- .gestion_filas(tablas, "empresa_recordatorios")
+  d <- d[d$empresa_id %in% id, , drop = FALSE]
+  tareas <- .gestion_filas(tablas, "tareas")
+  tareas <- tareas[match(d$tarea_id, tareas$tarea_id), , drop = FALSE]
+  archivo <- .gestion_filas(tablas, "tarea_archivo")
+  d <- cbind(d[c("tarea_id", "canal")], tareas[c("resultado", "responsable", "estado", "actualizada")],
+             fecha = as.POSIXct(paste(tareas$seguimiento, d$hora), tz = "America/Bogota", format = "%Y-%m-%d %H:%M"))
+  d$estado[d$estado == "PENDIENTE" & d$tarea_id %in% archivo$tarea_id] <- "ARCHIVADO"
+  d[order(d$estado != "PENDIENTE", d$fecha), , drop = FALSE]
+}
+
+.prosp_cumplir <- function(t, id, tarea) {
+  d <- .prosp_recordatorios(t, id)
+  if (!tarea %in% d$tarea_id[d$estado == "PENDIENTE"]) {
+    stop("El recordatorio ya no está pendiente. Vuelva a consultarlo.", call. = FALSE)
+  }
+  i <- match(tarea, t$tareas$tarea_id)
+  t$tareas$estado[i] <- "REALIZADA"
+  t$tareas$actualizada[i] <- Sys.time()
+  t
+}
+
+# Segmentación ----
+
+.prosp_segmento <- function(tablas, id) {
+  segmento <- .gestion_filas(tablas, "empresa_segmento")
+  empresas <- .gestion_filas(tablas, "empresas")
+  c(as.list(empresas[match(id, empresas$empresa_id), c("pais", "comprador")]),
+    as.list(segmento[match(id, segmento$empresa_id), c("foco", "region")]))
+}
+
+# Guarda país, tipo, foco y región. La región queda vacía cuando es la que le corresponde al país.
+.prosp_segmentar <- function(t, operacional, corte, id, campos, esperado) {
+  tomada <- .prosp_tomar(t, operacional, corte, id)
+  if (!identical(.prosp_segmento(t, id), esperado)) {
+    stop("La segmentación cambió desde que abrió el formulario. Vuelva a consultarla.", call. = FALSE)
+  }
+  t <- tomada$tablas
+  pais <- .prosp_pais(campos$pais, operacional)
+  region <- .prosp_opcion(campos$region, names(.prosp_regiones))
+  if (region %in% .prosp_region(.prosp_paises(operacional$paises_syscafe)[[pais]])) region <- NA_character_
+  i <- match(id, t$empresas$empresa_id)
+  t$empresas$pais[i] <- pais
+  t$empresas$comprador[i] <- .prosp_opcion(campos$comprador, .prosp_compradores)
+  if (tomada$fila$etapa %in% c("PROSPECTO", "LEAD")) .prosp_criterios(t$empresas[i, , drop = FALSE])
+  fila <- data.frame(empresa_id = id, foco = .prosp_opcion(campos$foco, .prosp_focos), region = region)
+  t$empresa_segmento <- .gestion_upsert(.gestion_filas(t, "empresa_segmento"), fila, "empresa_id")
+  t
+}
+
 # Directorio y potencial ----
+
+.prosp_separar <- function(valor) if (is.na(valor)) character() else strsplit(valor, "|", fixed = TRUE)[[1L]]
+
+# Persona del directorio. La que tiene el código de la entidad es el contacto principal: su nombre y sus datos están en
+# el registro, y su cargo y sus redes, en la tabla de personas.
+.prosp_persona_leer <- function(tablas, id, codigo) {
+  d <- .gestion_filas(tablas, "empresa_personas")
+  d <- d[d$persona_id %in% codigo, , drop = FALSE]
+  if (codigo != id) return(as.list(d))
+  empresas <- .gestion_filas(tablas, "empresas")
+  e <- empresas[match(id, empresas$empresa_id), , drop = FALSE]
+  list(persona_id = id, empresa_id = id, nombre = e$contacto, cargo = d$cargo[1L], telefono = e$telefono,
+       correo = e$correo, red = d$red[1L])
+}
 
 # Personas de una entidad: el contacto principal, el directorio y los contactos creados en Consulta por cliente.
 .prosp_directorio <- function(tablas, id, cliente = NA_character_) {
   empresas <- .gestion_filas(tablas, "empresas")
   principal <- empresas[empresas$empresa_id %in% id & !is.na(empresas$contacto), , drop = FALSE]
   personas <- .gestion_filas(tablas, "empresa_personas")
-  personas <- personas[personas$empresa_id %in% id, , drop = FALSE]
+  extra <- personas[match(principal$empresa_id, personas$persona_id), , drop = FALSE]
+  personas <- personas[personas$empresa_id %in% id & personas$persona_id != personas$empresa_id, , drop = FALSE]
   contactos <- .gestion_filas(tablas, "contactos")
   contactos <- contactos[!is.na(contactos$PerCod) & contactos$PerCod %in% cliente, , drop = FALSE]
   vacio <- function(d) rep(NA_character_, nrow(d))
-  rbind(
+  d <- rbind(
     data.frame(contacto_id = principal$empresa_id, nombre = principal$contacto,
-               cargo = rep("Contacto principal", nrow(principal)), telefono = principal$telefono,
-               correo = principal$correo, red = vacio(principal), preferencia_calidad = vacio(principal)),
+               cargo = paste0(rep("Contacto principal", nrow(principal)),
+                              ifelse(is.na(extra$cargo), "", paste(" ·", extra$cargo))),
+               telefono = principal$telefono, correo = principal$correo, red = extra$red,
+               preferencia_calidad = vacio(principal)),
     data.frame(contacto_id = personas$persona_id, personas[c("nombre", "cargo", "telefono", "correo", "red")],
                preferencia_calidad = vacio(personas)),
     data.frame(contacto_id = contactos$contacto_id, nombre = contactos$nombre, cargo = vacio(contactos),
                telefono = contactos$telefono, correo = contactos$correo, red = vacio(contactos),
                preferencia_calidad = contactos$preferencia_calidad))
+  d$red <- gsub("|", ", ", d$red, fixed = TRUE)
+  d
 }
 
 # Crea, edita o, si no recibe campos, elimina una persona del directorio.
 .prosp_persona <- function(t, operacional, corte, id, campos = NULL, esperada = NULL) {
   t <- .prosp_tomar(t, operacional, corte, id)$tablas
   personas <- .gestion_filas(t, "empresa_personas")
-  actual <- personas$persona_id %in% esperada$persona_id
-  if (!is.null(esperada) && !identical(as.list(personas[actual, , drop = FALSE]), esperada)) {
+  codigo <- esperada$persona_id
+  if (!is.null(esperada) && !identical(.prosp_persona_leer(t, id, codigo), esperada)) {
     stop("La persona cambió desde que abrió el formulario. Vuelva a consultarla.", call. = FALSE)
   }
+  principal <- identical(codigo, id)
   if (is.null(campos)) {
-    t$empresa_personas <- personas[!actual, , drop = FALSE]
+    if (principal) stop("El contacto principal no se elimina: cambie sus datos.", call. = FALSE)
+    t$empresa_personas <- personas[!personas$persona_id %in% codigo, , drop = FALSE]
     return(t)
   }
   nombre <- .gestion_campo(campos$nombre, "nombre")
-  correo <- .gestion_texto(campos$correo)
-  if (!is.na(correo) && !.asesor_correo_valido(correo)) stop("Escriba un correo válido.", call. = FALSE)
   otras <- .prosp_directorio(t, id)
-  otras <- otras$nombre[!otras$contacto_id %in% esperada$persona_id]
+  otras <- otras$nombre[!otras$contacto_id %in% codigo]
   if (toupper(nombre) %in% toupper(trimws(otras))) stop("Esa persona ya está en el directorio.", call. = FALSE)
-  fila <- data.frame(persona_id = esperada$persona_id %||% basename(tempfile("persona-")), empresa_id = id,
-                     nombre = nombre, cargo = .gestion_texto(campos$cargo), telefono = .gestion_texto(campos$telefono),
-                     correo = correo, red = .gestion_texto(campos$red))
+  redes <- unique(trimws(gsub("|", " ", as.character(campos$red), fixed = TRUE)))
+  fila <- data.frame(persona_id = codigo %||% basename(tempfile("persona-")), empresa_id = id, nombre = nombre,
+                     cargo = .gestion_texto(campos$cargo), telefono = .gestion_texto(campos$telefono),
+                     correo = .prosp_correo(campos$correo),
+                     red = .gestion_texto(paste(redes[!is.na(redes) & nzchar(redes)], collapse = "|")))
   t$empresa_personas <- .gestion_upsert(personas, fila, "persona_id")
+  if (principal) {
+    i <- match(id, t$empresas$empresa_id)
+    t$empresas[i, c("contacto", "telefono", "correo")] <- fila[c("nombre", "telefono", "correo")]
+  }
   t
 }
 
-# Potencial de una entidad, con el volumen y el margen de su registro; vacío si no se ha diligenciado.
+# Volumen y margen de una entidad, que quedan en su registro porque también son criterios de etapa.
 .prosp_potencial <- function(tablas, id) {
-  d <- .gestion_filas(tablas, "empresa_potencial")
   empresas <- .gestion_filas(tablas, "empresas")
-  c(as.list(d[match(id, d$empresa_id), names(d) != "empresa_id"]),
-    as.list(empresas[match(id, empresas$empresa_id), c("sacos", "margen")]))
+  as.list(empresas[match(id, empresas$empresa_id), c("sacos", "margen")])
 }
 
-# Guarda el potencial completo; volumen y margen quedan en el registro porque también son criterios de etapa.
 .prosp_potencial_guardar <- function(t, operacional, corte, id, campos, esperado) {
   tomada <- .prosp_tomar(t, operacional, corte, id)
-  t <- tomada$tablas
   if (!identical(.prosp_potencial(t, id), esperado)) {
     stop("El potencial cambió desde que abrió el formulario. Vuelva a consultarlo.", call. = FALSE)
   }
-  opcion <- function(valor, opciones) {
-    if (is.na(.gestion_texto(valor))) NA_character_ else .gestion_dominio(valor, opciones)
-  }
-  detalle <- function(respuesta, valor, etiqueta) if (respuesta %in% "Sí") .gestion_campo(valor, etiqueta) else
-    NA_character_
-  varios <- function(valores) .gestion_texto(paste(unique(trimws(valores[nzchar(trimws(valores))])), collapse = "|"))
-  if (!all(campos$certificaciones %in% .prosp_certificaciones)) stop("Seleccione un valor permitido.", call. = FALSE)
-  if ("Ninguna" %in% campos$certificaciones && length(campos$certificaciones) > 1L) {
-    stop("«Ninguna» no se combina con otras certificaciones.", call. = FALSE)
-  }
-  anios <- .gestion_numero(campos$anios, "años de operación")
-  if (isTRUE(anios < 0)) stop("Valor inválido para años de operación.", call. = FALSE)
-  alianza <- opcion(campos$alianza, .prosp_si_no)
-  maquila <- opcion(campos$maquila, .prosp_si_no)
-  fila <- data.frame(empresa_id = id, tostador = opcion(campos$tostador, .prosp_si_no), alianza = alianza,
-    alianza_detalle = detalle(alianza, campos$alianza_detalle, "la tostadora aliada"), maquila = maquila,
-    maquila_detalle = detalle(maquila, campos$maquila_detalle, "el detalle de la maquila"), anios = anios,
-    tipo_compra = opcion(campos$tipo_compra, .prosp_tipos_compra),
-    frecuencia = opcion(campos$frecuencia, .prosp_frecuencias), calidades = varios(campos$calidades),
-    certificaciones = varios(campos$certificaciones), observaciones = .gestion_texto(campos$observaciones))
+  t <- tomada$tablas
   i <- match(id, t$empresas$empresa_id)
   t$empresas$sacos[i] <- .gestion_numero(campos$sacos, "volumen potencial", TRUE)
   t$empresas$margen[i] <- .gestion_numero(campos$margen, "margen esperado", TRUE)
   if (tomada$fila$etapa %in% c("PROSPECTO", "LEAD")) .prosp_criterios(t$empresas[i, , drop = FALSE])
-  t$empresa_potencial <- .gestion_upsert(.gestion_filas(t, "empresa_potencial"), fila, "empresa_id")
   t
 }

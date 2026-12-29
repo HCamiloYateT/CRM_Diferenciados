@@ -7,8 +7,8 @@
 # Título de cada columna del tablero; el nombre es la etapa a la que se arrastra la tarjeta.
 .prosp_columnas <- c(CONTACTO = "Contacto", PROSPECTO = "Prospecto", LEAD = "Lead", CLIENTE_ACTIVO = "Cliente",
                      A_RECUPERAR = "Por recuperar", DESCARTADO = "Descartado")
-.prosp_dimensiones <- c("Origen" = "origen", "País" = "pais", "Tipo de comprador" = "comprador",
-                        "Responsable" = "Responsable")
+.prosp_dimensiones <- c("Responsable" = "Responsable", "Origen" = "origen", "Región" = "region", "País" = "pais",
+                        "Tipo de comprador" = "comprador", "Foco" = "foco")
 
 .prosp_encabezado <- function(ns, titulo, nuevo = FALSE) {
   tagList(div(class = "d-flex flex-wrap align-items-center justify-content-between", h1(class = "mb-0", titulo),

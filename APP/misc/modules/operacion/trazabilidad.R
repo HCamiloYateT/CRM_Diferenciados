@@ -309,13 +309,6 @@
        diferencia = diferencia)
 }
 
-.traza_mercado_colapsable <- function(id, titulo, ...) {
-  if (.disponible_api("racafeShiny", "racafeCollapsible")) {
-    return(racafeShiny::racafeCollapsible(id, titulo, open = FALSE, ...))
-  }
-  tags$details(id = id, class = "border rounded p-2", tags$summary(titulo), ...)
-}
-
 .traza_mercado_numero <- function(valor) {
   if (length(valor) && is.finite(valor)) .formato_cantidad(round(valor, 2)) else "—"
 }
@@ -1195,11 +1188,10 @@
       tagList(lapply(seq_along(operaciones), function(i) {
         operacion <- operaciones[[i]]
         contenido <- ficha_logistica(operacion, i)
-        .traza_mercado_colapsable(ns(paste0("reserva_", prefijo, "_", i)),
-                                  paste("Reserva", .traza_campo(operacion$registros, "reserva"), "·",
-                                        .traza_campo(operacion$registros, "buque")),
-                                  contenido)
-      }), .traza_mercado_colapsable(ns(paste0("cuadro_", prefijo)), "Detalle completo del Cuadro de embarques",
+        .plegable_crm(ns(paste0("reserva_", prefijo, "_", i)),
+                      paste("Reserva", .traza_campo(operacion$registros, "reserva"), "·",
+                            .traza_campo(operacion$registros, "buque")), contenido)
+      }), .plegable_crm(ns(paste0("cuadro_", prefijo)), "Detalle completo del Cuadro de embarques",
         if (requireNamespace("writexl", quietly = TRUE)) {
           div(class = "text-right", racafeForms::racafeButtonDownload(ns("logistica_excel"), "Excel", size = "xs"))
         },
@@ -1259,7 +1251,7 @@
                 setNames(c("7", "15", "30", "60", "90", "180", "365"), paste(c(7, 15, 30, 60, 90, 180, 365), "días")),
                 selected = "30", empty = FALSE), columns = 2L),
             if (tiene_plot) plotly::plotlyOutput(ns("historico"), height = "275px"))),
-        .traza_mercado_colapsable(ns(paste0("indicadores_", clave_ui)), "Detalle completo de indicadores de mercado",
+        .plegable_crm(ns(paste0("indicadores_", clave_ui)), "Detalle completo de indicadores de mercado",
           if (requireNamespace("writexl", quietly = TRUE)) {
             div(class = "text-right", racafeForms::racafeButtonDownload(ns("mercado_excel"), "Excel", size = "xs"))
           },
