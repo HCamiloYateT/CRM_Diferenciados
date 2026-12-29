@@ -15,7 +15,10 @@
   tags$style(HTML(paste0(
     "@keyframes crm-espera { from { opacity: 0; pointer-events: none; } }",
     "#rsh-loader-host, body > .waiter-overlay:has(img[src*='loading_module'], img[src*='querying_data'])",
-    " { animation: crm-espera 1ms .6s both; }")))
+    " { animation: crm-espera 1ms .6s both; }",
+    # waiter fija la posición con medidas de la página: dentro de un panel la tarjeta debe ceñirse a él.
+    ".crm-espera-panel { position: relative !important; min-height: 180px; }",
+    ".crm-espera-panel > .waiter-overlay { inset: 0 !important; width: auto !important; height: auto !important; }")))
 )
 
 # Control ----
