@@ -48,7 +48,7 @@
     criterios <- etapa != "CONTACTO" || elegir(1:2) == 1L
     t$empresas <- rbind(t$empresas, data.frame(empresa_id = id, PerCod = cliente,
       empresa = sprintf("Empresa simulada %02d", i),
-      comprador = if (criterios) elegir(.prosp_compradores, c(4, 3, 2)) else NA_character_,
+      comprador = if (criterios) elegir(.prosp_compradores, c(3, 4, 3, 2, 2)) else NA_character_,
       pais = elegir(paises, 7:1), origen = origen, contacto = sprintf("Contacto simulado %02d", i),
       correo = NA_character_, telefono = NA_character_, sacos = if (criterios) elegir(seq(100, 1500, 50)) else NA_real_,
       margen = if (criterios) elegir(8:30) else NA_real_, referido = NA_character_,
@@ -96,6 +96,13 @@
     t <- .prosp_recordar(t, operacional, hoy, id, list(asesor = "LMGRANADOS", canal = elegir(.prosp_canales),
       fecha = Sys.time() + 86400 * elegir(1:20), mensaje = "Recordatorio simulado",
       persona = elegir(personas)), "SIMULACIÓN")
+  }
+  # Tipo y foco de los clientes, también de los anteriores al registro, para ver los filtros con datos.
+  for (codigo in antiguos) {
+    id <- paste0("cliente-", codigo)
+    pais <- clientes$pais[clientes$PerCod == codigo]
+    t <- .prosp_segmentar(t, operacional, hoy, id, list(pais = pais, comprador = elegir(.prosp_compradores),
+                                                        foco = elegir(.prosp_focos)), .prosp_segmento(t, id))
   }
   # Compras del PyG: cada pedido se factura unas semanas después y algunos dejan pérdida.
   compras <- pedidos[pedidos$fecha_creacion <= hoy - 15, , drop = FALSE]

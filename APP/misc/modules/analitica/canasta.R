@@ -3,7 +3,7 @@
 .can_dimensiones <- c(.ana_dimensiones, "Segmento RFMV" = "Segmento")
 .can_medidas_producto <- c("Clientes" = "Clientes", "% de clientes" = "Parte", "Canastas" = "Canastas",
                            "Sacos" = "Sacos", "Margen (COP)" = "Margen", "Margen por saco (COP)" = "MargenSaco")
-.can_matrices <- c("Lift" = "Lift", "Confianza (fila → columna)" = "Confianza", "Canastas conjuntas" = "Canastas",
+.can_matrices <- c("Elevación" = "Lift", "Confianza (fila → columna)" = "Confianza", "Canastas conjuntas" = "Canastas",
                    "Clientes conjuntos" = "Clientes", "Soporte" = "Soporte", "Sacos conjuntos" = "Sacos",
                    "Margen conjunto (COP millones)" = "Margen")
 .can_formatos <- c(Clientes = "entero", Canastas = "entero", Soporte = "percent", Confianza = "percent",
@@ -27,13 +27,13 @@
             "PyG y su fecha; en las demás, los pedidos vigentes y su fecha de creación."),
   .concepto("Soporte", "Canastas con A y B ÷ canastas analizadas."),
   .concepto("Confianza", "Canastas con A y B ÷ canastas con A."),
-  .concepto("Lift", "Confianza ÷ proporción de canastas con B."),
-  .concepto("Leverage", "Soporte − (proporción con A × proporción con B)."),
+  .concepto("Elevación", "Confianza ÷ proporción de canastas con B. En inglés se conoce como lift."),
+  .concepto("Exceso sobre lo esperado", "Soporte − (proporción con A × proporción con B)."),
   .concepto("Valor q", "Prueba exacta de Fisher con ajuste por comparaciones múltiples. Supone canastas",
             "independientes."),
-  .concepto("Lift mínimo", "Se vuelven a sortear los clientes 300 veces y se toma el valor que se supera en el 95 %.",
-            "Tiene en cuenta que un cliente aporta varias canastas."),
-  .concepto("Lift anterior", "El mismo cálculo en el período anterior de igual duración."),
+  .concepto("Elevación mínima", "Se vuelven a sortear los clientes 300 veces y se toma el valor que se supera en el",
+            "95 %. Tiene en cuenta que un cliente aporta varias canastas."),
+  .concepto("Elevación anterior", "El mismo cálculo en el período anterior de igual duración."),
   .concepto("Relación de volumen", "Sacos de B ÷ sacos de A, solo en las canastas que tienen los dos."),
   .concepto("Sacos de referencia", "Sacos de A del cliente × relación de volumen × factor de adopción."),
   .concepto("Margen de referencia", "Sacos de referencia × margen por saco de B en el período."),
@@ -42,10 +42,10 @@
 .can_glosario <- list(
   .concepto("Producto", "La marca o el nombre comercial de la línea, según el nivel elegido, sin homologar."),
   .concepto("Regla A → B", "Quien compra A también suele comprar B. No indica causa ni orden de compra."),
-  .concepto("Asociación relevante", "Cumple todos los mínimos y su lift mínimo es mayor que 1."),
-  .concepto("Estado de la regla", "Consolidada: también tenía lift mayor que 1 en el período anterior. Emergente: no",
-            "lo tenía. Nueva: antes no había canastas con los dos productos para compararla. Por confirmar: su lift",
-            "mínimo no pasa de 1."),
+  .concepto("Asociación relevante", "Cumple todos los mínimos y su elevación mínima es mayor que 1."),
+  .concepto("Estado de la regla", "Consolidada: también tenía una elevación mayor que 1 en el período anterior.",
+            "Emergente: no la tenía. Nueva: antes no había canastas con los dos productos para compararla. Por",
+            "confirmar: su elevación mínima no pasa de 1."),
   .concepto("No concluyente", "Combinación con menos canastas conjuntas que el mínimo."),
   .concepto("Oportunidad", "Cliente que compra A, no compró B en el período, está activo y no está descartado. Se",
             "cuenta una vez por producto, con la regla de más confianza."),
@@ -107,8 +107,8 @@ CanastaUI <- function(id) {
     .prosp_tabla_ui(ns("reglas")),
     .titulo_seccion("Matriz de productos", .ana_control(ns, "matriz", NULL, .can_matrices, empty = FALSE),
       "Los 12 productos con más clientes. Haga clic en una celda para ver quién compra los dos.", lectura = list(
-        .concepto("Lift", "Rojo: se compran juntos más de lo esperado. Gris oscuro: menos de lo esperado, sin que eso",
-                  "signifique que uno reemplaza al otro."),
+        .concepto("Elevación", "Rojo: se compran juntos más de lo esperado. Gris oscuro: menos de lo esperado, sin que",
+                  "eso signifique que uno reemplaza al otro."),
         .concepto("Confianza", "Lea por filas: de quienes compran el producto de la fila, qué parte compra el de la",
                   "columna. No es igual en las dos direcciones."),
         .concepto("Diagonal", "En canastas, clientes, soporte, sacos y margen muestra el producto solo."),
@@ -121,7 +121,7 @@ CanastaUI <- function(id) {
         lectura = list(
           .concepto("Derecha", "La combinación aparece en más canastas."),
           .concepto("Arriba", "Quien compra el primero compra más veces el segundo."),
-          .concepto("Color", "Entre más rojo, mayor lift."))),
+          .concepto("Color", "Entre más rojo, mayor elevación."))),
         .prosp_grafica_ui(ns("dispersion"), 420)),
       .ana_mitad(.titulo_seccion("Red de productos",
         .ana_control(ns, "nodo", NULL, c("Tamaño: clientes" = "Clientes", "Tamaño: sacos" = "Sacos",
@@ -129,20 +129,20 @@ CanastaUI <- function(id) {
         lectura = list(
           .concepto("Flechas", "Van del producto que se compra al que suele acompañarlo; más gruesas si la combinación",
                     "aparece más. En gris, las que están por confirmar."),
-          .concepto("Alcance", "Las 25 reglas de dos productos con mayor lift."))),
+          .concepto("Alcance", "Las 25 reglas de dos productos con mayor elevación."))),
         .prosp_grafica_ui(ns("red"), 420))))
   evolucion <- tagList(
     fluidRow(column(12, class = "col-lg-6", .prosp_selector(ns, "regla", "Regla", NULL, empty = FALSE)),
              .ana_elegir(ns, "grano", "Ver por", c("Trimestre" = "trimestre", "Mes" = "mes"), empty = FALSE)),
     fluidRow(.ana_mitad(.titulo_seccion("Soporte y confianza"), .prosp_grafica_ui(ns("evolucion"), 300)),
-             .ana_mitad(.titulo_seccion("Lift", descripcion = "Por encima de 1, se compran juntos más de lo esperado."),
+             .ana_mitad(.titulo_seccion("Elevación",
+                                                 descripcion = "Mayor que 1: se compran juntos más de lo esperado."),
                         .prosp_grafica_ui(ns("evolucion_lift"), 300))),
     .prosp_tabla_ui(ns("evolucion_tabla"), searchable = FALSE),
     .nota_pie_crm(paste("Últimos 8 períodos; el último puede estar incompleto. Con pocas canastas las medidas cambian",
                         "mucho de un período a otro.")))
   oportunidades <- tagList(
-    .titulo_seccion("Oportunidades por producto", descripcion = paste("Haga clic en una fila para ver los clientes en",
-                                                                    "el detalle.")),
+    .titulo_seccion("Oportunidades por producto", descripcion = "Haga clic en una fila para ver los clientes."),
     .prosp_tabla_ui(ns("por_producto")),
     .titulo_seccion("Oportunidades por segmento RFMV"), .prosp_tabla_ui(ns("por_segmento"), searchable = FALSE),
     .nota_pie_crm(paste("Los sacos y el margen de referencia son un escenario con el factor de adopción elegido. No",
@@ -155,18 +155,17 @@ CanastaUI <- function(id) {
       .ana_filtros_ui(ns, .can_dimensiones),
       .plegable_crm(ns("parametros"), "Parámetros de las reglas", fluidRow(
         numero("soporte", "Soporte mínimo", 1, suffix = "%", max = 100),
-        numero("confianza", "Confianza mínima", 20, suffix = "%", max = 100), numero("lift", "Lift mayor que", 1),
+        numero("confianza", "Confianza mínima", 20, suffix = "%", max = 100), numero("lift", "Elevación mayor que", 1),
         numero("canastas", "Canastas conjuntas, mínimo", 10), numero("clientes", "Clientes conjuntos, mínimo", 5),
         numero("adopcion", "Factor de adopción", 25, suffix = "%", max = 100),
         .ana_elegir(ns, "antecedente", "Producto de origen", NULL, multiple = TRUE, empty_label = "Todos"),
         .ana_elegir(ns, "consecuente", "Producto asociado", NULL, multiple = TRUE, empty_label = "Todos"))),
       uiOutput(ns("estado")),
-      .titulo_seccion("Indicadores", metodologia = .can_metodologia, glosario = .can_glosario), uiOutput(ns("kpis")),
+      .titulo_seccion("Indicadores", .boton(ns("ver_todos"), "Ver clientes", "table-list"),
+                      metodologia = .can_metodologia, glosario = .can_glosario), uiOutput(ns("kpis")),
       racafeForms::racafeTabs(id = ns("seccion"), engine = "bs4dash", tabPanel("Portafolio", portafolio),
                               tabPanel("Asociaciones", asociaciones), tabPanel("Evolución", evolucion),
-                              tabPanel("Oportunidades", oportunidades)),
-      .titulo_seccion("Detalle de clientes"), uiOutput(ns("seleccion")),
-      .prosp_tabla_ui(ns("detalle"), texto = "Haga clic en el código para abrir la ficha del cliente."))
+                              tabPanel("Oportunidades", oportunidades)))
 }
 
 # Servidor ----
@@ -174,7 +173,7 @@ CanastaUI <- function(id) {
 Canasta <- function(id, datos, consultar) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
-    elegido <- .ana_seleccion(input, output, session)
+    elegido <- .ana_modal(session)
     base <- reactive({
       d <- datos$clientes()
       d$Segmento <- datos$segmento(d$PerCod)
@@ -287,6 +286,7 @@ Canasta <- function(id, datos, consultar) {
       elegido$fijar(caja, if (caja == "Clientes multiproducto") por_cliente()$PerCod[por_cliente()$Productos > 1L] else
         unique(oportunidades()$PerCod))
     })
+    observeEvent(input$ver_todos, elegido$fijar("Clientes", por_cliente()$PerCod))
     # Portafolio ----
     output$productos <- plotly::renderPlotly({
       medida <- req(input$medida)
@@ -315,7 +315,8 @@ Canasta <- function(id, datos, consultar) {
     # Asociaciones ----
     tabla <- .ana_tabla("reglas", con_reglas, c(Antecedente = "Si compra", Consecuente = "También compra",
       Estado = "Estado", Canastas = "Canastas", Clientes = "Clientes", Soporte = "Soporte", Confianza = "Confianza",
-      Lift = "Lift", LiftMinimo = "Lift mínimo", LiftPrevio = "Lift anterior", Leverage = "Leverage",
+      Lift = "Elevación", LiftMinimo = "Elevación mínima", LiftPrevio = "Elevación anterior",
+      Leverage = "Exceso sobre lo esperado",
       ValorQ = "Valor q", SacosA = "Sacos A", SacosB = "Sacos B", Sacos = "Sacos conjuntos",
       Relacion = "Relación B/A", MargenA = "Margen A", MargenB = "Margen B", Margen = "Margen conjunto",
       MargenSaco = "Margen por saco", Potenciales = "Clientes potenciales"), .can_formatos, id_col = "Regla",
@@ -368,13 +369,14 @@ Canasta <- function(id, datos, consultar) {
       tamano <- abs(r[[req(input$burbuja)]])
       f <- function(campo) vapply(r[[campo]], .ana_texto, character(1), .can_formatos[[campo]])
       texto <- paste0("<b>", htmltools::htmlEscape(r$Nombre), "</b><br>Soporte: ", f("Soporte"), "<br>Confianza: ",
-                      f("Confianza"), "<br>Lift: ", f("Lift"), "<br>Sacos: ", f("Sacos"), "<br>Margen: ", f("Margen"))
+                      f("Confianza"), "<br>Elevación: ", f("Lift"), "<br>Sacos: ", f("Sacos"), "<br>Margen: ",
+                      f("Margen"))
       p <- plotly::plot_ly(x = as.list(r$Soporte), y = as.list(r$Confianza), type = "scatter", mode = "markers",
         height = 420, customdata = as.list(r$Regla), hovertext = as.list(texto),
         hovertemplate = "%{hovertext}<extra></extra>",
         marker = list(size = as.list(9 + 25 * sqrt(tamano / max(tamano, 1e-9))), color = as.list(r$Lift),
                       colorscale = list(list(0, "#F0B9B3"), list(1, "#B3001B")), showscale = nrow(r) > 1L,
-                      colorbar = list(title = "Lift", thickness = 10, len = 0.6), opacity = 0.85,
+                      colorbar = list(title = "Elevación", thickness = 10, len = 0.6), opacity = 0.85,
                       line = list(color = "#FFFFFF", width = 1)))
       eje <- function(titulo) list(title = list(text = titulo, standoff = 12), tickformat = ".1%", automargin = TRUE)
       .ana_clicable(.presupuesto_plot(p, list(hovermode = "closest", showlegend = FALSE, margin = list(l = 60, b = 60),
@@ -406,13 +408,13 @@ Canasta <- function(id, datos, consultar) {
             "percent")
     })
     output$evolucion_lift <- plotly::renderPlotly({
-      p <- serie("Lift", c(Lift = .ana_colores[["rojo"]]), "unit")
+      p <- serie("Lift", c(`Elevación` = .ana_colores[["rojo"]]), "unit")
       plotly::layout(p, shapes = list(list(type = "line", x0 = 0, x1 = 1, xref = "paper", y0 = 1, y1 = 1,
                                            line = list(color = "#6B7280", dash = "dot"))))
     })
     .ana_tabla("evolucion_tabla", reactive(evolucion()[rev(seq_len(nrow(evolucion()))), , drop = FALSE]),
       c(Grupo = "Período", Canastas = "Canastas", Clientes = "Clientes", Soporte = "Soporte", Confianza = "Confianza",
-        Lift = "Lift", Sacos = "Sacos", Margen = "Margen"), .can_formatos, searchable = FALSE,
+        Lift = "Elevación", Sacos = "Sacos", Margen = "Margen"), .can_formatos, searchable = FALSE,
       nombre_archivo = "canasta_evolucion")
     # Oportunidades ----
     con_oportunidades <- reactive({
@@ -420,7 +422,7 @@ Canasta <- function(id, datos, consultar) {
       oportunidades()
     })
     etiquetas <- c(Clientes = "Clientes potenciales", Nunca = "Nunca lo compraron", Confianza = "Confianza",
-                   Lift = "Lift", SacosOrigen = "Sacos actuales", MargenOrigen = "Margen actual",
+                   Lift = "Elevación", SacosOrigen = "Sacos actuales", MargenOrigen = "Margen actual",
                    SacosRef = "Sacos de referencia", MargenRef = "Margen de referencia")
     por_producto <- reactive({
       x <- .can_resumen_oportunidades(con_oportunidades(), c("Origen", "Recomendado"))
@@ -465,7 +467,7 @@ Canasta <- function(id, datos, consultar) {
       Productos = "Productos", Portafolio = "Portafolio", Ultima = "Última compra", Canastas = "Canastas",
       Sacos = "Sacos", Margen = "Margen", MargenSaco = "Margen por saco", Recomendado = "Producto recomendado",
       Origen = "Porque compra", Historia = "Relación con el producto", MismoPais = "Se vende en su país",
-      Soporte = "Soporte", Confianza = "Confianza", Lift = "Lift", SacosRef = "Sacos de referencia",
+      Soporte = "Soporte", Confianza = "Confianza", Lift = "Elevación", SacosRef = "Sacos de referencia",
       MargenRef = "Margen de referencia", Accion = "Acción sugerida"), .can_formatos, id_col = "PerCod",
       modo_seleccion = "fila", nombre_archivo = "canasta_clientes")
     observeEvent(tabla_clientes$seleccion(), {
@@ -484,7 +486,8 @@ Canasta <- function(id, datos, consultar) {
                                                                          ficha$Segmento, "que pasan los filtros.")),
         .prosp_tabla_ui(ns("ficha"), searchable = FALSE),
         .titulo_seccion("Productos recomendados"), .prosp_tabla_ui(ns("ficha_recomendados"), searchable = FALSE),
-        .boton(ns("consultar"), "Consulta por cliente", "user")))
+        div(class = "d-flex flex-wrap", style = "gap:8px;", elegido$boton(),
+            .boton(ns("consultar"), "Consulta por cliente", "user"))))
     })
     abierto <- reactiveVal(NULL)
     .ana_tabla("ficha", reactive({
@@ -511,7 +514,8 @@ Canasta <- function(id, datos, consultar) {
       validate(need(NROW(o) > 0L, "Sin productos para recomendar con las reglas del período."))
       o
     }), c(Recomendado = "Producto", Origen = "Porque compra", Historia = "Relación con el producto",
-          Confianza = "Confianza", Lift = "Lift", SacosRef = "Sacos de referencia", MargenRef = "Margen de referencia"),
+          Confianza = "Confianza", Lift = "Elevación", SacosRef = "Sacos de referencia",
+          MargenRef = "Margen de referencia"),
       .can_formatos, id_col = "Recomendado", searchable = FALSE, nombre_archivo = "canasta_recomendados")
     observeEvent(input$consultar, {
       removeModal()

@@ -24,15 +24,6 @@ VistaUI <- function(id, vista) {
       uiOutput(ns("dependencias")), uiOutput(ns("nota")))
 }
 
-# Vista de analítica por construir: muestra el alcance propuesto para definirlo.
-.AnaliticaUI <- function(vista) {
-  div(class = "crm-vista", h1(vista$titulo), .nota("En construcción"),
-      .panel_vista("Alcance por definir",
-                   racafeForms::racafeInfoGrid(columns = 1, lapply(names(vista$nota), function(campo) {
-                     racafeForms::racafeInfoItem(campo, vista$nota[[campo]])
-                   }))))
-}
-
 .formato_cantidad <- function(x) {
   if (!length(x) || is.na(x)) return("No disponible")
   format(x, big.mark = ".", decimal.mark = ",", trim = TRUE, scientific = FALSE, digits = 10L)

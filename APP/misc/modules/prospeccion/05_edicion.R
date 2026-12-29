@@ -238,10 +238,6 @@
                                 if (fila$pais %in% names(paises)) fila$pais, crear = FALSE),
             elegir("region", "Región", names(.prosp_regiones))),
     .titulo_seccion("Tipo y foco"),
-    if (!fila$comprador %in% c(NA, .prosp_compradores)) {
-      .nota(paste0("Tipo registrado antes: ", fila$comprador, ". Elija el que corresponde en la lista vigente."),
-            "warning")
-    },
     renglon(elegir("comprador", "Tipo de comprador", .prosp_compradores), elegir("foco", "Foco", .prosp_focos)),
     .edicion_guardar(ns, "Guardar segmentación"))
 }

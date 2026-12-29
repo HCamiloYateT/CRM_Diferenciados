@@ -37,7 +37,8 @@
   .concepto("Incidencia acumulada", "Parte de los contactos que ya compró, o se descartó, tantos días después del",
             "registro (Aalen-Johansen). Los contactos abiertos cuentan hasta el corte y un descarte cierra la",
             "posibilidad de comprar."),
-  .concepto("Concentración (HHI)", "Suma de (sacos del cliente ÷ sacos del canal)². Cerca de 1, depende de uno solo."),
+  .concepto("Índice de concentración", "Suma de (sacos del cliente ÷ sacos del canal)². Cerca de 1, depende de uno",
+            "solo."),
   .concepto("CAC", "N/D: falta registrar el costo de cada canal. No se estima sin ese dato."))
 .cnl_glosario <- list(
   .concepto("Canal", "El primer origen que se registró para la empresa. Editarlo después no cambia su historia."),
@@ -406,7 +407,8 @@ Canales <- function(id, datos, prosp, acciones) {
     })
     .ana_tabla("concentracion", reactive(.prosp_agrupar(d(), d()$origen, .cnl_concentracion)),
       c(Grupo = "Canal", Compradores = "Clientes con compras", Principales = "Sacos de los 5 principales",
-        HHI = "HHI de sacos", Mediana = "Margen mediano por cliente", Antiguedad = "Días desde el registro, mediana"),
+        HHI = "Índice de concentración", Mediana = "Margen mediano por cliente",
+        Antiguedad = "Días desde el registro, mediana"),
       c(Compradores = "entero", Principales = "percent", HHI = "unit", Mediana = "moneda_entera",
         Antiguedad = "entero"), searchable = FALSE, nombre_archivo = "canales_concentracion")
     # Cohortes ----
