@@ -2,32 +2,35 @@
 
 .comercial_potencial <- "Potencial comercial en construcción con datos de SICEX"
 
-# Calcula recencia, frecuencia y margen por cliente al corte, y su segmento RFM.
-.comercial_rfm <- function(margenes, corte) {
+# Historia de compras de cada cliente al corte, con las medidas que necesita el modelo BG/NBD.
+.comercial_compras <- function(margenes, corte) {
   d <- margenes[which(margenes$fecha <= corte & !is.na(margenes$PerCod)), , drop = FALSE]
   dias <- dplyr::summarise(dplyr::group_by(d, PerCod, fecha),
                            sacos = .dp_suma(sacos_cierre_70), margen = .dp_suma(MNFCC), .groups = "drop")
   compras <- dias[which(dias$sacos > 0), , drop = FALSE]
-  rfm <- dplyr::summarise(dplyr::group_by(compras, PerCod),
-                          Primera = min(fecha), Ultima = max(fecha), Compras = dplyr::n(), .groups = "drop")
-  margen <- .dp_agregar(dias$PerCod, dias$margen, rfm$PerCod)
-  puntaje <- function(x) ceiling(rank(x, na.last = "keep", ties.method = "average") / max(1L, sum(is.finite(x))) * 5)
-  rfm$RecenciaDias <- as.integer(corte - rfm$Ultima)
-  rfm$Frecuencia <- rfm$Compras - 1L
-  rfm$tx <- as.numeric(rfm$Ultima - rfm$Primera) / 7
-  rfm$T <- as.numeric(corte - rfm$Primera) / 7
-  rfm$MargenPorCompra <- margen / rfm$Compras
-  rfm$R <- puntaje(-rfm$RecenciaDias)
-  rfm$F <- puntaje(rfm$Compras)
-  rfm$M <- puntaje(margen)
-  rfm$SegmentoRFM <- dplyr::case_when(
-    rfm$Compras == 1 ~ "Compra única observada",
-    rfm$R >= 4 & rfm$F >= 4 & rfm$M >= 4 ~ "Leales de alto margen",
-    rfm$R >= 4 & rfm$F >= 4 ~ "Leales de menor margen",
-    rfm$R <= 2 & rfm$M >= 4 ~ "Alto margen en riesgo",
-    rfm$R <= 2 & rfm$F >= 4 ~ "Leales en riesgo",
-    rfm$R <= 2 ~ "Inactivos relativos", TRUE ~ "En desarrollo")
-  rfm
+  x <- dplyr::summarise(dplyr::group_by(compras, PerCod), Primera = min(fecha), Ultima = max(fecha),
+                        Compras = dplyr::n(), SacosTotal = sum(sacos), .groups = "drop")
+  margen <- .dp_agregar(dias$PerCod, dias$margen, x$PerCod)
+  x$RecenciaDias <- as.integer(corte - x$Ultima)
+  x$Frecuencia <- x$Compras - 1L
+  x$tx <- as.numeric(x$Ultima - x$Primera) / 7
+  x$T <- as.numeric(corte - x$Primera) / 7
+  x$MargenPorCompra <- margen / x$Compras
+  x
+}
+
+# Compras esperadas acumuladas al final de cada mes futuro: una fila por cliente y una columna por mes.
+.clv_compras <- function(compras, corte, meses, ajuste = racafeForecast::AjustarBGNBD(compras)) {
+  limites <- lubridate::add_with_rollback(corte, lubridate::period(month = seq_len(meses)))
+  matrix(vapply(as.list(limites), function(limite) {
+    racafeForecast::PredecirBGNBD(compras, ajuste, as.numeric(limite - corte) / 7)$ComprasEsperadas
+  }, numeric(nrow(compras))), nrow = nrow(compras))
+}
+
+# Valor presente del margen esperado: las compras de cada mes, por el margen medio, con la tasa anual de descuento.
+.clv_valor <- function(acumuladas, margen, tasa) {
+  por_mes <- acumuladas - cbind(0, acumuladas[, -ncol(acumuladas), drop = FALSE])
+  drop(por_mes %*% (1 + tasa)^(-seq_len(ncol(acumuladas)) / 12)) * margen
 }
 
 # Reúne cohorte, segmento, tier y CLV por cliente; informa lo que falta para el CLV.
@@ -55,26 +58,17 @@
   if (!all(campos %in% names(margenes)) || length(corte) != 1L || is.na(corte)) {
     return(list(tabla = d, estado = "CLV pendiente de compras y margen conciliados en el PyG."))
   }
-  rfm <- .comercial_rfm(margenes, corte)
-  i <- match(d$PerCod, rfm$PerCod)
-  d$RFM <- rfm$SegmentoRFM[i]
-  d$`Días desde última compra` <- rfm$RecenciaDias[i]
-  d$`Días con compras` <- rfm$Compras[i]
+  compras <- .comercial_compras(margenes, corte)
+  i <- match(d$PerCod, compras$PerCod)
+  rfmv <- .rfmv_base(.ana_ventas(margenes), corte, .ana_ventana(12L), .ana_ventana(6L))
+  d$RFMV <- rfmv$Segmento[match(d$PerCod, rfmv$PerCod)]
+  d$`Días desde última compra` <- compras$RecenciaDias[i]
+  d$`Días con compras` <- compras$Compras[i]
   estado <- "CLV estimado a 12 meses, con descuento anual del 12 % y margen por día de compra del PyG."
   if (!.disponible_api("racafeForecast", "AjustarBGNBD") || !.disponible_api("racafeForecast", "PredecirBGNBD")) {
     return(list(tabla = d, estado = "CLV pendiente del modelo BG/NBD de Racafé."))
   }
-  pred <- tryCatch({
-    ajuste <- racafeForecast::AjustarBGNBD(rfm)
-    limites <- lubridate::add_with_rollback(corte, lubridate::period(seq_len(12L), units = "month"))
-    anterior <- clv <- rep(0, nrow(rfm))
-    for (j in seq_along(limites)) {
-      compra <- racafeForecast::PredecirBGNBD(rfm, ajuste, as.numeric(limites[j] - corte) / 7)
-      clv <- clv + (compra$ComprasEsperadas - anterior) * rfm$MargenPorCompra / 1.12^(j / 12)
-      anterior <- compra$ComprasEsperadas
-    }
-    clv
-  }, error = identity)
+  pred <- tryCatch(.clv_valor(.clv_compras(compras, corte, 12L), compras$MargenPorCompra, 0.12), error = identity)
   if (inherits(pred, "error")) {
     return(list(tabla = d, estado = paste("CLV no disponible.", conditionMessage(pred))))
   }
