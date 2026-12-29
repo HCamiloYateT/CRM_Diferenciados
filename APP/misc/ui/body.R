@@ -25,5 +25,5 @@
   tabs <- c(list(bs4TabItem(tabName = "inicio", tags$main(class = "template-main", .InicioDiferenciadosUI()))),
             tabs, list(bs4TabItem(tabName = "presupuesto_cero",
                                   .contenido_tab(.PresupuestoCeroUI("presupuesto_cero")))))
-  bs4DashBody(.recursos_compartidos, .overlay_crm, do.call(bs4TabItems, tabs))
+  bs4DashBody(.recursos_compartidos, .preloaders_ui, do.call(bs4TabItems, tabs))
 }

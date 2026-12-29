@@ -75,6 +75,7 @@
     escribir = function(funcion, motivo, referencia) {
       d <- fuente()
       if (simulado()) {
+        .preloader(session, "guardar")
         simulacion(list(tablas = funcion(d$tablas, d$operacional, d$corte, identidad$usuario %||% "SIMULACIÓN"),
                         operacional = d$operacional))
         return(invisible(NULL))

@@ -118,6 +118,7 @@
 }
 
 .gestion_actualizar <- function(raiz, funcion, usuario, motivo, referencia) {
+  .preloader(shiny::getDefaultReactiveDomain(), "guardar")
   almacen <- AbrirPersistenciaRDS(raiz, list(crm = .gestion_contratos()))
   ActualizarCorteRDS(almacen, "crm", funcion, usuario = usuario, motivo = motivo,
                      referencia = referencia, ampliar = TRUE)

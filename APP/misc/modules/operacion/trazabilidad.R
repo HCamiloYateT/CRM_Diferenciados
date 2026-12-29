@@ -79,27 +79,14 @@
           .selector_clientes(ns("pedido"), "Pedido", placeholder = "Buscar por pedido o cliente")),
       uiOutput(ns("ficha")),
       do.call(bs4Dash::tabsetPanel, c(list(id = ns("pestana")), list(
-        tabPanel("Líneas de embarque", value = "lineas", div(
-          shiny::tagAppendChildren(uiOutput(ns("composicion_lineas")),
-            if (.disponible_api("racafeShiny", "racafePreloader")) {
-              racafeShiny::racafePreloader("calculando", "Preparando composición…", show_logo = FALSE)$html
-            }))),
-        tabPanel("Mercado al crear el pedido", value = "mercado", shiny::tagAppendChildren(
-          uiOutput(ns("tablero_mercado")), if (.disponible_api("racafeShiny", "racafePreloader")) {
-            racafeShiny::racafePreloader("consultar", "Consultando histórico de mercado…", show_logo = FALSE)$html
-          }))),
+        tabPanel("Líneas de embarque", value = "lineas", div(uiOutput(ns("composicion_lineas")))),
+        tabPanel("Mercado al crear el pedido", value = "mercado", uiOutput(ns("tablero_mercado")))),
         list(tabPanel("Lotes", value = "lotes", uiOutput(ns("fichas_lotes"))),
-             tabPanel("Logística", value = "logistica", shiny::tagAppendChildren(uiOutput(ns("logistica")),
-               if (.disponible_api("racafeShiny", "racafePreloader")) {
-                 racafeShiny::racafePreloader("calculando", "Preparando logística…", show_logo = FALSE)$html
-               }))),
+             tabPanel("Logística", value = "logistica", uiOutput(ns("logistica")))),
         list(tabPanel("Facturación", value = "facturacion",
                       racafeForms::racafeInputRadio(ns("vista_facturacion"), "Vista",
                         c("Por factura" = "factura", "Por lote" = "lote"), selected = "factura"),
-                      shiny::tagAppendChildren(uiOutput(ns("fichas_facturacion")),
-                        if (.disponible_api("racafeShiny", "racafePreloader")) {
-                          racafeShiny::racafePreloader("calculando", "Preparando facturación…", show_logo = FALSE)$html
-                        }))),
+                      uiOutput(ns("fichas_facturacion")))),
         list(tabPanel("Cartera y pagos", value = "cartera", uiOutput(ns("detalle_cartera")))),
         list(tabPanel("Cierre financiero", value = "cierre", uiOutput(ns("margen_total"))),
              tabPanel("Cronología", value = "cronologia", uiOutput(ns("cronologia"))))))
@@ -428,7 +415,10 @@
       .traza_columnas(datos[tiene_dato, , drop = FALSE], campos)
     }
     kg <- reactive(.traza_peso(lineas()))
-    historico <- reactive(tryCatch(.traza_mercado_historico(.LeerHistoricoIndicadores()), error = function(e) NULL))
+    historico <- reactive({
+      .preloader(session, "consultar")
+      tryCatch(.traza_mercado_historico(.LeerHistoricoIndicadores()), error = function(e) NULL)
+    })
     mercado <- reactive({
       req(identical(input$pestana, "mercado"))
       dia <- ficha()$pedido$fecha_creacion

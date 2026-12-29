@@ -96,6 +96,7 @@
       return(aviso("Falta configurar RACAFE_MAIL_FROM o RACAFE_MAIL_CRED en el servidor."))
     }
     mensaje <- .correo_asignacion(id, campos, creador, catalogo, cliente)
+    .preloader(session, "enviar")
     .correo_enviar(mensaje, config)
     racafeForms::racafeNotify(session, "Correo enviado", mensaje$para, type = "success")
   }, error = function(e) {

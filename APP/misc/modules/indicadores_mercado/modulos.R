@@ -4,23 +4,12 @@
   .disponible_api("racafeShiny", funcion) && requireNamespace("gt", quietly = TRUE)
 }
 
-.CargaIndicadoresUI <- function(ns, contenido) {
-  if (.disponible_api("racafeShiny", "racafeOverlayLoader") &&
-      .disponible_api("racafeShiny", "racafeUpdateOverlayLoader")) {
-    return(racafeShiny::racafeOverlayLoader("carga", contenido, size = 44, ns = ns, triggers = "actualizar"))
-  }
-  shiny::div(class = "crm-indicadores-carga", shiny::uiOutput(ns("cargando")), contenido)
-}
+.CargaIndicadoresUI <- function(ns, contenido) shiny::div(id = ns("carga"), class = "position-relative", contenido)
 
-.EstadoCargaIndicadores <- function(session, output, cargando) {
-  if (.disponible_api("racafeShiny", "racafeOverlayLoader") &&
-      .disponible_api("racafeShiny", "racafeUpdateOverlayLoader")) {
-    shiny::observe(racafeShiny::racafeUpdateOverlayLoader(session, "carga", cargando()))
-  } else {
-    output$cargando <- shiny::renderUI({
-      if (cargando()) .nota("Consultando indicadores…")
-    })
-  }
+# La espera cubre solo los indicadores: el resto de la página sigue a la vista.
+.EstadoCargaIndicadores <- function(session, cargando) {
+  espera <- .preloader_manual(session, "consultar", "carga")
+  shiny::observeEvent(cargando(), if (cargando()) espera$show() else espera$hide(), ignoreInit = TRUE)
 }
 
 # La unidad conserva un estilo neutro incluso dentro de una celda con tendencia.
@@ -140,7 +129,7 @@ ComparacionIndicadores <- function(id, activo, vigentes) {
   shiny::moduleServer(id, function(input, output, session) {
     resultado <- shiny::reactiveVal(NULL)
     cargando <- shiny::reactiveVal(FALSE)
-    .EstadoCargaIndicadores(session, output, cargando)
+    .EstadoCargaIndicadores(session, cargando)
     consultar <- function(forzar = FALSE) {
       if (shiny::isolate(cargando())) return(invisible(NULL))
       inicio <- shiny::isolate(input$fecha_anterior)
