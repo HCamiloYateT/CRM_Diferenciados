@@ -6,7 +6,7 @@
     consulta_cliente = "user", consulta_pedido = "receipt", historico_producto = "mug-hot",
     historico_pais = "location-dot", historico_cliente = "user-clock", historico_creador = "user-pen",
     kanban = "table-columns", contactos = "address-book", prospectos = "handshake",
-    leads = "user-plus", clientes_nuevos = "user-check", clientes_activos = "users",
+    leads = "user-plus", clientes = "users",
     clientes_recuperar = "user-clock", descartados = "ban", conversiones = "right-left",
     cohortes = "people-arrows", analitica_rfm = "users-viewfinder", analitica_canasta = "basket-shopping",
     analitica_canales = "bullhorn", analitica_recompra = "rotate", analitica_valor = "gem",
