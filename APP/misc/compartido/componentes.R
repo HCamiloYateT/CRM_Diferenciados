@@ -61,27 +61,12 @@
 }
 
 # Tabla con todas las filas a la vista: se desplaza por dentro, con el encabezado fijo, y no pasa de 500 px con sus
-# controles.
+# controles. Requiere racafeShiny 1.6.1: las versiones anteriores tardan más de 30 s con 800 filas.
 .tabla_desplazable <- function(d, ...) {
   tabla <- racafeShiny::racafeTableVancouver(d, header_color = "#495057", header_width = 1.5, decimals = NULL,
                                              max_height = 440, ...)
-  tabla <- gt::tab_style(tabla, "position:sticky;top:0;z-index:1;background:#FFFFFF;", gt::cells_column_labels())
-  structure(tabla, class = c("crm_tabla", setdiff(class(tabla), c("rsh_vancouver_gt", "rsh_compact_gt"))))
+  gt::tab_style(tabla, "position:sticky;top:0;z-index:1;background:#FFFFFF;", gt::cells_column_labels())
 }
-
-# Hace únicos los id de los encabezados, como racafeShiny, pero en una pasada: allí 800 filas tardan más de 30 s.
-# shortcut: solo para encabezados de un nivel; quitar cuando racafeShiny::as.tags.rsh_compact_gt sea lineal.
-.as_tags_crm_tabla <- function(x, ...) {
-  tag <- NextMethod("as.tags")
-  tag$attribs$style <- paste0(tag$attribs$style, ";max-height:", attr(x, "rsh_max_height"), ";max-width:100%;")
-  tag$children <- lapply(tag$children, function(hijo) {
-    if (!inherits(hijo, "html")) return(hijo)
-    HTML(gsub('(<t[hd]\\b[^>]*?\\s(?:id|headers)=")', paste0("\\1", tag$attribs$id, "-"), hijo, perl = TRUE))
-  })
-  tag
-}
-registerS3method("as.tags", "crm_tabla", .as_tags_crm_tabla, envir = asNamespace("htmltools"))
-
 .tabla_completa <- function(id, datos, ...) {
   racafeModulos::TablaVancouverServer(id, datos, ..., page_size = .Machine$integer.max, tabla_fn = .tabla_desplazable,
                                       descargable = requireNamespace("writexl", quietly = TRUE))
