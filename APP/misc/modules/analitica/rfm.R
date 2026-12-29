@@ -1,24 +1,27 @@
 # Segmentación RFM ----
 
 # Segmentos que asigna .comercial_rfm(), del más valioso al menos activo, y la acción sugerida.
-.rfm_segmentos <- c("Leales recientes", "En desarrollo", "Compra única observada", "Leales en riesgo",
-                    "Inactivos relativos")
-.rfm_acciones <- c("Retener con prioridad", "Aumentar la frecuencia", "Buscar la segunda compra",
-                   "Contactar cuanto antes", "Recuperar o descartar")
+.rfm_segmentos <- c("Leales de alto margen", "Leales de menor margen", "En desarrollo", "Compra única observada",
+                    "Alto margen en riesgo", "Leales en riesgo", "Inactivos relativos")
+.rfm_acciones <- c("Retener con prioridad", "Mejorar el margen", "Aumentar la frecuencia",
+                   "Buscar la segunda compra", "Contactar cuanto antes", "Reactivar", "Recuperar o descartar")
 .rfm_sin_compras <- "Sin compras aún"
 # Nombres cortos para los ejes del mapa de cambios.
-.rfm_cortos <- c("Leales", "Desarrollo", "Compra única", "En riesgo", "Inactivos", "Sin compras")
-.rfm_cajas <- c(`Clientes con compras` = "users", `Leales recientes` = "medal",
-                `Leales en riesgo` = "triangle-exclamation", `Compra única` = "1",
+.rfm_cortos <- c("Leales alto margen", "Leales menor margen", "Desarrollo", "Compra única", "Alto margen en riesgo",
+                 "Leales en riesgo", "Inactivos", "Sin compras")
+.rfm_cajas <- c(`Clientes con compras` = "users", `Leales de alto margen` = "medal",
+                `Alto margen en riesgo` = "triangle-exclamation", `Compra única` = "1",
                 `Cambiaron de segmento` = "right-left")
 .rfm_metodologia <- c(
   "Fuente: PyG hasta la fecha de corte. Una compra es un día con sacos cerrados mayores que cero.",
   "R (recencia): días desde la última compra. F (frecuencia): días con compra. M (margen): MNFCC histórico.",
   paste("Cada medida se puntúa de 1 a 5 por su posición entre todos los clientes: 5 es el mejor quinto. El puntaje es",
         "relativo, así que puede cambiar por lo que compren los demás."),
-  paste("Leales recientes: R y F de 4 o 5. Leales en riesgo: F de 4 o 5 y R de 1 o 2. Compra única: un solo día con",
-        "compra. Inactivos relativos: los demás con R de 1 o 2. En desarrollo: el resto."),
-  "El margen no define el segmento: ordena a quién atender primero dentro de cada uno.",
+  paste("Compra única: un solo día con compra. Leales: R y F de 4 o 5; son de alto margen si M también es de 4 o 5.",
+        "Alto margen en riesgo: R de 1 o 2 y M de 4 o 5, con cualquier frecuencia."),
+  paste("Leales en riesgo: R de 1 o 2 y F de 4 o 5, con menor margen. Inactivos relativos: los demás con R de 1 o 2.",
+        "En desarrollo: el resto."),
+  "M suma el margen de toda la historia, así que favorece a los clientes antiguos y de mayor volumen.",
   paste("El segmento anterior repite el cálculo con las compras conocidas a esa fecha. No equivale a las etapas de",
         "Prospección, que usan el ciclo propio de cada cliente y los pedidos."),
   "Los filtros del panel derecho limitan los clientes que se muestran, sin cambiar sus puntajes.")
@@ -60,12 +63,12 @@
     .presupuesto_formato(.presupuesto_razon(sum(valor[filas], na.rm = TRUE), sum(valor, na.rm = TRUE)), "percent")
   }
   cambio <- d$Anterior != .rfm_sin_compras & d$Anterior != d$SegmentoRFM
-  alejados <- cambio & en(c("Leales en riesgo", "Inactivos relativos"))
-  list(c(n(nrow(d)), n(sum(en("Leales recientes"))), n(sum(en("Leales en riesgo"))),
+  alejados <- cambio & en(c("Alto margen en riesgo", "Leales en riesgo", "Inactivos relativos"))
+  list(c(n(nrow(d)), n(sum(en("Leales de alto margen"))), n(sum(en("Alto margen en riesgo"))),
          n(sum(en("Compra única observada"))), n(sum(cambio))),
        c(paste("Clientes sin compras en el PyG:", n(sin_compras)),
-         paste(parte(en("Leales recientes"), d$MargenAnio), "del margen de 12 meses"),
-         paste(parte(en("Leales en riesgo"), d$Margen), "del margen histórico"),
+         paste(parte(en("Leales de alto margen"), d$MargenAnio), "del margen de 12 meses"),
+         paste(parte(en("Alto margen en riesgo"), d$Margen), "del margen histórico"),
          paste(parte(en("Compra única observada"), rep(1, nrow(d))), "de los clientes"),
          paste("Pasaron a riesgo o inactivos:", n(sum(alejados)))))
 }
@@ -81,13 +84,15 @@
     textfont = list(color = "#212529"),
     hovertemplate = .plotly_hover_crm(paste0(titulos[["y"]], ": %{y}<br>", titulos[["x"]], ": %{x}"), medida,
                                       "%{text}"))
-  eje <- function(titulo, valores) {
-    list(title = list(text = titulo, standoff = 12), type = "category", categoryorder = "array",
-         categoryarray = valores, automargin = TRUE, tickangle = 0)
+  eje <- function(titulo, valores, separacion = 12) {
+    list(title = list(text = titulo, standoff = separacion), type = "category", categoryorder = "array",
+         categoryarray = valores, automargin = TRUE, tickangle = 0, tickfont = list(size = 11))
   }
-  .presupuesto_plot(p, list(hovermode = "closest", margin = list(l = 60, b = 50),
+  # Los estilos pasan las etiquetas a mayúsculas y plotly mide el texto original: se reserva más espacio.
+  margen <- list(l = 45 + 7.5 * max(nchar(rownames(matriz))), b = 50)
+  .presupuesto_plot(p, list(hovermode = "closest", margin = margen,
                             xaxis = eje(titulos[["x"]], columnas),
-                            yaxis = eje(titulos[["y"]], rev(rownames(matriz)))))
+                            yaxis = eje(titulos[["y"]], rev(rownames(matriz)), 35)))
 }
 
 # Interfaz: indicadores, segmentos, mapas y detalle por cliente.
@@ -110,10 +115,10 @@ RfmUI <- function(id) {
         .titulo_seccion("Segmentos", descripcion = "Haga clic en un segmento para ver sus clientes en el detalle."),
         tabla("segmentos", searchable = FALSE),
         fluidRow(
-          column(6, .titulo_seccion("Recencia y frecuencia",
+          column(5, .titulo_seccion("Recencia y frecuencia",
                                     descripcion = "Puntajes de 1 a 5. Arriba a la derecha están los mejores."),
                  mapa("puntajes")),
-          column(6, .titulo_seccion("Cambios de segmento", descripcion = "Clientes por segmento anterior y actual."),
+          column(7, .titulo_seccion("Cambios de segmento", descripcion = "Clientes por segmento anterior y actual."),
                  mapa("cambios"))),
         .titulo_seccion("Detalle", descripcion = "Haga clic en el código para abrir la consulta del cliente."),
         fluidRow(column(6, .prosp_selector(ns, "segmento", "Segmento", .rfm_segmentos, multiple = TRUE,
@@ -198,7 +203,8 @@ Rfm <- function(id, publicaciones, operativo, consultar) {
       req(nrow(d) > 0L)
       celdas <- unclass(table(factor(d$Anterior, c(.rfm_segmentos, .rfm_sin_compras)),
                               factor(d$SegmentoRFM, .rfm_segmentos)))
-      dimnames(celdas) <- list(.rfm_cortos, .rfm_cortos[seq_along(.rfm_segmentos)])
+      dimnames(celdas) <- list(.rfm_cortos, gsub(" (?!riesgo)", "<br>", .rfm_cortos[seq_along(.rfm_segmentos)],
+                                                 perl = TRUE))
       .rfm_mapa(celdas, c(x = "Actual", y = "Anterior"), "entero", "Clientes:")
     })
     # Detalle ----
@@ -213,12 +219,12 @@ Rfm <- function(id, publicaciones, operativo, consultar) {
     })
     tabla <- racafeModulos::TablaVancouverServer("detalle", detalle, id_col = "PerCod", modo_seleccion = "fila",
       descargable = requireNamespace("writexl", quietly = TRUE), nombre_archivo = "rfm_clientes",
-      columnas = c("PerCod", "Cliente", "SegmentoRFM", "Anterior", "Puntaje", "RecenciaDias", "Compras", "SacosAnio",
-                   "MargenAnio", "Margen"),
+      columnas = c("PerCod", "Cliente", "SegmentoRFM", "Anterior", "Puntaje", "RecenciaDias", "SacosAnio", "MargenAnio",
+                   "Margen"),
       col_labels = c(PerCod = "Código", SegmentoRFM = "Segmento", Anterior = "Segmento anterior",
-                     Puntaje = "R-F-M", RecenciaDias = "Días sin compra", Compras = "Días con compra",
+                     Puntaje = "R-F-M", RecenciaDias = "Días sin compra",
                      SacosAnio = "Sacos, 12 meses", MargenAnio = "Margen, 12 meses", Margen = "Margen histórico"),
-      col_specs = list(RecenciaDias = formato("entero"), Compras = formato("entero"), SacosAnio = formato("entero"),
+      col_specs = list(RecenciaDias = formato("entero"), SacosAnio = formato("entero"),
                        MargenAnio = formato("moneda_entera"), Margen = formato("moneda_entera")))
     observeEvent(tabla$seleccion(), {
       cliente <- tabla$seleccion()$fila$PerCod
