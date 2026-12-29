@@ -97,5 +97,9 @@
       fecha = Sys.time() + 86400 * elegir(1:20), mensaje = "Recordatorio simulado",
       persona = elegir(personas)), "SIMULACIÓN")
   }
+  # Compras del PyG: cada pedido se factura unas semanas después y algunos dejan pérdida.
+  compras <- pedidos[pedidos$fecha_creacion <= hoy - 15, , drop = FALSE]
+  operacional$ventas <- data.frame(PerCod = compras$PerCod, fecha = compras$fecha_creacion + 15,
+    sacos = compras$sacos, margen = compras$sacos * sample(seq(-15000, 95000, 5000), nrow(compras), TRUE))
   list(tablas = t, operacional = operacional)
 }, seed = 7L)()

@@ -77,8 +77,20 @@
                                              max_height = 440, ...)
   gt::tab_style(tabla, "position:sticky;top:0;z-index:1;background:#FFFFFF;", gt::cells_column_labels())
 }
+
+# Si una salida está a la vista.
+.visible_crm <- function(salida, session = shiny::getDefaultReactiveDomain()) {
+  isFALSE(session$rootScope()$clientData[[paste0("output_", session$ns(salida), "_hidden")]])
+}
+
+# La tabla corporativa calcula sus datos aunque su vista no se haya abierto; así espera a que esté a la vista.
 .tabla_completa <- function(id, datos, ...) {
-  racafeModulos::TablaVancouverServer(id, datos, ..., page_size = .Machine$integer.max, tabla_fn = .tabla_desplazable,
+  visibles <- reactive({
+    req(.visible_crm(paste0(id, "-tabla")))
+    datos()
+  })
+  racafeModulos::TablaVancouverServer(id, visibles, ..., page_size = .Machine$integer.max,
+                                      tabla_fn = .tabla_desplazable,
                                       descargable = requireNamespace("writexl", quietly = TRUE))
 }
 

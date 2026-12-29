@@ -20,27 +20,12 @@
   ),
   # En las vistas por construir, la nota describe el alcance propuesto.
   "Analítica comercial" = list(
-    cohortes = .vista("Cohortes de clientes", "pedidos"), analitica_rfm = .vista("Segmentación RFM", "margenes"),
-    analitica_canasta = .vista("Canasta de productos", "lineas_pedido", c(
-      "Pregunta" = "¿Qué productos compran juntos y qué se le puede ofrecer a cada cliente?",
-      "Alcance propuesto" = paste("Market basket con soporte, confianza y lift, por pedido y por cliente, y productos",
-                                  "sugeridos según lo que compran clientes parecidos."),
-      "Datos" = "Marca y nombre comercial por línea. Falta homologar productos.")),
-    analitica_canales = .vista("Eficiencia por canal", "empresas", c(
-      "Pregunta" = "¿Qué canal trae más clientes y cuáles son más rentables?",
-      "Alcance propuesto" = paste("Conversión, días hasta el primer pedido, sacos y margen por origen, y segmentación",
-                                  "de los clientes de cada canal."),
-      "Datos" = paste("Se acumulan con los contactos que se registren. Los clientes de la carga inicial van aparte.",
-                      "Para medir retorno falta el costo por canal."))),
-    analitica_recompra = .vista("Recompra y abandono", "pedidos", c(
-      "Pregunta" = "¿Quién está por dejar de comprar?",
-      "Alcance propuesto" = paste("Ciclo de compra por cliente, próxima compra esperada, probabilidad de seguir activo",
-                                  "y alerta de atrasos frente a su propio ritmo."),
-      "Datos" = "Disponibles. Con menos de tres fechas de pedido no hay ciclo que medir.")),
-    analitica_valor = .vista("Valor del cliente", "margenes", c(
-      "Pregunta" = "¿Cuánto margen se espera de cada cliente y cuánto justifica invertir en él?",
-      "Alcance propuesto" = "Valor histórico y esperado (CLV), comparado por segmento, país y canal de origen.",
-      "Datos" = "Disponibles. Consulta por cliente ya estima el CLV.")),
+    cohortes = .vista("Cohortes de clientes", "pedidos"),
+    analitica_rfm = .vista("Segmentación RFMV de clientes", "margenes"),
+    analitica_canasta = .vista("Canasta de productos", "lineas_pedido"),
+    analitica_canales = .vista("Eficiencia por canal", "empresas"),
+    analitica_recompra = .vista("Recompra y abandono", "pedidos"),
+    analitica_valor = .vista("Valor del cliente", "margenes"),
     analitica_concentracion = .vista("Concentración de ventas", "pedidos", c(
       "Pregunta" = "¿Cuánto depende el negocio de pocos clientes, países o productos?",
       "Alcance propuesto" = "Curva de Pareto, participación de los principales y evolución de la dependencia.",
@@ -49,10 +34,7 @@
       "Pregunta" = "¿El margen cambió por precio, por volumen o por la mezcla de productos?",
       "Alcance propuesto" = "Descomposición de la variación entre dos períodos por cliente, país y producto.",
       "Datos" = "Márgenes disponibles por pedido. La mezcla necesita productos homologados.")),
-    analitica_estacionalidad = .vista("Estacionalidad y pronóstico", "pedidos", c(
-      "Pregunta" = "¿En qué meses compra cada mercado y qué volumen se espera?",
-      "Alcance propuesto" = "Patrón mensual por cliente y país, y pronóstico de sacos frente al presupuesto.",
-      "Datos" = "Disponibles. El pronóstico depende de los años de historia de cada serie."))
+    analitica_estacionalidad = .vista("Estacionalidad y pronóstico", "pedidos")
   ),
   "Muestras" = list(muestras = .vista("Muestras", "muestras")),
   "Rentabilidad" = list(

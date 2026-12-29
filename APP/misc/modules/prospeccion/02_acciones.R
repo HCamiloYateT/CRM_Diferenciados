@@ -44,7 +44,8 @@
   identidad <- .crm_identidad_notas(session)
   eleccion <- reactiveVal(NULL)
   simulacion <- reactiveVal(NULL)
-  inicial <- reactive(.prosp_simular())
+  # Es la misma durante el día y toma varios segundos: se calcula una vez para todas las sesiones.
+  inicial <- bindCache(reactive(.prosp_simular()), .HoyProductos())
   reales <- reactive({
     pub <- publicaciones()
     list(tablas = pub$crm$tablas, operacional = pub$operacional$tablas[c("clientes", "pedidos", "paises_syscafe")],

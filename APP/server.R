@@ -114,7 +114,13 @@ server <- function(input, output, session) {
 
   ### Analítica comercial ----
   Cohortes("cohortes", prospeccion, acciones_prospeccion, publicaciones)
-  Rfm("analitica_rfm", publicaciones, operativo, consultar_cliente)
+  analitica <- .AnaliticaDatos(publicaciones, operativo, prospeccion)
+  Rfmv("analitica_rfm", analitica, consultar_cliente)
+  Canasta("analitica_canasta", analitica, consultar_cliente)
+  Canales("analitica_canales", analitica, prospeccion, acciones_prospeccion)
+  Recompra("analitica_recompra", analitica, operativo, consultar_cliente)
+  Valor("analitica_valor", analitica, publicaciones, consultar_cliente)
+  Estacionalidad("analitica_estacionalidad", analitica, publicaciones, consultar_cliente)
 
   ### Administración ----
   .AsesoresServer("catalogos", publicaciones, .raiz_crm, refrescar_gestion)
