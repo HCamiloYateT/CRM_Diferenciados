@@ -40,5 +40,14 @@
                  tags$script(HTML(
                    '$(function() { $(".main-sidebar").tooltip({selector: "[title]", placement: "right",
                      container: "body", boundary: "window", trigger: "hover"}); });')),
+                 # Una ayuda que no cabe a la derecha se abre hacia la izquierda.
+                 tags$script(HTML(
+                   'document.addEventListener("toggle", function(e) {
+                      if (!e.target.matches(".rf-methodology")) return;
+                      const panel = e.target.querySelector(".rf-help-panel");
+                      panel.classList.remove("rf-help-panel--left");
+                      panel.classList.toggle("rf-help-panel--left",
+                                             panel.getBoundingClientRect().right > window.innerWidth);
+                    }, true);')),
                  menu)
 }

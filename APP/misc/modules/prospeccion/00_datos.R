@@ -43,8 +43,8 @@
   .concepto("Ventana de compra", paste0(.prosp_ventana$ciclos, " × ciclo de compra, entre ", .prosp_ventana$minimo,
                                         " y ", .prosp_ventana$maximo, " días. Sin ciclo, el máximo.")),
   .concepto("Por recuperar", "Días desde el último pedido mayores que la ventana de compra."),
-  .concepto("Filtros del panel derecho", "Asesor, región, tipo de comprador y foco limitan a clientes y contactos. Los",
-            "demás solo limitan a los clientes."))
+  .concepto("Filtros del panel derecho", "Región, país, tipo de comprador, foco y asesor limitan a clientes y",
+            "contactos. Los demás solo limitan a los clientes."))
 .prosp_glosario <- list(
   .concepto("Contacto", "Primera interacción registrada con la empresa."),
   .concepto("Prospecto", "Cumple los criterios de volumen y margen."),
@@ -114,7 +114,8 @@
 .prosp_vigente <- function(x) unname(ifelse(x %in% names(.prosp_equivalencias), .prosp_equivalencias[x], x))
 
 # Filtros globales que describen a la entidad y la columna de la base con la que se comparan.
-.prosp_filtros <- c(responsable = "asesor", region = "region", comprador = "comprador", foco = "foco")
+.prosp_filtros <- c(responsable = "asesor", region = "region", pais = "ubicacion", comprador = "comprador",
+                    foco = "foco")
 .prosp_filtrar <- function(base, filtros) {
   for (campo in names(.prosp_filtros)) {
     valores <- filtros[[.prosp_filtros[[campo]]]]

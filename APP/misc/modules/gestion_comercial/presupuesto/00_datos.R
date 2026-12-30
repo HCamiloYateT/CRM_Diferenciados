@@ -85,7 +85,7 @@
     unidad = .presupuesto_texto(d, "unidad_presentacion"), factor = .presupuesto_numero(d, "factor_kg"),
     check.names = FALSE)
   # El saldo sin reparto conserva la cabecera y evita atribuir volumen a una línea arbitraria.
-  if (length(sin_peso) && !isTRUE(operativo$destino_filtrado)) {
+  if (length(sin_peso) && !isTRUE(operativo$por_linea)) {
     saldo <- salida[sin_peso, , drop = FALSE]
     for (campo in c("linea", "País", "Marca", "Nombre comercial", "Preparación")) {
       saldo[[campo]] <- NA_character_
@@ -200,6 +200,13 @@
   c(cop = .presupuesto_suma(d$MNFCC), sacos_cierre = sacos, convertibles = convertibles,
     tasa = .presupuesto_razon(base, convertibles), cop_valido = margen,
     unitario = .presupuesto_razon(margen, .presupuesto_factor * base))
+}
+
+# Lo que hay detrás de un margen en US¢/lb: los sacos, el MNFCC y la tasa promedio de los cierres con peso y tasa.
+.presupuesto_detalle_unitario <- function(sacos, cop, tasa) {
+  texto <- function(x, tipo) vapply(x, .presupuesto_formato, character(1), tipo, USE.NAMES = FALSE)
+  ifelse(is.finite(tasa), paste0(texto(sacos, "entero"), " sacos · MNFCC ", texto(cop, "moneda_entera"),
+                                 " · tasa ", texto(tasa, "moneda_unitaria")), "Sin cierres con peso y tasa")
 }
 
 .presupuesto_meta <- function(contratos, financiero, oficial = NULL) {
@@ -343,7 +350,7 @@
                                                  serie$meta["sacos"] / 12)),
        cop = resumen(fin["cop"], meta["cop"], acumulado(serie$mes$cop_acum),
                      .presupuesto_ritmo_minimo(fin["cop"], meta["cop"], restantes, cop_minimo)),
-       unitario = unname(c(fin["convertibles"], fin["tasa"], meta["unitario"], fin["unitario"])),
+       unitario = unname(c(fin[c("convertibles", "cop_valido", "tasa")], meta["unitario"], fin["unitario"])),
        margen = resumen(fin["unitario"], meta["unitario"], unidad_al_corte["unitario"], meta["unitario"]),
        ritmo_s = .presupuesto_ritmo_actual(c, fecha_sacos, "sacos", corte),
        ritmo_m = if (nrow(f %||% data.frame())) .presupuesto_ritmo_actual(f, f$periodo_financiero, "MNFCC", corte))

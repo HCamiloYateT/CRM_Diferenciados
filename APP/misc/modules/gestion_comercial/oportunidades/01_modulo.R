@@ -54,7 +54,7 @@
 
 # Mide una oportunidad: pedidos en orden de creación con su acumulado, tipo y margen logrado.
 .oportunidad_medir <- function(o, base) {
-  vacia <- list(tipo = NA_character_, sacos = NA_real_, margen = NA_real_, pedidos = NULL)
+  vacia <- list(tipo = NA_character_, sacos = NA_real_, margen = NA_real_, calculo = NA_character_, pedidos = NULL)
   medible <- !is.na(o$creada) && !is.na(o$producto) && o$dimension %in% .oportunidad_elementos
   if (is.null(base$contratos) || !medible) return(vacia)
   clave <- function(x) toupper(trimws(x))
@@ -65,16 +65,21 @@
   tipo <- if (!any(previos)) "Adquisición" else if (max(c$creacion[previos]) < limite_activo) "Recuperación" else
     if (any(previos & coincide)) "Venta superior" else "Venta cruzada"
   c <- c[which(coincide & !previos & (is.na(o$embarque_estimado) | c$creacion <= o$embarque_estimado)), , drop = FALSE]
-  margen <- function(llaves) {
-    unname(.presupuesto_finanzas(base$financiero[which(base$financiero$llave %in% llaves), , drop = FALSE])["unitario"])
+  cierres <- function(llaves) {
+    .presupuesto_finanzas(base$financiero[which(base$financiero$llave %in% llaves), , drop = FALSE])
   }
+  total <- cierres(c$llave)
+  por_pedido <- function(campo) vapply(grupos, function(x) cierres(x$llave)[[campo]], numeric(1), USE.NAMES = FALSE)
   grupos <- split(c, factor(c$pedido_id, unique(c$pedido_id[order(c$creacion, c$pedido_id)])))
   sacos <- vapply(grupos, function(x) .presupuesto_suma(x$sacos), numeric(1), USE.NAMES = FALSE)
   pedidos <- data.frame(Fecha = c$creacion[match(names(grupos), c$pedido_id)],
                         Pedido = c$pedido[match(names(grupos), c$pedido_id)], Sacos = sacos,
                         Acumulado = .presupuesto_acumulado(sacos),
-                        Margen = vapply(grupos, function(x) margen(x$llave), numeric(1), USE.NAMES = FALSE))
-  list(tipo = tipo, sacos = if (nrow(c)) .presupuesto_suma(sacos) else 0, margen = margen(c$llave), pedidos = pedidos)
+                        Cerrados = por_pedido("convertibles"), MNFCC = por_pedido("cop_valido"),
+                        Tasa = por_pedido("tasa"), Margen = por_pedido("unitario"))
+  list(tipo = tipo, sacos = if (nrow(c)) .presupuesto_suma(sacos) else 0, margen = total[["unitario"]],
+       calculo = .presupuesto_detalle_unitario(total[["convertibles"]], total[["cop_valido"]], total[["tasa"]]),
+       pedidos = pedidos)
 }
 
 # Reúne cada oportunidad con su meta, lo medido en los pedidos y la próxima acción.
@@ -102,7 +107,7 @@
     Cantidad = d$cantidad, Unidad = names(.oportunidad_unidad_opciones)[match(d$unidad, .oportunidad_unidad_opciones)],
     Sacos = d$sacos, SacosPedidos = pedidos, CumplSacos = .presupuesto_razon(pedidos, d$sacos),
     Margen = d$margen_usc_lb, MargenLogrado = medida("margen", numeric(1)),
-    MNFCC = d$sacos * .presupuesto_factor * d$margen_usc_lb,
+    CalculoMargen = medida("calculo", character(1)), MNFCC = d$sacos * .presupuesto_factor * d$margen_usc_lb,
     Accion = agenda$asunto[accion], FechaAccion = agenda$seguimiento[accion],
     Responsable = .asesor_nombre(d$responsable, .asesores_catalogo(tablas)),
     Razon = ifelse(estado == "Descartada", d$motivo, NA_character_))
@@ -285,7 +290,8 @@ OportunidadesServer <- function(id, publicaciones, operativo, capturar, abrir) {
                    "Margen", "MargenLogrado", "FechaAccion"),
       col_labels = c(Elemento = "Marca o nombre", Limite = "Fecha límite", Sacos = "Sacos meta",
                      SacosPedidos = "Sacos pedidos", CumplSacos = "Cumplimiento", Margen = "Margen meta",
-                     MargenLogrado = "Margen logrado", FechaAccion = "Próxima acción"),
+                     MargenLogrado = "Margen logrado",
+                     CalculoMargen = "Margen logrado calculado con", FechaAccion = "Próxima acción"),
       col_specs = list(Limite = fecha, FechaAccion = fecha, Sacos = formato("entero"),
                        SacosPedidos = formato("entero"), CumplSacos = cumplimiento, Margen = formato("unit"),
                        MargenLogrado = formato("unit"),
@@ -309,14 +315,17 @@ OportunidadesServer <- function(id, publicaciones, operativo, capturar, abrir) {
                  `Sacos pedidos` = valor("SacosPedidos", "entero"), Cumplimiento = valor("CumplSacos", "percent"),
                  `Margen esperado (US¢/lb)` = valor("Margen", "unit"),
                  `Margen logrado (US¢/lb)` = valor("MargenLogrado", "unit"),
+                 `Margen logrado calculado con` = fila$CalculoMargen,
                  `Próxima acción` = fila$Accion, `Fecha de la próxima acción` = dia("FechaAccion"),
                  Responsable = fila$Responsable, if (fila$Estado == "Descartada") c(`Razón del descarte` = fila$Razon))
       pedidos <- fila$Pedidos[[1L]]
       if (!is.null(pedidos)) {
+        texto <- function(campo, tipo) vapply(pedidos[[campo]], .presupuesto_formato, character(1), tipo)
         pedidos <- data.frame(Fecha = .formato_fecha_crm(pedidos$Fecha), Pedido = pedidos$Pedido,
-                              Sacos = vapply(pedidos$Sacos, .presupuesto_formato, character(1), "entero"),
-                              Acumulado = vapply(pedidos$Acumulado, .presupuesto_formato, character(1), "entero"),
-                              `Margen (US¢/lb)` = vapply(pedidos$Margen, .presupuesto_formato, character(1), "unit"),
+                              Sacos = texto("Sacos", "entero"), Acumulado = texto("Acumulado", "entero"),
+                              `Sacos cerrados` = texto("Cerrados", "entero"), MNFCC = texto("MNFCC", "moneda_entera"),
+                              `Tasa promedio` = texto("Tasa", "moneda_unitaria"),
+                              `Margen (US¢/lb)` = texto("Margen", "unit"),
                               check.names = FALSE)
       }
       accion <- function(id, etiqueta, icono) {

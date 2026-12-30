@@ -67,6 +67,8 @@
 
 # Aplica los filtros globales a clientes, pedidos y líneas, y agrega los nombres de asesor.
 .filtrar_operacional <- function(publicaciones, filtros) {
+  de_linea <- c(PaiCodDtn = "destino", MrcNom = "marca", MCNom = "nombre")
+  de_linea <- de_linea[lengths(filtros[de_linea]) > 0L]
   clientes <- .tabla_fuente(publicaciones, "clientes")
   pedidos <- .tabla_fuente(publicaciones, "pedidos")
   lineas <- .tabla_fuente(publicaciones, "lineas_pedido")
@@ -79,7 +81,13 @@
     if (nzchar(filtros$percod)) clientes <- clientes[clientes$PerCod == filtros$percod, , drop = FALSE]
   }
   seleccion_pedido <- length(filtros$periodo) == 2L || length(filtros$estado) ||
-    length(filtros$destino) || length(filtros$creador) || length(filtros$embarque)
+    length(de_linea) || length(filtros$creador) || length(filtros$embarque)
+  # Destino, marca y nombre comercial deben cumplirse en la misma línea; los demás filtros son del pedido completo.
+  if (!is.null(lineas)) {
+    for (campo in names(de_linea)) {
+      lineas <- lineas[.prod_texto(lineas, campo) %in% filtros[[de_linea[[campo]]]], , drop = FALSE]
+    }
+  }
   if (!is.null(pedidos)) {
     if (!is.null(clientes)) pedidos <- pedidos[pedidos$PerCod %in% clientes$PerCod, , drop = FALSE]
     if (length(filtros$periodo) == 2L) {
@@ -95,30 +103,23 @@
     }
     pedidos$Asesor <- rep(asesor, nrow(pedidos))
     if (length(filtros$estado)) pedidos <- pedidos[pedidos$estado_original %in% filtros$estado, , drop = FALSE]
-    if (length(filtros$destino)) {
-      destino <- lineas$pedido_id[lineas$PaiCodDtn %in% filtros$destino]
-      pedidos <- pedidos[pedidos$pedido_id %in% destino, , drop = FALSE]
-    }
+    if (length(de_linea)) pedidos <- pedidos[pedidos$pedido_id %in% lineas$pedido_id, , drop = FALSE]
   }
   if (!is.null(lineas) && !is.null(pedidos)) lineas <- lineas[lineas$pedido_id %in% pedidos$pedido_id, , drop = FALSE]
-  if (length(filtros$destino) && !is.null(lineas)) {
-    lineas <- lineas[lineas$PaiCodDtn %in% filtros$destino, , drop = FALSE]
-  }
-  if (length(filtros$destino) && !is.null(pedidos) && !is.null(lineas)) {
+  if (length(de_linea) && !is.null(pedidos) && !is.null(lineas)) {
     pedidos$sacos <- .dp_agregar(lineas$pedido_id, lineas$sacos, pedidos$pedido_id)
-    for (i in seq_len(nrow(pedidos))) {
-      detalle <- lineas[lineas$pedido_id == pedidos$pedido_id[i], , drop = FALSE]
-      monedas <- unique(detalle$moneda)
-      comparable <- length(monedas) == 1L && !is.na(monedas)
-      pedidos$valor[i] <- if (comparable) .dp_suma(detalle$valor) else NA_real_
-      pedidos$moneda[i] <- if (comparable) monedas else NA_character_
-    }
+    # El valor solo se suma si todas las líneas tienen la misma moneda.
+    detalle <- split(seq_len(nrow(lineas)), factor(lineas$pedido_id, unique(pedidos$pedido_id)))[pedidos$pedido_id]
+    monedas <- lapply(detalle, function(i) unique(lineas$moneda[i]))
+    comparable <- lengths(monedas) == 1L & !vapply(monedas, anyNA, logical(1))
+    pedidos$valor <- ifelse(comparable, vapply(detalle, function(i) .dp_suma(lineas$valor[i]), numeric(1)), NA_real_)
+    pedidos$moneda <- ifelse(comparable, vapply(monedas, function(x) x[1L], character(1)), NA_character_)
   }
   if (seleccion_pedido && !is.null(clientes) && !is.null(pedidos)) {
     clientes <- clientes[clientes$PerCod %in% pedidos$PerCod, , drop = FALSE]
   }
   if (!is.null(lineas)) lineas$categoria_homologada <- NULL
-  list(clientes = clientes, pedidos = pedidos, lineas_pedido = lineas)
+  list(clientes = clientes, pedidos = pedidos, lineas_pedido = lineas, por_linea = length(de_linea) > 0L)
 }
 
 # Entrega los datos de una vista, limitados al universo que dejan los filtros globales.

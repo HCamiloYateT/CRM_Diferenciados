@@ -3,12 +3,14 @@
 # Grupos de la pestaña Comparación.
 .val_dimensiones <- c(.ana_dimensiones, "Origen" = "origen", "Estado" = "Estado", "Segmento RFMV" = "Segmento")
 .val_medidas <- c("CLV total" = "CLV", "CLV promedio" = "Promedio", "CLV mediano" = "Mediana", "Clientes" = "Clientes",
-                  "Margen histórico" = "Margen")
-.val_cajas <- c(`Margen histórico` = "clock-rotate-left", `Sacos históricos` = "weight-hanging",
+                  "Margen histórico (US¢/lb)" = "MargenLibra")
+.val_cajas <- c(`Margen histórico US¢/lb` = "clock-rotate-left", `Sacos históricos` = "weight-hanging",
                 `CLV futuro` = "sack-dollar", `CLV por cliente` = "user-tag", `Sacos futuros` = "truck-fast",
                 Concentración = "chart-pie", `CLV negativo` = "arrow-trend-down", `CLV ÷ CAC` = "scale-balanced")
 .val_metodologia <- list(
-  .concepto("Margen histórico", "Suma del MNFCC de los cierres del PyG dentro de la ventana elegida."),
+  .concepto("Margen histórico (US¢/lb)", "MNFCC ÷ (sacos × tasa promedio × 1,54322), en centavos de dólar por libra,",
+            "con los cierres del PyG de la ventana elegida que tienen peso y tasa."),
+  .concepto("Tasa promedio", "Σ(sacos × tasa de la factura) ÷ Σ(sacos), en COP por dólar."),
   .concepto("Compras esperadas", "Modelo BG/NBD de racafeForecast, con todas las compras hasta el corte. Ya incluye la",
             "probabilidad de que el cliente siga activo; no se descuenta otra vez."),
   .concepto("CLV futuro", "Suma, mes a mes, de compras esperadas × margen medio por día de compra ÷ (1 + tasa",
@@ -81,7 +83,7 @@
 .val_agrupar <- function(d, campo) {
   .prosp_agrupar(d, d[[campo]], function(x) {
     data.frame(Clientes = nrow(x), CLV = sum(x$CLV), Promedio = mean(x$CLV), Mediana = stats::median(x$CLV),
-               Margen = sum(x$Margen), Sacos = sum(x$Sacos), SacosFuturos = sum(x$SacosFuturos),
+               Margen = sum(x$Margen), .ana_total_libra(x), Sacos = sum(x$Sacos), SacosFuturos = sum(x$SacosFuturos),
                Negativos = sum(x$CLV < 0))
   })
 }
@@ -118,14 +120,19 @@ ValorUI <- function(id) {
         lectura = list(
           .concepto("Horizontal", "Parte de los clientes, del de mayor valor al de menor."),
           .concepto("Vertical", "Parte del CLV que reúnen."),
-          .concepto("Curva pegada a la izquierda", "Pocos clientes sostienen casi todo el valor."))),
+          .concepto("Curva pegada a la izquierda", "Pocos clientes sostienen casi todo el valor."),
+          .concepto("Al pasar el cursor", "Cuántos clientes van hasta ese punto, qué parte son del total y qué parte",
+                    "del valor reúnen."))),
         .prosp_grafica_ui(ns("concentracion"), 300))),
     .titulo_seccion("Margen histórico y CLV futuro", descripcion = "Haga clic en un cliente para ver su ficha.",
       lectura = list(
-        .concepto("Abajo a la derecha", "Dejó mucho margen y se espera poco: conviene averiguar por qué."),
-        .concepto("Arriba a la izquierda", "Ha dejado poco y se espera más."),
+        .concepto("Abajo a la derecha", "Deja buen margen por libra y se espera poco de él: averigüe por qué."),
+        .concepto("Arriba a la izquierda", "Se espera mucho valor con poco margen por libra: depende del volumen."),
         .concepto("Cuadrantes", "Los separan el margen histórico y el CLV promedio de los clientes."),
-        .concepto("Tamaño", "Sacos de la ventana histórica."))),
+        .concepto("Tamaño", "Sacos de la ventana histórica."),
+        .concepto("Quiénes no aparecen", "Los clientes sin cierres con peso y tasa en la ventana."),
+        .concepto("Al pasar el cursor", "El margen en US¢/lb con los sacos, el MNFCC y la tasa promedio que lo",
+                  "producen, y el CLV con su rango probable."))),
     .prosp_grafica_ui(ns("dispersion"), 780),
     .titulo_seccion("Clientes con CLV negativo", descripcion = "Los 10 de mayor pérdida esperada."),
     .prosp_grafica_ui(ns("negativos"), 300))
@@ -217,6 +224,8 @@ Valor <- function(id, datos, publicaciones, consultar) {
       v <- v[v$fecha <= corte() & v$fecha > desde, , drop = FALSE]
       x$Margen <- .ana_sumar(v$PerCod, v$margen, x$PerCod)
       x$Sacos <- .ana_sumar(v$PerCod, v$sacos, x$PerCod)
+      x[.ana_partes] <- lapply(v[.ana_partes], function(parte) .ana_sumar(v$PerCod, parte, x$PerCod))
+      x <- cbind(x, .ana_libra(x$cop, x$base, x$usados))
       x$Antiguedad <- as.numeric(corte() - x$Primera) / 365.25
       x$Aumento <- pmax(0, x$CLV * porcentaje("efecto"))
       x$Inversion <- x$Aumento / (1 + porcentaje("retorno"))
@@ -230,17 +239,19 @@ Valor <- function(id, datos, publicaciones, consultar) {
     # Indicadores ----
     .ana_cajas(output, ns, "kpis", .val_cajas, reactive({
       x <- d()
+      libra <- .ana_total_libra(x)
       n <- function(v) .presupuesto_formato(v, "entero")
       # El rango del total sale de sumar los clientes en cada futuro simulado, no de sumar sus límites.
       i <- match(x$PerCod, modelo()$clientes$PerCod)
       total <- stats::quantile(colSums(modelo()$simuladas[i, , drop = FALSE] * x$Factor), c(0.1, 0.9), names = FALSE)
       positivos <- sort(x$CLV[x$CLV > 0], decreasing = TRUE)
       negativos <- x$CLV[x$CLV < 0]
-      list(c(.ana_millones(sum(x$Margen)), n(sum(x$Sacos)), .ana_millones(sum(x$CLV)), .ana_millones(mean(x$CLV)),
+      list(c(.presupuesto_formato(libra$MargenLibra, "unit"), n(sum(x$Sacos)), .ana_millones(sum(x$CLV)),
+             .ana_millones(mean(x$CLV)),
              n(sum(x$SacosFuturos)), .presupuesto_formato(.presupuesto_razon(sum(utils::head(positivos, 10L)),
                                                                              sum(positivos)), "percent"),
              n(length(negativos)), "N/D"),
-           c("Dentro de la ventana elegida", "Dentro de la ventana elegida",
+           c(.ana_calculo(libra), "Dentro de la ventana elegida",
              paste("Rango probable:", .ana_millones(total[1L]), "a", .ana_millones(total[2L])),
              paste("Promedio. Mediana:", .ana_millones(stats::median(x$CLV))), paste("En", horizonte(), "meses"),
              "Los 10 clientes de mayor valor", paste("Suman", .ana_millones(sum(negativos))),
@@ -286,17 +297,17 @@ Valor <- function(id, datos, publicaciones, consultar) {
                                 xaxis = eje("Clientes"), yaxis = eje("CLV")))
     })
     output$dispersion <- plotly::renderPlotly({
-      x <- d()
-      x$x <- x$Margen / 1e6
+      x <- d()[is.finite(d()$MargenLibra), , drop = FALSE]
+      validate(need(nrow(x) > 0L, "Sin cierres con peso y tasa en la ventana elegida."))
       x$y <- x$CLV / 1e6
       texto <- paste0("<b>", htmltools::htmlEscape(x$Cliente), "</b><br>", x$Segmento, "<br>Margen histórico: ",
-        vapply(x$Margen, .ana_millones, character(1)), "<br>CLV: ", vapply(x$CLV, .ana_millones, character(1)), " (",
-        vapply(x$Bajo, .ana_millones, character(1)), " a ", vapply(x$Alto, .ana_millones, character(1)), ")<br>Sacos: ",
-        vapply(x$Sacos, .ana_texto, character(1), "entero"))
-      .ana_clicable(.ana_dispersion(x, "x", "y", "Sacos", "Familia", .rfmv_familias,
-        c("Margen histórico (COP millones)", "CLV futuro (COP millones)"), texto, alto = 780,
-        cuadrantes = .ana_cuadrantes(x$x, x$y, c("Ha dejado poco, se espera más", "Ha dejado mucho y seguirá",
-          "Ha dejado poco y se espera poco", "Dejó mucho, se espera poco"), c("unit", "unit"))), ns("dispersion"))
+        vapply(x$MargenLibra, .ana_texto, character(1), "unit"), " US¢/lb<br>", .ana_calculo(x), "<br>CLV: ",
+        vapply(x$CLV, .ana_millones, character(1)), " (",
+        vapply(x$Bajo, .ana_millones, character(1)), " a ", vapply(x$Alto, .ana_millones, character(1)), ")")
+      .ana_clicable(.ana_dispersion(x, "MargenLibra", "y", "Sacos", "Familia", .rfmv_familias,
+        c("Margen histórico (US¢/lb)", "CLV futuro (COP millones)"), texto, alto = 780,
+        cuadrantes = .ana_cuadrantes(x$MargenLibra, x$y, c("Bajo margen, se espera más", "Buen margen, se espera más",
+          "Bajo margen, se espera poco", "Buen margen, se espera poco"), c("unit", "unit"))), ns("dispersion"))
     })
     .ana_clic(session, "dispersion", function(punto) {
       elegido$limpiar()
@@ -316,17 +327,19 @@ Valor <- function(id, datos, publicaciones, consultar) {
     output$grupos <- plotly::renderPlotly({
       medida <- req(input$medida)
       x <- utils::head(agrupado()[agrupado()$Grupo != "TOTAL", , drop = FALSE], 13L)
-      dinero <- medida != "Clientes"
+      dinero <- !medida %in% c("Clientes", "MargenLibra")
       .ana_barras(stats::setNames(if (dinero) x[[medida]] / 1e6 else x[[medida]], x$Grupo),
                   paste0(names(.val_medidas)[.val_medidas == medida], if (dinero) " (COP millones)"),
-                  if (dinero) "unit" else "entero", 398)
+                  if (medida == "Clientes") "entero" else "unit", 398, if (medida == "MargenLibra") .ana_calculo(x))
     })
     grupos <- .ana_tabla("tabla_grupos", agrupado, reactive(c(
       Grupo = names(.val_dimensiones)[.val_dimensiones == input$dimension], Clientes = "Clientes", CLV = "CLV total",
-      Promedio = "CLV promedio", Mediana = "CLV mediano", Margen = "Margen histórico", Sacos = "Sacos históricos",
+      Promedio = "CLV promedio", Mediana = "CLV mediano", MargenLibra = "Margen histórico (US¢/lb)",
+      Sacos = "Sacos históricos", Margen = "MNFCC histórico", Tasa = "Tasa promedio",
       SacosFuturos = "Sacos futuros", Negativos = "Con CLV negativo")),
       c(Clientes = "entero", CLV = "moneda_entera", Promedio = "moneda_entera", Mediana = "moneda_entera",
-        Margen = "moneda_entera", Sacos = "entero", SacosFuturos = "entero", Negativos = "entero"),
+        MargenLibra = "unit", Sacos = "entero", Margen = "moneda_entera", Tasa = "moneda_unitaria",
+        SacosFuturos = "entero", Negativos = "entero"),
       modo_seleccion = "fila", searchable = FALSE, nombre_archivo = "clv_grupos")
     observeEvent(grupos$seleccion(), {
       grupo <- grupos$seleccion()$fila$Grupo
@@ -382,6 +395,7 @@ Valor <- function(id, datos, publicaciones, consultar) {
     detalle <- reactive({
       x <- elegido$aplicar(d())
       x$Horizonte <- horizonte()
+      x$TasaPromedio <- x$Tasa
       x$Tasa <- porcentaje("tasa", 100)
       x$Modelo <- paste("BG/NBD, racafeForecast", utils::packageVersion("racafeForecast"))
       x[order(-x$CLV), , drop = FALSE]
@@ -389,12 +403,15 @@ Valor <- function(id, datos, publicaciones, consultar) {
     tabla <- .ana_tabla("detalle", detalle, c(PerCod = "Código", Cliente = "Cliente", Responsable = "Asesor",
       region = "Región", origen = "Origen", Estado = "Estado", Segmento = "Segmento RFMV",
       Antiguedad = "Antigüedad (años)",
-      RecenciaDias = "Días sin compra", Compras = "Días con compra", ProbActivo = "Prob. de seguir activo",
-      Sacos = "Sacos históricos", Margen = "Margen histórico", ComprasFuturas = "Compras esperadas",
+      RecenciaDias = "Días desde la última compra", Compras = "Número de compras",
+      ProbActivo = "Prob. de seguir activo",
+      MargenLibra = "Margen histórico (US¢/lb)", Sacos = "Sacos históricos", Margen = "MNFCC histórico",
+      TasaPromedio = "Tasa promedio", ComprasFuturas = "Compras esperadas",
       SacosFuturos = "Sacos futuros", CLV = "CLV futuro", Bajo = "Escenario bajo", Alto = "Escenario alto",
-      Inversion = "Inversión máxima", Horizonte = "Horizonte (meses)", Tasa = "Tasa", Modelo = "Modelo"),
-      c(Antiguedad = "decimal", RecenciaDias = "entero", Compras = "entero", ProbActivo = "percent", Sacos = "entero",
-        Margen = "moneda_entera", ComprasFuturas = "decimal", SacosFuturos = "entero", CLV = "moneda_entera",
+      Inversion = "Inversión máxima", Horizonte = "Horizonte (meses)", Tasa = "Tasa de descuento", Modelo = "Modelo"),
+      c(Antiguedad = "decimal", RecenciaDias = "entero", Compras = "entero", ProbActivo = "percent",
+        MargenLibra = "unit", Sacos = "entero", Margen = "moneda_entera", TasaPromedio = "moneda_unitaria",
+        ComprasFuturas = "decimal", SacosFuturos = "entero", CLV = "moneda_entera",
         Bajo = "moneda_entera", Alto = "moneda_entera", Inversion = "moneda_entera", Horizonte = "entero",
         Tasa = "percent"), id_col = "PerCod", modo_seleccion = "fila", nombre_archivo = "clv_clientes")
     observeEvent(tabla$seleccion(), {
@@ -414,9 +431,11 @@ Valor <- function(id, datos, publicaciones, consultar) {
         racafeForms::racafeInfoGrid(columns = 4, dato("Escenario bajo", moneda(x$Bajo)),
           dato("CLV base", moneda(x$CLV)),
           dato("Escenario alto", moneda(x$Alto)), dato("Inversión máxima", moneda(x$Inversion)),
-          dato("Margen histórico", moneda(x$Margen)), dato("Margen por día de compra", moneda(x$MargenPorCompra)),
+          dato("Margen histórico (US¢/lb)", .ana_texto(x$MargenLibra, "unit")),
+          dato("Margen por día de compra", moneda(x$MargenPorCompra)),
           dato("Compras esperadas", .ana_texto(x$ComprasFuturas, "decimal")),
           dato("Probabilidad de seguir activo", .ana_texto(x$ProbActivo, "percent"))),
+        .nota_pie_crm(paste("Margen histórico calculado con", .ana_calculo(x))),
         .titulo_seccion("Margen esperado por trimestre", descripcion = paste("Antes y después del descuento, en",
                                                                            "millones de pesos.")),
         .prosp_grafica_ui(ns("ficha_flujos"), 260), .prosp_tabla_ui(ns("ficha_tabla"), searchable = FALSE),

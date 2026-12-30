@@ -228,7 +228,7 @@
       .ana_clicable(.ana_apiladas(m, .est_colores, "entero", isTRUE(input$parte), 320, unificado = TRUE), ns("grafica"))
     })
     .ana_clic(session, "grafica", function(punto) {
-      mes <- por_mes()$Mes[match(punto$x[1L], .etiquetas_mes_crm(por_mes()$Mes))]
+      mes <- por_mes()$Mes[match(punto$x[1L], .mes_completo_crm(.etiquetas_mes_crm(por_mes()$Mes)))]
       # Con el hover unificado el clic trae todas las series: abre el mes completo.
       elegidos(.est_celda(panel(), mes, "Total"))
       showModal(racafeForms::racafeModalDetail(title = paste("Clientes ·", punto$x[1L]), contenido(),
